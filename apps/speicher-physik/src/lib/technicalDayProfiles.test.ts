@@ -489,6 +489,23 @@ describe("calculateSpeicherResult day profiles", () => {
           ).toBeCloseTo(step.loadKwh, 8);
         }
       }
+
+      expect(result.yearSeries?.weatherYear).toBe(profiles.weatherYear);
+      expect(result.yearSeries?.technicalCapacityKwh).toBe(
+        profiles.technicalCapacityKwh
+      );
+      expect(result.yearSeries?.pvKwh).toHaveLength(35040);
+      for (const day of [profiles.days.summer, profiles.days.winter]) {
+        const series = result.yearSeries;
+        if (!series) throw new Error("year series missing");
+        for (const step of day.intervals) {
+          expect(Object.is(series.pvKwh[step.yearIndex], step.pvKwh)).toBe(true);
+          expect(Object.is(series.loadKwh[step.yearIndex], step.loadKwh)).toBe(
+            true
+          );
+          expect(Object.is(series.soc[step.yearIndex], step.soc)).toBe(true);
+        }
+      }
     },
     120_000
   );

@@ -82,6 +82,8 @@ function readyProfiles(
 describe("EnergyDemo", () => {
   it("keeps the homepage demonstration caption and assumptions", () => {
     const html = renderToStaticMarkup(<EnergyDemo />);
+    expect(html).toContain('for="speicher-demo-interval"');
+    expect(html).toContain('id="speicher-demo-interval"');
     expect(html).toContain("Modellbeispiel · 24 Stunden · 96 Intervalle");
     expect(html).toContain("Annahmen des Modellbeispiels");
     expect(html).toContain("Sommertag");
@@ -98,6 +100,9 @@ describe("EnergyDemo", () => {
     const html = renderToStaticMarkup(
       <EnergyDemo dayProfiles={readyProfiles()} />
     );
+    expect(html).toContain('for="speicher-day-interval"');
+    expect(html).toContain('id="speicher-day-interval"');
+    expect(html).not.toContain("speicher-demo-interval");
     expect(html).toContain("20. Juni · Wetterjahr 2012 · 24 Intervalle");
     expect(html).toContain("technische Speichergrenze");
     expect(html).toContain("2012");
@@ -121,5 +126,53 @@ describe("EnergyDemo", () => {
     expect(html).toContain(">Wärmepumpe</dt>");
     expect(html).toContain(">Gesamtverbrauch</dt>");
     expect(html).not.toContain(">Elektroauto</dt>");
+  });
+
+  it("shows one stored day without the summer and winter switch", () => {
+    const intervals = Array.from({ length: 96 }, (_, index) => ({
+      index,
+      yearIndex: 16320 + index,
+      start: "00:00",
+      pvKwh: index === 48 ? 1 : 0,
+      loadKwh: 0.1,
+      householdLoadKwh: 0.1,
+      heatPumpLoadKwh: 0,
+      evLoadKwh: 0,
+      batteryChargeKwh: 0,
+      batteryDischargeKwh: 0,
+      soc: 0.4,
+      gridImportKwh: 0.1,
+      gridExportKwh: 0,
+    }));
+    const html = renderToStaticMarkup(
+      <EnergyDemo
+        storedDay={{
+          weatherYear: 2006,
+          weatherDatabase: "PVGIS-SARAH2",
+          technicalCapacityKwh: 8,
+          note: "Ein Kalendertag aus der gespeicherten Jahressimulation.",
+          loadComponents: { heatPumpEnabled: false, evEnabled: false },
+          day: {
+            label: "20. Juni",
+            month: 6,
+            day: 20,
+            date: "2006-06-20",
+            yearIndexStart: 16320,
+            socStartKwh: 1.6,
+            intervals,
+          },
+        }}
+      />,
+    );
+    expect(html).toContain("20. Juni · Wetterjahr 2006 · 24 Intervalle");
+    expect(html).toContain('id="speicher-day-interval"');
+    expect(html).toContain("15 Min.");
+    expect(html).toContain("1 Std.");
+    expect(html).toContain(">Haushalt</dt>");
+    expect(html).not.toContain("Sommertag");
+    expect(html).not.toContain("Wintertag");
+    expect(html).not.toContain(">Wärmepumpe</dt>");
+    expect(html).not.toContain("speicher-demo-interval");
+    expect(html.match(/id="speicher-day-interval"/g)).toHaveLength(1);
   });
 });

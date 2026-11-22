@@ -15,6 +15,8 @@ import {
   parseCalculationSlot,
 } from "@/lib/calculationGuard";
 import { persistCompletedCalculation } from "@/lib/persistCompletedCalculation";
+import { storeRecordedYearSeries } from "@/lib/yearSeriesStore";
+import { storeRecordedSolarDays } from "@/lib/solarDaysStore";
 import {
   freezeReportAttribution,
   parseReportClient,
@@ -25,6 +27,12 @@ import { withValidatedAnnualConsumption } from "@/app/(speicher)/utils/annualCon
 import { getServerUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+/**
+ * Platform maximum is 300s. The extra horizontal PVGIS query is capped at
+ * two 10s attempts and overlaps the robustness pass. The solar artifact is
+ * one awaited database call after the report and the year series. It does
+ * not start another PVGIS request or another battery run.
+ */
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,6 +64,10 @@ type StreamMessage =
       payload: unknown;
       calculationId: string | null;
       accessTier: AccessTier | null;
+      /** Present once a report row exists. Never claims success when the store failed. */
+      yearSeries?: "stored" | "unavailable";
+      /** Status only. The gzip solar year is not part of this message. */
+      solarDays?: "stored" | "unavailable";
     }
   | {
       type: "error";
@@ -224,7 +236,7 @@ export async function POST(request: Request): Promise<Response> {
           setImmediate(resolve);
         });
       })
-        .then(async (payload) => {
+        .then(async ({ payload, yearSeries, solarDays }) => {
           // Only a successful run reaches the record step; a failed run never
           // pins the free address or consumes a subscription address.
           const recorded = await persistCompletedCalculation({
@@ -262,11 +274,34 @@ export async function POST(request: Request): Promise<Response> {
             });
             return;
           }
+          // Awaited before the response closes. A failed year-series write
+          // does not remove the report or the two day profiles.
+          const stored = await storeRecordedYearSeries(supabase, {
+            calculationId: recorded.calculationId,
+            series: yearSeries,
+            householdLoadPipeline: payload.householdLoadPipeline,
+          });
+          let solarStatus: "stored" | "unavailable" = "unavailable";
+          try {
+            const solarStored = await storeRecordedSolarDays(supabase, {
+              calculationId: recorded.calculationId,
+              solarDays,
+            });
+            solarStatus = solarStored.status;
+          } catch (error) {
+            console.error(
+              "Solar days store failed",
+              recorded.calculationId,
+              error,
+            );
+          }
           send({
             type: "complete",
             payload,
             calculationId: recorded.calculationId,
             accessTier: recorded.tier,
+            yearSeries: stored.status,
+            solarDays: solarStatus,
           });
         })
         .catch((error: unknown) => {

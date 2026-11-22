@@ -9,11 +9,15 @@ import {
   calculateSpeicherResult,
   type SpeicherGrenzPayload,
 } from "@/lib/calculateSpeicherResult";
-import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
+import type {
+  TechnicalDayProfiles,
+  TechnicalYearSeriesCapture,
+} from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
+import type { SolarDaysPreparation } from "@/lib/prepareHorizontalSolarDays";
 import type { PvSurfaceInput } from "../types/speicher";
 import type {
   HeatPumpCalculationMeta,
@@ -48,6 +52,20 @@ export type HouseholdCalculationPayload = {
    * The public entry does not opt into Dynamisierung.
    */
   householdLoadPipeline: HouseholdLoadPipeline;
+};
+
+/**
+ * Browser payload plus the quarter-hour year kept on the server.
+ * `yearSeries` is never placed on `payload`.
+ */
+export type HouseholdCalculationRun = {
+  payload: HouseholdCalculationPayload;
+  yearSeries: TechnicalYearSeriesCapture | null;
+  /**
+   * Prepared horizontal solar artifact. Not placed on `payload` and not
+   * persisted until a later local migration.
+   */
+  solarDays: SolarDaysPreparation;
 };
 
 function getGeocodeStatus(error: unknown): string | null {
@@ -130,7 +148,7 @@ export type HouseholdCalculationInput = {
 export async function runHouseholdCalculation(
   params: HouseholdCalculationInput,
   onProgress?: CalculationProgressHandler
-): Promise<HouseholdCalculationPayload> {
+): Promise<HouseholdCalculationRun> {
   params = withValidatedAnnualConsumption(params);
 
   const addressString = buildAddressString({
@@ -171,7 +189,9 @@ export async function runHouseholdCalculation(
       heatPump,
       ev,
       dayProfiles,
+      yearSeries,
       householdLoadPipeline,
+      solarDays,
     } = await calculateSpeicherResult({
       annualConsumptionKWh: params.annualConsumptionKWh,
       pvSystemKwP: params.pvSystemKwP,
@@ -187,18 +207,33 @@ export async function runHouseholdCalculation(
       ev: params.ev,
       backupReserveKwh: params.backupReserveKwh,
       onProgress,
+      includeHorizontalSolar: true,
     });
 
+    if (solarDays.status === "ready") {
+      console.info(
+        `[speicher] horizontale Solardaten bereit Jahr=${solarDays.weatherYear} gzipBytes=${solarDays.encoded.gzipBytes} fetchMs=${Math.round(solarDays.fetchMs)}`,
+      );
+    } else if (solarDays.status === "unavailable") {
+      console.warn(
+        `[speicher] horizontale Solardaten fehlen Grund=${solarDays.reason}`,
+      );
+    }
+
     return {
-      verifiedResult: setVerifiedResult(verifiedResult),
-      speicherGrenz,
-      robustness,
-      wasserWasserRobustness,
-      displayAddress,
-      heatPump,
-      ev,
-      dayProfiles,
-      householdLoadPipeline,
+      payload: {
+        verifiedResult: setVerifiedResult(verifiedResult),
+        speicherGrenz,
+        robustness,
+        wasserWasserRobustness,
+        displayAddress,
+        heatPump,
+        ev,
+        dayProfiles,
+        householdLoadPipeline,
+      },
+      yearSeries,
+      solarDays,
     };
   } catch (error) {
     throw toGermanEvError(error);

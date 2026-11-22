@@ -224,6 +224,59 @@ describe("SpeicherReportView day diagram", () => {
     expect(overview.indexOf("Technische Speichergrenze")).toBeLessThan(
       overview.indexOf("So arbeitet Ihre PV-Anlage im Tagesverlauf")
     );
+    expect(html).not.toContain("Jahresenergieanalyse");
+  });
+
+  it("adds the year analysis after the day diagram when a saved calculation exists", () => {
+    const html = renderToStaticMarkup(
+      <SpeicherReportView
+        mode="live"
+        variant="page"
+        {...sharedProps}
+        pdfCalculationId="68d070b0-9b45-488f-9d92-1522e91b6d01"
+        dayProfiles={{
+          status: "ready",
+          note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+          units: {} as never,
+          weatherYear: 2014,
+          weatherDatabase: "PVGIS-SARAH2",
+          pvYieldKwh: 9000,
+          averagePvYieldKwhAnnual: 9100,
+          technicalCapacityKwh: 6,
+          batteryModelVersion: "1.1.0",
+          timeStepHours: 0.25,
+          backupReserveKwh: 0,
+          days: {
+            summer: {
+              label: "20. Juni",
+              month: 6,
+              day: 20,
+              date: "2014-06-20",
+              yearIndexStart: 16320,
+              socStartKwh: 2,
+              intervals: [],
+            },
+            winter: {
+              label: "20. Dezember",
+              month: 12,
+              day: 20,
+              date: "2014-12-20",
+              yearIndexStart: 33888,
+              socStartKwh: 1,
+              intervals: [],
+            },
+          },
+        }}
+      />
+    );
+    expect(html).toContain("So arbeitet Ihre PV-Anlage im Tagesverlauf");
+    expect(html).toContain("energy-demo year-2014 capacity-6");
+    expect(html).toContain("Jahresenergieanalyse");
+    expect(html).toContain("Jahresanalyse wird geladen.");
+    expect(html.indexOf("So arbeitet Ihre PV-Anlage im Tagesverlauf")).toBeLessThan(
+      html.indexOf("Jahresenergieanalyse")
+    );
+    expect(html).not.toContain("Januar 10 kWh");
   });
 });
 

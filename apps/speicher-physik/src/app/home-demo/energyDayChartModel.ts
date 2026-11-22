@@ -53,7 +53,8 @@ export type EnergyDayChartScale = {
 
 export type EnergyDayChartSource =
   | { kind: "demo" }
-  | { kind: "result"; profiles: TechnicalDayProfilesReady };
+  | { kind: "result"; profiles: TechnicalDayProfilesReady }
+  | { kind: "stored"; day: TechnicalDaySlice };
 
 const DEMO_POWER_MAX_KW = 8;
 const DEMO_POWER_TICKS = [0, 2, 4, 6, 8];
@@ -259,12 +260,20 @@ export function resultRowsForSeason(
   return sliceToRows(profiles.days[season], resolution);
 }
 
+export function rowsForStoredDay(
+  day: TechnicalDaySlice,
+  resolution: ChartResolution = "15min"
+): EnergyDayChartRow[] {
+  return sliceToRows(day, resolution);
+}
+
 export function rowsForSource(
   source: EnergyDayChartSource,
   season: Season,
   resolution: ChartResolution = "15min"
 ): EnergyDayChartRow[] {
   if (source.kind === "demo") return demoRowsForSeason(season);
+  if (source.kind === "stored") return rowsForStoredDay(source.day, resolution);
   return resultRowsForSeason(source.profiles, season, resolution);
 }
 

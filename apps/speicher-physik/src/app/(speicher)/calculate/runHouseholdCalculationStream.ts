@@ -17,6 +17,7 @@ type StreamMessage =
       payload: HouseholdCalculationPayload;
       calculationId?: string | null;
       accessTier?: AccessTier | null;
+      yearSeries?: "stored" | "unavailable";
     }
   | {
       type: "error";
@@ -106,6 +107,8 @@ export async function runHouseholdCalculationStream(
   calculationId: string | null;
   /** Decided on the server when the report was saved; null if it was not saved. */
   accessTier: AccessTier | null;
+  /** Null when the report was not saved. Unavailable is not a stored year. */
+  yearSeries: "stored" | "unavailable" | null;
 }> {
   const response = await fetch("/api/calculate", {
     method: "POST",
@@ -138,6 +141,7 @@ export async function runHouseholdCalculationStream(
   let payload: HouseholdCalculationPayload | null = null;
   let calculationId: string | null = null;
   let accessTier: AccessTier | null = null;
+  let yearSeries: "stored" | "unavailable" | null = null;
   let streamError: {
     message: string;
     code: string | null;
@@ -159,6 +163,10 @@ export async function runHouseholdCalculationStream(
     accessTier =
       message.accessTier === "free" || message.accessTier === "paid"
         ? message.accessTier
+        : null;
+    yearSeries =
+      message.yearSeries === "stored" || message.yearSeries === "unavailable"
+        ? message.yearSeries
         : null;
   };
 
@@ -196,5 +204,5 @@ export async function runHouseholdCalculationStream(
   if (!payload) {
     throw new Error(GENERIC_FAILURE_MESSAGE);
   }
-  return { payload, calculationId, accessTier };
+  return { payload, calculationId, accessTier, yearSeries };
 }

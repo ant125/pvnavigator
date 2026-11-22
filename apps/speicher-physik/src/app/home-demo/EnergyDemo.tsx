@@ -1,8 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import type { TechnicalDayProfilesReady } from "@/lib/technicalDayProfiles";
+import type {
+  TechnicalDayLoadComponentsMeta,
+  TechnicalDayProfilesReady,
+  TechnicalDaySlice,
+} from "@/lib/technicalDayProfiles";
 import { formatQuantityDe } from "@/lib/formatQuantityDe";
 
 import {
@@ -22,12 +26,26 @@ import {
 } from "./energyDayChartModel";
 import { DEMO, type Season } from "./model";
 
+export type EnergyDemoStoredDay = {
+  weatherYear: number;
+  weatherDatabase: string;
+  technicalCapacityKwh: number;
+  note: string;
+  loadComponents?: TechnicalDayLoadComponentsMeta;
+  day: TechnicalDaySlice;
+};
+
 export type EnergyDemoProps = {
   /**
    * Omit or pass null for the homepage demonstration curves.
    * Pass a ready dayProfiles package for the personal result page.
    */
   dayProfiles?: TechnicalDayProfilesReady | null;
+  /**
+   * One stored civil day. Hides the summer/winter switch.
+   * The 15-minute and hourly switch stays inside this chart.
+   */
+  storedDay?: EnergyDemoStoredDay | null;
 };
 
 const TOP_BASE_Y = 230;
@@ -38,13 +56,22 @@ const BATTERY_SPAN_PX = 40;
 const TRANSPARENCY_NOTE =
   "Die Darstellung basiert auf modellierten Verbrauchsprofilen und PVGIS-Wetterdaten. Die PVGIS-Stundenwerte werden für die Simulation auf vier 15-Minuten-Intervalle verteilt. Es handelt sich nicht um gemessene Verbrauchsdaten.";
 
-export default function EnergyDemo({ dayProfiles = null }: EnergyDemoProps) {
-  const source: EnergyDayChartSource =
-    dayProfiles != null
+export default function EnergyDemo({
+  dayProfiles = null,
+  storedDay = null,
+}: EnergyDemoProps) {
+  const source: EnergyDayChartSource = storedDay
+    ? { kind: "stored", day: storedDay.day }
+    : dayProfiles != null
       ? { kind: "result", profiles: dayProfiles }
       : { kind: "demo" };
-  const isResult = source.kind === "result";
-  const sliderId = useId();
+  const isResult = source.kind !== "demo";
+  /*
+    React 19.2 can give useId() a different value on the server and the client
+    (react#35399). This chart is the only control that needs the id, and each
+    page renders it once, so a fixed id stays paired across hydration.
+  */
+  const sliderId = isResult ? "speicher-day-interval" : "speicher-demo-interval";
   const [season, setSeason] = useState<Season>("summer");
   const [resolution, setResolution] = useState<ChartResolution>(
     isResult ? "1h" : "15min"
@@ -74,15 +101,19 @@ export default function EnergyDemo({ dayProfiles = null }: EnergyDemoProps) {
     .join(" ");
   const seasonLabel = season === "summer" ? "Sommer" : "Winter";
   const intervalCount = intervalCountForResolution(activeResolution);
-  const headerCaption = isResult
-    ? `${source.profiles.days[season].label} · Wetterjahr ${source.profiles.weatherYear} · ${intervalCount} Intervalle`
-    : "Modellbeispiel · 24 Stunden · 96 Intervalle";
+  const headerCaption = storedDay
+    ? `${storedDay.day.label} · Wetterjahr ${storedDay.weatherYear} · ${intervalCount} Intervalle`
+    : source.kind === "result"
+      ? `${source.profiles.days[season].label} · Wetterjahr ${source.profiles.weatherYear} · ${intervalCount} Intervalle`
+      : "Modellbeispiel · 24 Stunden · 96 Intervalle";
   const batteryCaption = `Batterie · + Laden / − Entladen · max. ${formatChartTick(scale.batteryMaxKw)} kW`;
-  const showBreakdown =
-    isResult &&
-    source.profiles.loadComponents != null &&
-    hasLoadBreakdown(row);
-  const loadMeta = isResult ? source.profiles.loadComponents : undefined;
+  const loadMeta = storedDay
+    ? storedDay.loadComponents
+    : source.kind === "result"
+      ? source.profiles.loadComponents
+      : undefined;
+  const showBreakdown = isResult && loadMeta != null && hasLoadBreakdown(row);
+  const chartTitle = storedDay ? storedDay.day.label : `${seasonLabel}tag`;
 
   function selectResolution(next: ChartResolution) {
     setIndex((current) =>
@@ -124,32 +155,34 @@ export default function EnergyDemo({ dayProfiles = null }: EnergyDemoProps) {
               ))}
             </div>
           ) : null}
-          <div
-            className="inline-flex gap-1 rounded-sm border border-line bg-surface-muted p-1"
-            role="group"
-            aria-label={isResult ? "Simulationstag" : "Beispieltag"}
-          >
-            {(
-              [
-                ["summer", "Sommertag"],
-                ["winter", "Wintertag"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={season === value}
-                onClick={() => setSeason(value)}
-                className={`min-h-11 rounded-sm border px-3 text-sm transition-colors ${
-                  season === value
-                    ? "border-line-strong bg-surface font-semibold text-ink shadow-sm"
-                    : "border-transparent bg-transparent text-ink-secondary hover:bg-surface/60"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {storedDay ? null : (
+            <div
+              className="inline-flex gap-1 rounded-sm border border-line bg-surface-muted p-1"
+              role="group"
+              aria-label={isResult ? "Simulationstag" : "Beispieltag"}
+            >
+              {(
+                [
+                  ["summer", "Sommertag"],
+                  ["winter", "Wintertag"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={season === value}
+                  onClick={() => setSeason(value)}
+                  className={`min-h-11 rounded-sm border px-3 text-sm transition-colors ${
+                    season === value
+                      ? "border-line-strong bg-surface font-semibold text-ink shadow-sm"
+                      : "border-transparent bg-transparent text-ink-secondary hover:bg-surface/60"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <div
@@ -175,7 +208,7 @@ export default function EnergyDemo({ dayProfiles = null }: EnergyDemoProps) {
           viewBox="0 0 940 370"
           className="h-auto w-full min-w-[640px]"
           role="img"
-          aria-label={`${seasonLabel}tag: PV und Verbrauch oben, Batterieleistung unten. Werte des ausgewählten Intervalls stehen unter dem Diagramm.`}
+          aria-label={`${chartTitle}: PV und Verbrauch oben, Batterieleistung unten. Werte des ausgewählten Intervalls stehen unter dem Diagramm.`}
         >
           <text x="8" y="20" fill="var(--color-chart-axis)" fontSize="12">
             kW
@@ -360,7 +393,22 @@ export default function EnergyDemo({ dayProfiles = null }: EnergyDemoProps) {
           {formatChartKw(row.exported)} kW. PV versorgt zuerst den Haushalt.
           Überschuss lädt den Speicher; bei Defizit entlädt er sich.
         </p>
-        {isResult ? (
+        {storedDay ? (
+          <>
+            <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
+              Dargestellte Speicherkapazität{" "}
+              {formatQuantityDe(storedDay.technicalCapacityKwh)} kWh
+              (technische Speichergrenze). Wetterjahr {storedDay.weatherYear} (
+              {storedDay.weatherDatabase}). {storedDay.note} Verbrauch enthält
+              Wärmepumpe und Heimladung des Elektroautos, sofern sie in der
+              Berechnung aktiv sind. Die 15-W-Hilfsleistung des Speichers gehört
+              zum Speichermodell und ist nicht in der Verbrauchslinie enthalten.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              {TRANSPARENCY_NOTE}
+            </p>
+          </>
+        ) : source.kind === "result" ? (
           <>
             <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
               Dargestellte Speicherkapazität{" "}

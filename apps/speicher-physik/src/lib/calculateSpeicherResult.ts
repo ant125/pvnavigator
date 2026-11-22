@@ -36,13 +36,18 @@ import { runWpuqWasserWasserRobustness } from "@/lib/wpuqWwRobustness";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
 import {
+  prepareHorizontalSolarDays,
+  type SolarDaysPreparation,
+} from "@/lib/prepareHorizontalSolarDays";
+import {
   BATTERY_MODEL_VERSION,
   TIME_STEP_HOURS_15,
   type PhysicalKernelResult,
 } from "../../../../packages/pv-core";
 import {
-  extractTechnicalDayProfiles,
+  captureTechnicalYearDetail,
   type TechnicalDayProfiles,
+  type TechnicalYearSeriesCapture,
 } from "@/lib/technicalDayProfiles";
 import {
   HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
@@ -198,6 +203,12 @@ export type CalculateSpeicherResultInput = {
    * including the technical day profiles built from the same series.
    */
   dynamisierungApplied?: boolean;
+  /**
+   * Extra horizontal SARAH2 year for the selected weather year.
+   * Omitted or false leaves the PV and battery result unchanged and skips
+   * the additional request. A failed request does not fail this function.
+   */
+  includeHorizontalSolar?: boolean;
 };
 
 export type CalculateSpeicherResultOutput = {
@@ -234,10 +245,21 @@ export type CalculateSpeicherResultOutput = {
    */
   dayProfiles: TechnicalDayProfiles;
   /**
+   * Quarter-hour year from the same includeHourly pass as `dayProfiles`.
+   * Server-side only. It is not part of the snapshot and not sent to the browser.
+   */
+  yearSeries: TechnicalYearSeriesCapture | null;
+  /**
    * Which H25 series this run used. Not written into snapshots yet.
    * The public calculation path does not copy this field.
    */
   householdLoadPipeline: HouseholdLoadPipeline;
+  /**
+   * Horizontal solar days for the representative weather year.
+   * Server-side only. Not part of the snapshot and not sent to the browser.
+   * `not-requested` when the caller did not ask for the extra query.
+   */
+  solarDays: SolarDaysPreparation;
 };
 
 /**
@@ -433,7 +455,7 @@ export async function calculateSpeicherResult(
     data: bdewChart.data,
   });
 
-  const dayProfiles = await extractTechnicalDayProfiles({
+  const yearDetail = await captureTechnicalYearDetail({
     kernel,
     technicalCapacityKwh: bdewTechnicalSizeKwh,
     backupReserveKwh: reserveKwh,
@@ -473,6 +495,18 @@ export async function calculateSpeicherResult(
       };
     },
   });
+
+  const solarDaysPromise: Promise<SolarDaysPreparation> =
+    input.includeHorizontalSolar === true
+      ? prepareHorizontalSolarDays({
+          latitude: input.latitude,
+          longitude: input.longitude,
+          weatherYear:
+            yearDetail.profiles.status === "ready"
+              ? yearDetail.profiles.weatherYear
+              : null,
+        })
+      : Promise.resolve({ status: "not-requested" });
 
   const robustness = await runWpuqHouseholdRobustness({
     householdAnnualKwh: input.annualConsumptionKWh,
@@ -516,6 +550,8 @@ export async function calculateSpeicherResult(
       })
     : null;
 
+  const solarDays = await solarDaysPromise;
+
   const verifiedResult: CalculateSpeicherResultOutput["verifiedResult"] = {
     energy: {
       year: {
@@ -535,7 +571,9 @@ export async function calculateSpeicherResult(
     wasserWasserRobustness,
     heatPump: heatPump?.meta ?? null,
     ev: evConfig ? buildEvCalculationMeta(evMetaByYear, years, evConfig) : null,
-    dayProfiles,
+    dayProfiles: yearDetail.profiles,
+    yearSeries: yearDetail.series,
     householdLoadPipeline,
+    solarDays,
   };
 }

@@ -52,6 +52,20 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     addedAt: "2026-08-29",
     updatedAt: "2026-08-29",
   },
+  {
+    id: "pvgis-sarah2-horizontal",
+    category: "weather",
+    title: "PVGIS-SARAH2 horizontale Strahlungskomponenten",
+    organization: "European Commission – Joint Research Centre (JRC)",
+    description:
+      "Für das repräsentative Wetterjahr einer SPEICHERGRENZE-Berechnung wird eine zusätzliche seriescalc-Abfrage gestellt: raddatabase=PVGIS-SARAH2, angle=0, aspect=0, components=1, pvcalculation=0, ein Kalenderjahr. Sie liefert die horizontale Direkt-, Diffus- und reflektierte Bestrahlungsstärke sowie die Sonnenhöhe. Die Lufttemperatur T2m stammt aus der meteorologischen Datenbank, die PVGIS in derselben Antwort nennt; in der geprüften SARAH2-Antwort ist das ERA5. Windgeschwindigkeit und das Rekonstruktionsflag werden nur übernommen, wenn die Antwort sie enthält. Stunden mit Sonnenhöhe über 0° sind keine gemessene Sonnenscheindauer. Die Dachabfragen und die PV-Leistung bleiben unverändert.",
+    url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-user-manual_en",
+    official: true,
+    sourceType: "dataset",
+    version: "PVGIS 5.2 / SARAH-2",
+    addedAt: "2026-11-22",
+    updatedAt: "2026-11-22",
+  },
 
   // ── Load profiles ────────────────────────────────────────────────────────
   {

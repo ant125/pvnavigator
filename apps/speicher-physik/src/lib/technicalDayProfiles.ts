@@ -155,6 +155,48 @@ export type TechnicalDayProfiles =
   | TechnicalDayProfilesReady
   | TechnicalDayProfilesUnavailable;
 
+/**
+ * Arrays from the single `includeHourly` pass that also slices the two
+ * representative days. Absent when that pass is refused.
+ * Combined PV only: per-roof series are summed before this pass.
+ */
+export type TechnicalYearSeriesCapture = {
+  weatherYear: number;
+  weatherDatabase: string;
+  batteryModelVersion: string;
+  technicalCapacityKwh: number;
+  timeStepHours: typeof TIME_STEP_HOURS_15;
+  backupReserveKwh: number;
+  /** Usable-capacity fraction before the first quarter-hour. */
+  socStartFraction: number;
+  householdKwh: readonly number[] | null;
+  heatPumpKwh: readonly number[] | null;
+  evKwh: readonly number[] | null;
+  loadKwh: readonly number[];
+  pvKwh: readonly number[];
+  batteryChargeKwh: readonly number[];
+  batteryDischargeKwh: readonly number[];
+  soc: readonly number[];
+  gridImportKwh: readonly number[];
+  gridExportKwh: readonly number[];
+  ledger: {
+    pvYieldKwh: number;
+    loadKwh: number;
+    batteryChargedKwh: number;
+    batteryDischargedKwh: number;
+    gridImportKwh: number;
+    gridExportKwh: number;
+    energyBalanceErrorKwh: number;
+    socStartKwh: number;
+    socEndKwh: number;
+  };
+};
+
+export type TechnicalYearDetail = {
+  profiles: TechnicalDayProfiles;
+  series: TechnicalYearSeriesCapture | null;
+};
+
 export function selectClosestPvWeatherYear(
   years: readonly { year: number; pvYieldKwh: number }[],
   averagePvYieldKwh: number
@@ -293,7 +335,11 @@ function assertSameYearLedger(
   }
 }
 
-export async function extractTechnicalDayProfiles(params: {
+/**
+ * One includeHourly simulation for the representative weather year.
+ * Day profiles and the year-series capture are slices of that same result.
+ */
+export async function captureTechnicalYearDetail(params: {
   kernel: PhysicalKernelResult;
   technicalCapacityKwh: number;
   backupReserveKwh: number;
@@ -308,35 +354,44 @@ export async function extractTechnicalDayProfiles(params: {
   getLoadComponentsForYear?: (
     year: number
   ) => TechnicalDayLoadComponentSeries | Promise<TechnicalDayLoadComponentSeries>;
-}): Promise<TechnicalDayProfiles> {
+}): Promise<TechnicalYearDetail> {
   const { kernel } = params;
   if (kernel.meta.timeStepHours !== TIME_STEP_HOURS_15) {
-    return unavailable({
-      reason: "unsupported-time-step",
-      technicalCapacityKwh: Number.isFinite(params.technicalCapacityKwh)
-        ? params.technicalCapacityKwh
-        : null,
-      kernel,
-    });
+    return {
+      profiles: unavailable({
+        reason: "unsupported-time-step",
+        technicalCapacityKwh: Number.isFinite(params.technicalCapacityKwh)
+          ? params.technicalCapacityKwh
+          : null,
+        kernel,
+      }),
+      series: null,
+    };
   }
 
   if (!Number.isFinite(params.technicalCapacityKwh)) {
-    return unavailable({
-      reason: "technical-capacity-missing",
-      technicalCapacityKwh: null,
-      kernel,
-    });
+    return {
+      profiles: unavailable({
+        reason: "technical-capacity-missing",
+        technicalCapacityKwh: null,
+        kernel,
+      }),
+      series: null,
+    };
   }
 
   if (
     params.technicalCapacityKwh <= 0 ||
     !kernel.batterySizes.includes(params.technicalCapacityKwh)
   ) {
-    return unavailable({
-      reason: "technical-capacity-not-in-simulation",
-      technicalCapacityKwh: params.technicalCapacityKwh,
-      kernel,
-    });
+    return {
+      profiles: unavailable({
+        reason: "technical-capacity-not-in-simulation",
+        technicalCapacityKwh: params.technicalCapacityKwh,
+        kernel,
+      }),
+      series: null,
+    };
   }
 
   const weatherYear = selectClosestPvWeatherYear(
@@ -347,11 +402,14 @@ export async function extractTechnicalDayProfiles(params: {
     kernel.averagePvYieldKwhAnnual
   );
   if (weatherYear === null) {
-    return unavailable({
-      reason: "weather-year-missing",
-      technicalCapacityKwh: params.technicalCapacityKwh,
-      kernel,
-    });
+    return {
+      profiles: unavailable({
+        reason: "weather-year-missing",
+        technicalCapacityKwh: params.technicalCapacityKwh,
+        kernel,
+      }),
+      series: null,
+    };
   }
 
   const mainYear = findKernelYear(kernel, weatherYear);
@@ -359,11 +417,14 @@ export async function extractTechnicalDayProfiles(params: {
     ? findKernelYearBattery(mainYear, params.technicalCapacityKwh)
     : undefined;
   if (!mainYear || !mainBattery) {
-    return unavailable({
-      reason: "technical-capacity-not-in-simulation",
-      technicalCapacityKwh: params.technicalCapacityKwh,
-      kernel,
-    });
+    return {
+      profiles: unavailable({
+        reason: "technical-capacity-not-in-simulation",
+        technicalCapacityKwh: params.technicalCapacityKwh,
+        kernel,
+      }),
+      series: null,
+    };
   }
 
   const detail = await simulateMultiYearSpeicherGrenz({
@@ -414,7 +475,7 @@ export async function extractTechnicalDayProfiles(params: {
   }
 
   const capacityKwh = params.technicalCapacityKwh;
-  return {
+  const profiles: TechnicalDayProfilesReady = {
     status: "ready",
     note: TECHNICAL_DAY_PROFILE_NOTE,
     units: TECHNICAL_DAY_PROFILE_UNITS,
@@ -455,6 +516,46 @@ export async function extractTechnicalDayProfiles(params: {
       }),
     },
   };
+  return {
+    profiles,
+    series: {
+      weatherYear,
+      weatherDatabase: kernel.meta.weatherDatabase,
+      batteryModelVersion: detail.batteryModelVersion,
+      technicalCapacityKwh: capacityKwh,
+      timeStepHours: TIME_STEP_HOURS_15,
+      backupReserveKwh: params.backupReserveKwh,
+      socStartFraction: detailBattery.socStartKwh / capacityKwh,
+      householdKwh: loadComponents?.householdKwh ?? null,
+      heatPumpKwh: loadComponents?.heatPumpKwh ?? null,
+      evKwh: loadComponents?.evKwh ?? null,
+      loadKwh,
+      pvKwh,
+      batteryChargeKwh: hourly.batteryChargeKwh,
+      batteryDischargeKwh: hourly.batteryDischargeKwh,
+      soc: hourly.soc,
+      gridImportKwh: hourly.gridImportKwh,
+      gridExportKwh: hourly.gridExportKwh,
+      ledger: {
+        pvYieldKwh: detailYear.pvYieldKwh,
+        loadKwh: detailYear.loadKwh,
+        batteryChargedKwh: detailBattery.batteryChargedKwh,
+        batteryDischargedKwh: detailBattery.batteryDischargedKwh,
+        gridImportKwh: detailBattery.gridImportKwh,
+        gridExportKwh: detailBattery.gridExportKwh,
+        energyBalanceErrorKwh: detailBattery.energyBalanceErrorKwh,
+        socStartKwh: detailBattery.socStartKwh,
+        socEndKwh: detailBattery.socEndKwh,
+      },
+    },
+  };
+}
+
+/** Day slices only. The hourly year stays inside {@link captureTechnicalYearDetail}. */
+export async function extractTechnicalDayProfiles(
+  params: Parameters<typeof captureTechnicalYearDetail>[0]
+): Promise<TechnicalDayProfiles> {
+  return (await captureTechnicalYearDetail(params)).profiles;
 }
 
 /** AC balance of one stored step, including the battery auxiliary draw. */

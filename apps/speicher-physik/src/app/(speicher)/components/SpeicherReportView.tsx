@@ -47,7 +47,9 @@ import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculati
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import EnergyDemo from "@/app/home-demo/EnergyDemo";
+import { StoredYearDay } from "./StoredYearDay";
 import { SpeicherBenefitComparison } from "./SpeicherBenefitComparison";
+import { YearEnergyAnalysis } from "./YearEnergyAnalysis";
 
 const PLACEHOLDER = "—";
 
@@ -516,7 +518,7 @@ export function SpeicherReportView({
     dayProfiles?.status === "ready" ? dayProfiles : null;
 
   const dayProfileInner = readyDayProfiles ? (
-    <div className="min-w-0">
+    <div className="sg-result-anchor min-w-0">
       <h2 className={isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE}>
         So arbeitet Ihre PV-Anlage im Tagesverlauf
       </h2>
@@ -534,6 +536,27 @@ export function SpeicherReportView({
         <EnergyDemo dayProfiles={readyDayProfiles} />
       </div>
     </div>
+  ) : null;
+
+  const daySection = pdfCalculationId ? (
+    <StoredYearDay
+      calculationId={pdfCalculationId}
+      headingClassName={
+        isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE
+      }
+      fallback={dayProfileInner}
+    />
+  ) : (
+    dayProfileInner
+  );
+
+  const yearAnalysis = pdfCalculationId ? (
+    <YearEnergyAnalysis
+      calculationId={pdfCalculationId}
+      headingClassName={
+        isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE
+      }
+    />
   ) : null;
 
   const foundationInner = speicherGrenz ? (
@@ -1487,9 +1510,8 @@ export function SpeicherReportView({
         first
       >
         {recommendationBody}
-        {dayProfileInner ? (
-          <div className="mt-8">{dayProfileInner}</div>
-        ) : null}
+        {daySection ? <div className="mt-8">{daySection}</div> : null}
+        {yearAnalysis ? <div className="mt-8">{yearAnalysis}</div> : null}
         <div className="mt-8">{comparisonInner}</div>
         {overviewClosing}
       </WorkspaceChapter>
@@ -1551,8 +1573,11 @@ export function SpeicherReportView({
         </h2>
         {recommendationBody}
       </section>
-      {dayProfileInner ? (
-        <section className={REPORT_SECTION}>{dayProfileInner}</section>
+      {daySection ? (
+        <section className={REPORT_SECTION}>{daySection}</section>
+      ) : null}
+      {yearAnalysis ? (
+        <section className={REPORT_SECTION}>{yearAnalysis}</section>
       ) : null}
       <section className={REPORT_SECTION}>{comparisonInner}</section>
       {overviewClosing}
