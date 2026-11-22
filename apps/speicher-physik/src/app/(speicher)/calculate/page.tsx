@@ -48,6 +48,8 @@ import {
 import { CalculatePageStatus } from "./CalculatePageStatus";
 import { SpeicherReportView } from "../components/SpeicherReportView";
 import type { ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
+import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
+import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import {
   DEFAULT_SURFACE,
   INITIAL_FORM_DATA,
@@ -140,6 +142,13 @@ export default function SpeicherCalculatePage({
   const [presentationOverride, setPresentationOverride] =
     useState<FrozenSpeicherPresentation | null>(
       saved?.presentationOverride ?? null
+    );
+  const [dayProfiles, setDayProfiles] = useState<
+    TechnicalDayProfiles | null
+  >(saved?.dayProfiles ?? null);
+  const [householdLoadPipeline, setHouseholdLoadPipeline] =
+    useState<HouseholdLoadPipeline | null>(
+      saved?.householdLoadPipeline ?? null
     );
   const [resultPresentation, setResultPresentation] = useState<{
     surfaces: ReturnType<typeof surfacesOrDefault>;
@@ -389,6 +398,8 @@ export default function SpeicherCalculatePage({
           : null
       );
       setEvResult(completed.ev);
+      setDayProfiles(completed.dayProfiles ?? null);
+      setHouseholdLoadPipeline(completed.householdLoadPipeline);
       setPresentationOverride(null);
       setResultPresentation({
         surfaces: surfacesOrDefault(formData),
@@ -541,6 +552,8 @@ export default function SpeicherCalculatePage({
           }}
           totalKwPConfigured={resultPresentation.totalKwPConfigured}
           presentationOverride={presentationOverride}
+          dayProfiles={dayProfiles}
+          householdLoadPipeline={householdLoadPipeline}
           calculationDurationMs={calculationDurationMs}
           pdfCalculationId={completedCalculationId}
           accessKind={completedAccessTier}

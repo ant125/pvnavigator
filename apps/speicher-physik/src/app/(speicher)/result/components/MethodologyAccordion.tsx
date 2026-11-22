@@ -55,11 +55,11 @@ export function MethodologyAccordion({
             </li>
             <li className="flex items-start gap-2">
               <span className="text-slate-600 mt-0.5">•</span>
-              <span>Der Haushaltsverbrauch folgt realistischen Lastprofilen mit typischen Tages- und Wochenverläufen.</span>
+              <span>Der Haushaltsverbrauch folgt dem BDEW-Profil H25 mit saisonaler Dynamisierung. Es ist ein Standardprofil, kein gemessener Haushalt.</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-slate-600 mt-0.5">•</span>
-              <span>Der Jahresverbrauchswert skaliert das Modell, das zeitliche Muster bleibt unverändert.</span>
+              <span>Der Jahresverbrauch bleibt der eingegebene Wert. Die Dynamisierung ändert die zeitliche Verteilung, nicht die Jahressumme.</span>
             </li>
           </ul>
         </MiniAccordionItem>

@@ -3,10 +3,11 @@
  *
  * Native source is H25 at 96 slots/day. Calendar remap matches the current
  * hourly production path: Sunday → FT template, Saturday → SA, other days → WT.
- * Weekday public holidays are not remapped. Dynamisierung is not applied.
+ * Weekday public holidays are not remapped.
  *
- * Not used by SpeicherGrenze production yet (still 8760 hourly; Phase 4C
- * exposes this via buildQuarterHourPhysicalInputsForYear only).
+ * Dynamisierung is opt-in (`dynamisierungApplied: true`). The default path
+ * stays the undynamized production templates. SPEICHERGRENZE production
+ * callers omit the option.
  */
 
 import {
@@ -16,10 +17,15 @@ import {
 } from "./bdewCalendar";
 import {
   BDEW_H25_SLOTS_PER_DAY,
+  BDEW_H25_SOURCE,
   BDEW_H25_STEPS_PER_NON_LEAP_YEAR,
   BDEW_H25_TEMPLATES,
   type BdewH25SourceDayType,
 } from "./bdew_h25_quarter_hour";
+import {
+  applyBdewH25DynamizationToDay,
+  roundToDecimalPlaces,
+} from "./h25Dynamization";
 
 export {
   BDEW_H25_REFERENCE_ANNUAL_KWH,
@@ -44,6 +50,14 @@ export function h25SourceDayTypeFromCalendar(
   return "WT";
 }
 
+/**
+ * Opt-in for the H25 Dynamisierung pipeline.
+ * Omitted or `false` keeps the historical undynamized weights.
+ */
+export type BdewH25QuarterHourOptions = {
+  dynamisierungApplied?: boolean;
+};
+
 function templateFor(month: number, sourceType: BdewH25SourceDayType): readonly number[] {
   const monthTemplates = BDEW_H25_TEMPLATES[month];
   if (!monthTemplates) {
@@ -59,20 +73,27 @@ function templateFor(month: number, sourceType: BdewH25SourceDayType): readonly 
 }
 
 /**
- * Raw H25 quarter-hour weights for `year` (35040 steps, Feb 29 skipped).
- * Sum ≈ 1e6 kWh on the 2025 reference calendar; other years differ slightly
- * with the weekday mix, same as the hourly remapper.
+ * Recover one published H25 cell (3 decimal places, 1 GWh reference kWh)
+ * from a production template slot.
+ *
+ * The generator multiplies every XLSX cell by
+ * `BDEW_H25_SOURCE.scaleAppliedToMatchReferenceYear` so calendar 2025 sums
+ * to 1e6 kWh. Dividing that factor back out and snapping to 3 decimals
+ * restores the XLSX value (max residual across all templates is ~1e-14).
+ * Dynamisierung must use these cells so the BDEW 3-decimal rounding is not
+ * applied to the pre-scaled production numbers.
  */
-export function buildBdewH25QuarterHourWeightsForYear(year: number): number[] {
-  if (!Number.isInteger(year)) {
-    throw new Error("year must be an integer");
+export function h25XlsxReferenceKwhFromProductionTemplate(scaledKwh: number): number {
+  if (!Number.isFinite(scaledKwh) || scaledKwh < 0) {
+    throw new Error("h25XlsxReferenceKwhFromProductionTemplate: invalid scaled value");
   }
-  const weights: number[] = [];
-  for (const { month, day } of iterateBdewProfileDays(year)) {
-    const calendarType = classifyBdewDayTypeEuropeBerlin(year, month, day);
-    const sourceType = h25SourceDayTypeFromCalendar(calendarType);
-    weights.push(...templateFor(month, sourceType));
-  }
+  return roundToDecimalPlaces(
+    scaledKwh / BDEW_H25_SOURCE.scaleAppliedToMatchReferenceYear,
+    3
+  );
+}
+
+function assertYearLength(weights: number[]): number[] {
   if (weights.length !== BDEW_H25_STEPS_PER_NON_LEAP_YEAR) {
     throw new Error(
       `Expected ${BDEW_H25_STEPS_PER_NON_LEAP_YEAR} H25 weights, got ${weights.length}`
@@ -82,21 +103,74 @@ export function buildBdewH25QuarterHourWeightsForYear(year: number): number[] {
 }
 
 /**
+ * Opt-in year on the XLSX reference scale:
+ * calendar remap → undo production pre-scale → Dynamisierung (4/3 NK).
+ * No customer annual normalisation here.
+ */
+function buildDynamizedH25QuarterHourWeightsForYear(year: number): number[] {
+  const weights: number[] = [];
+  let modelDayIndex = 0;
+  for (const { month, day } of iterateBdewProfileDays(year)) {
+    modelDayIndex += 1;
+    const calendarType = classifyBdewDayTypeEuropeBerlin(year, month, day);
+    const sourceType = h25SourceDayTypeFromCalendar(calendarType);
+    const scaledDay = templateFor(month, sourceType);
+    const referenceDay = new Array<number>(BDEW_H25_SLOTS_PER_DAY);
+    for (let i = 0; i < BDEW_H25_SLOTS_PER_DAY; i++) {
+      referenceDay[i] = h25XlsxReferenceKwhFromProductionTemplate(scaledDay[i]);
+    }
+    weights.push(...applyBdewH25DynamizationToDay(referenceDay, modelDayIndex));
+  }
+  return assertYearLength(weights);
+}
+
+/**
+ * H25 quarter-hour weights for `year` (35040 steps, Feb 29 skipped).
+ *
+ * Default (`dynamisierungApplied` omitted or false): production templates
+ * already scaled so calendar 2025 sums to 1e6 kWh. Other years differ
+ * slightly with the weekday mix.
+ *
+ * Opt-in: XLSX reference cells, then BDEW Dynamisierung. Sum is no longer 1e6.
+ */
+export function buildBdewH25QuarterHourWeightsForYear(
+  year: number,
+  options?: BdewH25QuarterHourOptions
+): number[] {
+  if (!Number.isInteger(year)) {
+    throw new Error("year must be an integer");
+  }
+  if (options?.dynamisierungApplied === true) {
+    return buildDynamizedH25QuarterHourWeightsForYear(year);
+  }
+  const weights: number[] = [];
+  for (const { month, day } of iterateBdewProfileDays(year)) {
+    const calendarType = classifyBdewDayTypeEuropeBerlin(year, month, day);
+    const sourceType = h25SourceDayTypeFromCalendar(calendarType);
+    weights.push(...templateFor(month, sourceType));
+  }
+  return assertYearLength(weights);
+}
+
+/**
  * H25 quarter-hour household load (35040 steps) scaled to `annualKWh`.
  *
  * Scaling uses the actual remapped-year sum (not a second 1 GWh factor),
  * so `sum(result) === annualKWh` within floating-point error.
+ * Customer values are not rounded to 3 decimal places.
  *
- * Not wired into SpeicherGrenze production (Phase 4C builder only).
+ * Default omits Dynamisierung. Pass `{ dynamisierungApplied: true }` to
+ * dynamize on the XLSX reference scale before this normalisation.
  */
 export function createUserLoadProfile15MinForYear(
   annualKWh: number,
-  year: number
+  year: number,
+  options?: BdewH25QuarterHourOptions
 ): number[] {
   if (!Number.isFinite(annualKWh) || annualKWh <= 0) {
     throw new Error("annualKWh must be a positive finite number");
   }
-  const weights = buildBdewH25QuarterHourWeightsForYear(year);
+  const weights = buildBdewH25QuarterHourWeightsForYear(year, options);
   let actualWeightSum = 0;
   for (let i = 0; i < weights.length; i++) {
     const w = weights[i];

@@ -17,7 +17,14 @@
  * All output arrays have length 35040 (non-leap year).
  */
 
-import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
+import {
+  createUserLoadProfile15MinForYear,
+  type BdewH25QuarterHourOptions,
+} from "../../../../packages/bdew-profile";
+import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  householdLoadPipelineFromOption,
+} from "@/lib/householdLoadPipeline";
 import {
   STEPS_PER_NON_LEAP_YEAR_15,
   TIME_STEP_HOURS_15,
@@ -63,11 +70,26 @@ export function buildQuarterHourPhysicalInputsForYear(params: {
   heatPumpTechnology?: HeatPumpTechnologyProduction;
   heatPumpDhwService?: HeatPumpDhwService;
   ev?: EvCalculationInput;
+  /**
+   * Explicit `false` keeps the legacy undynamized H25 series.
+   * Omitted uses the SPEICHERGRENZE default, `h25-dynamized-v1`.
+   */
+  dynamisierungApplied?: BdewH25QuarterHourOptions["dynamisierungApplied"];
 }): QuarterHourPhysicalInputs {
-  const householdLoadKwh = createUserLoadProfile15MinForYear(
-    params.annualConsumptionKWh,
-    params.year
+  const householdLoadPipeline = householdLoadPipelineFromOption(
+    params.dynamisierungApplied
   );
+  const householdLoadKwh =
+    householdLoadPipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1
+      ? createUserLoadProfile15MinForYear(
+          params.annualConsumptionKWh,
+          params.year,
+          { dynamisierungApplied: true }
+        )
+      : createUserLoadProfile15MinForYear(
+          params.annualConsumptionKWh,
+          params.year
+        );
   const pvKwh = expandAlignedPvgisHourlyToQuarterHours(params.hourlyPvKwh);
 
   let heatPump: LoadComponent | null = null;

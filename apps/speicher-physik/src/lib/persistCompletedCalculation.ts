@@ -7,6 +7,7 @@ import {
 } from "@/lib/calculationAccess";
 import { deriveSpeicherBusinessMetrics } from "@/lib/deriveSpeicherBusinessMetrics";
 import type { FrozenReportAttribution } from "@/lib/reportAttribution";
+import { requireHouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 
 export const SPEICHER_GRENZE_PRODUCT_KEY = "speicher_grenze";
 export const SPEICHER_GRENZE_INPUT_SCHEMA_VERSION = "speicher-grenze-input/v1";
@@ -113,6 +114,10 @@ export function mapCompletedCalculation(args: {
       ev: payload.ev,
       displayAddress: payload.displayAddress,
       presentation,
+      householdLoadPipeline: requireHouseholdLoadPipeline(
+        payload.householdLoadPipeline
+      ),
+      ...(payload.dayProfiles ? { dayProfiles: payload.dayProfiles } : {}),
     }),
     input_schema_version: SPEICHER_GRENZE_INPUT_SCHEMA_VERSION,
     result_schema_version: SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,

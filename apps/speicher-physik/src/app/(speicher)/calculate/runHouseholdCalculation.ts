@@ -9,6 +9,8 @@ import {
   calculateSpeicherResult,
   type SpeicherGrenzPayload,
 } from "@/lib/calculateSpeicherResult";
+import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
+import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
@@ -36,6 +38,16 @@ export type HouseholdCalculationPayload = {
   heatPump: HeatPumpCalculationMeta | null;
   /** Per-weather-year EV metadata. Null when EV is absent/disabled. */
   ev: EvCalculationMeta | null;
+  /**
+   * Optional two-day slices at the technical Speichergrenze.
+   * Missing on calculations stored before this field existed.
+   */
+  dayProfiles?: TechnicalDayProfiles;
+  /**
+   * H25 variant actually used for this run.
+   * The public entry does not opt into Dynamisierung.
+   */
+  householdLoadPipeline: HouseholdLoadPipeline;
 };
 
 function getGeocodeStatus(error: unknown): string | null {
@@ -158,6 +170,8 @@ export async function runHouseholdCalculation(
       wasserWasserRobustness,
       heatPump,
       ev,
+      dayProfiles,
+      householdLoadPipeline,
     } = await calculateSpeicherResult({
       annualConsumptionKWh: params.annualConsumptionKWh,
       pvSystemKwP: params.pvSystemKwP,
@@ -183,6 +197,8 @@ export async function runHouseholdCalculation(
       displayAddress,
       heatPump,
       ev,
+      dayProfiles,
+      householdLoadPipeline,
     };
   } catch (error) {
     throw toGermanEvError(error);

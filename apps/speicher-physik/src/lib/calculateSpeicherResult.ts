@@ -40,6 +40,15 @@ import {
   TIME_STEP_HOURS_15,
   type PhysicalKernelResult,
 } from "../../../../packages/pv-core";
+import {
+  extractTechnicalDayProfiles,
+  type TechnicalDayProfiles,
+} from "@/lib/technicalDayProfiles";
+import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  householdLoadPipelineFromOption,
+  type HouseholdLoadPipeline,
+} from "@/lib/householdLoadPipeline";
 
 export type {
   EvCalculationInput,
@@ -49,8 +58,14 @@ export type {
 /** BDEW H25 15-min household series for one weather year (no heat pump). */
 function buildHouseholdLoadForYear(
   year: number,
-  annualConsumptionKWh: number
+  annualConsumptionKWh: number,
+  dynamisierungApplied: boolean | undefined
 ): number[] {
+  if (dynamisierungApplied === true) {
+    return createUserLoadProfile15MinForYear(annualConsumptionKWh, year, {
+      dynamisierungApplied: true,
+    });
+  }
   return createUserLoadProfile15MinForYear(annualConsumptionKWh, year);
 }
 
@@ -177,6 +192,12 @@ export type CalculateSpeicherResultInput = {
   batterySizes?: readonly number[];
   /** Optional progress reporting. Does not change results. */
   onProgress?: CalculationProgressHandler;
+  /**
+   * Opt-in BDEW H25 Dynamisierung for this run only.
+   * Omitted or false keeps the production undynamized household series,
+   * including the technical day profiles built from the same series.
+   */
+  dynamisierungApplied?: boolean;
 };
 
 export type CalculateSpeicherResultOutput = {
@@ -207,6 +228,16 @@ export type CalculateSpeicherResultOutput = {
    * Does not include 35 040-step profiles.
    */
   ev: EvCalculationMeta | null;
+  /**
+   * Two civil days at the technical Speichergrenze. Absent from older
+   * snapshots. Not an input to annual KPIs or the planning size.
+   */
+  dayProfiles: TechnicalDayProfiles;
+  /**
+   * Which H25 series this run used. Not written into snapshots yet.
+   * The public calculation path does not copy this field.
+   */
+  householdLoadPipeline: HouseholdLoadPipeline;
 };
 
 /**
@@ -293,6 +324,15 @@ export async function calculateSpeicherResult(
       return profile;
     };
   }
+  const capturedPvByYear: Record<number, number[]> = {};
+  const readPvForYear = getPvForYear;
+  getPvForYear = async (year: number) => {
+    const profile = await readPvForYear(year);
+    if (!capturedPvByYear[year]) {
+      capturedPvByYear[year] = profile;
+    }
+    return profile;
+  };
   await report?.({ stage: "pvgis" });
 
   const heatPump = resolveProductionHeatPump({
@@ -304,6 +344,11 @@ export async function calculateSpeicherResult(
   });
   const heatPumpComponent = heatPump?.component ?? null;
 
+  const householdLoadPipeline = householdLoadPipelineFromOption(
+    input.dynamisierungApplied
+  );
+  const dynamisierungApplied =
+    householdLoadPipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1;
   const householdByYear: Record<number, number[]> = {};
   const loadByYear: Record<number, number[]> = {};
   const evComponentByYear: Record<number, LoadComponent> = {};
@@ -311,7 +356,8 @@ export async function calculateSpeicherResult(
   for (const year of years) {
     const household = buildHouseholdLoadForYear(
       year,
-      input.annualConsumptionKWh
+      input.annualConsumptionKWh,
+      dynamisierungApplied
     );
     householdByYear[year] = household;
     const extras: LoadComponent[] = [];
@@ -387,6 +433,47 @@ export async function calculateSpeicherResult(
     data: bdewChart.data,
   });
 
+  const dayProfiles = await extractTechnicalDayProfiles({
+    kernel,
+    technicalCapacityKwh: bdewTechnicalSizeKwh,
+    backupReserveKwh: reserveKwh,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    getLoadForYear: (year) => {
+      const load = loadByYear[year];
+      if (!load) {
+        throw new Error(`Missing merged load profile for year ${year}`);
+      }
+      return load;
+    },
+    getPvForYear: (year) => {
+      const profile = capturedPvByYear[year];
+      if (!profile) {
+        throw new Error(`Missing captured PV profile for year ${year}`);
+      }
+      return profile;
+    },
+    getLoadComponentsForYear: (year) => {
+      const household = householdByYear[year];
+      if (!household) {
+        throw new Error(`Missing household profile for year ${year}`);
+      }
+      let evKwh: number[] | null = null;
+      if (evConfig) {
+        const evComponent = evComponentByYear[year];
+        if (!evComponent) {
+          throw new Error(`Missing EV profile for year ${year}`);
+        }
+        evKwh = evComponent.profile;
+      }
+      return {
+        householdKwh: household,
+        heatPumpKwh: heatPumpComponent?.profile ?? null,
+        evKwh,
+      };
+    },
+  });
+
   const robustness = await runWpuqHouseholdRobustness({
     householdAnnualKwh: input.annualConsumptionKWh,
     heatPumpComponent,
@@ -448,5 +535,7 @@ export async function calculateSpeicherResult(
     wasserWasserRobustness,
     heatPump: heatPump?.meta ?? null,
     ev: evConfig ? buildEvCalculationMeta(evMetaByYear, years, evConfig) : null,
+    dayProfiles,
+    householdLoadPipeline,
   };
 }

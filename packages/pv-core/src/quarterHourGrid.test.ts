@@ -8,6 +8,7 @@ import {
   expandHourlyEnergyToQuarterHours,
   expandHourlyEnergyToQuarterHoursByYear,
   expectedStepsPerYearForTimeStepHours,
+  nonLeapQuarterHourDayStart,
 } from "./quarterHourGrid";
 
 const HOURS_PER_NON_LEAP_YEAR = 8760;
@@ -43,6 +44,27 @@ describe("quarter-hour grid constants", () => {
     expect(() => expectedStepsPerYearForTimeStepHours(0.5)).toThrow(
       /unsupported timeStepHours/
     );
+  });
+});
+
+describe("nonLeapQuarterHourDayStart", () => {
+  it("places 20 June and 20 December on the 96-step civil grid", () => {
+    expect(nonLeapQuarterHourDayStart(6, 20)).toBe(170 * STEPS_PER_DAY_15);
+    expect(nonLeapQuarterHourDayStart(6, 20)).toBe(16320);
+    expect(nonLeapQuarterHourDayStart(12, 20)).toBe(353 * STEPS_PER_DAY_15);
+    expect(nonLeapQuarterHourDayStart(12, 20)).toBe(33888);
+    expect(nonLeapQuarterHourDayStart(6, 20) + STEPS_PER_DAY_15).toBeLessThan(
+      STEPS_PER_NON_LEAP_YEAR_15
+    );
+    expect(nonLeapQuarterHourDayStart(12, 20) + STEPS_PER_DAY_15).toBeLessThan(
+      STEPS_PER_NON_LEAP_YEAR_15
+    );
+  });
+
+  it("rejects dates that are not on the non-leap grid", () => {
+    expect(() => nonLeapQuarterHourDayStart(2, 29)).toThrow(/February 29/);
+    expect(() => nonLeapQuarterHourDayStart(13, 1)).toThrow(/Invalid month/);
+    expect(() => nonLeapQuarterHourDayStart(4, 31)).toThrow(/Invalid day/);
   });
 });
 

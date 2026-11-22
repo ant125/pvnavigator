@@ -20,7 +20,7 @@ export const WW_ROBUSTNESS_QUESTION =
  * annual consumption). No household-count claim.
  */
 export const BDEW_STANDARDPROFIL_HINT =
-  "Das BDEW H25 ist ein standardisiertes Haushaltslastprofil für Deutschland. Es beschreibt, wie sich der Jahresstromverbrauch typischer Haushalte zeitlich über Tage und das Jahr verteilt.";
+  "Das BDEW H25 ist ein standardisiertes Haushaltslastprofil. Ich verteile damit den Jahresverbrauch und wende die saisonale Dynamisierung an. Es ist kein gemessener Lastgang.";
 
 export const ROBUSTNESS_DOES_NOT_REPLACE_RECOMMENDATION =
   "Die Speicherempfehlung oben bleibt die Hauptrechnung. Dieser Vergleich zeigt nur, wie empfindlich das Ergebnis reagiert, wenn sich der zeitliche Verlauf ändert.";
@@ -66,7 +66,7 @@ export function recommendationSizeStability(
 
 export function householdRobustnessExplanation(cohortSize: number): string[] {
   return [
-    "Die Hauptrechnung verwendet das BDEW-H25-Standardprofil für den Haushaltsverbrauch.",
+    "Die Hauptrechnung verwendet das BDEW-H25-Standardprofil mit saisonaler Dynamisierung.",
     `PVNAVIGATOR_ wiederholt dieselbe Berechnung anschließend mit ${cohortSize} gemessenen realen Haushaltsprofilen.`,
     "Geändert wird nur der zeitliche Verlauf des Haushaltsverbrauchs. PV-Anlage, Jahresstromverbrauch des Haushalts, Wärmepumpe, Wetterdaten, Batteriemodell und alle übrigen Annahmen bleiben unverändert.",
     ROBUSTNESS_DOES_NOT_REPLACE_RECOMMENDATION,

@@ -105,6 +105,7 @@ export {
   buildBdewH25QuarterHourWeightsForYear,
   aggregateQuarterHoursToHourly,
   h25SourceDayTypeFromCalendar,
+  h25XlsxReferenceKwhFromProductionTemplate,
   BDEW_H25_SOURCE,
   BDEW_H25_SLOT_LABELS,
   BDEW_H25_SLOTS_PER_DAY,
@@ -113,4 +114,21 @@ export {
   BDEW_H25_REFERENCE_ANNUAL_KWH,
   BDEW_H25_TEMPLATES,
 } from "./bdewH25QuarterHour";
-export type { BdewH25SourceDayType } from "./bdewH25QuarterHour";
+export type {
+  BdewH25QuarterHourOptions,
+  BdewH25SourceDayType,
+} from "./bdewH25QuarterHour";
+
+/**
+ * H25 Dynamisierung helpers. Production SPEICHERGRENZE stays undynamized
+ * unless a caller opts in via `BdewH25QuarterHourOptions`.
+ */
+export {
+  applyBdewH25DynamizationToDay,
+  bdewH25DynamizationFactorRaw,
+  bdewH25DynamizationFactorRounded,
+  BDEW_H25_DYNAMIZATION_COEFFICIENTS,
+  BDEW_H25_DYNAMIZATION_LEAP_YEAR_MODEL_NOTE,
+  h25ModelDayIndex,
+  roundToDecimalPlaces,
+} from "./h25Dynamization";

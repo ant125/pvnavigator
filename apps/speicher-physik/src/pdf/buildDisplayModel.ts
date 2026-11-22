@@ -512,6 +512,7 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
   const sources = getReportMethodologySources(
     heatPumpCitation(snapshot),
     evCitation(snapshot),
+    report.householdLoadPipeline,
   );
   const sceneConfig = buildSceneConfig(inputFacts);
 

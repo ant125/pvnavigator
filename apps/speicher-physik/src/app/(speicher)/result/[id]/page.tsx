@@ -142,6 +142,8 @@ export default async function HistoricalSpeicherResultPage({
         ev: report.ev,
         heatPumpCitation: report.heatPumpCitation,
         presentationOverride: report.presentationOverride,
+        dayProfiles: report.dayProfiles ?? null,
+        householdLoadPipeline: report.householdLoadPipeline,
         hydrated: hydrateSavedCalculationInput(
           isRecord(data?.input) ? data.input : null
         ),

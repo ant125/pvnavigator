@@ -10,6 +10,11 @@ import type { EvCalculationMeta } from "@/load/resolveEvLoadComponent";
 import type { HeatPumpCalculationMeta } from "@/load/resolveHeatPumpLoadComponent";
 import type { ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
+import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
+import {
+  readHouseholdLoadPipeline,
+  type HouseholdLoadPipeline,
+} from "@/lib/householdLoadPipeline";
 import {
   SPEICHER_GRENZE_PRODUCT_KEY,
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,
@@ -44,6 +49,16 @@ export type HistoricalSpeicherReport = {
   heatPumpCitation: ReportHeatPumpCitation;
   input: HistoricalSpeicherReportInput;
   presentationOverride: FrozenSpeicherPresentation | null;
+  /**
+   * Present only when the stored snapshot contains the two-day slices.
+   * Older snapshots omit it and stay readable.
+   */
+  dayProfiles?: TechnicalDayProfiles;
+  /**
+   * Resolved H25 variant. Missing or unknown snapshot values stay on the
+   * historical undynamized series. This read does not rerun the simulation.
+   */
+  householdLoadPipeline: HouseholdLoadPipeline;
   /**
    * free | paid as decided on the server when the row was recorded;
    * legacy for rows created before the access rules (never re-marked).
@@ -161,6 +176,41 @@ function parseHeatPumpDhwService(
   return undefined;
 }
 
+const STORED_DAY_PROFILE_STEPS = 96;
+
+const DAY_PROFILE_REASONS = new Set([
+  "technical-capacity-missing",
+  "technical-capacity-not-in-simulation",
+  "unsupported-time-step",
+  "weather-year-missing",
+]);
+
+/**
+ * Keep a well-formed optional day-profile package. A missing or unreadable
+ * package does not make the rest of the snapshot incompatible.
+ */
+function parseDayProfiles(value: unknown): TechnicalDayProfiles | null {
+  if (!isRecord(value) || value.note == null) return null;
+  if (value.status === "unavailable") {
+    if (!DAY_PROFILE_REASONS.has(String(value.reason))) return null;
+    return value as TechnicalDayProfiles;
+  }
+  if (value.status !== "ready" || !isRecord(value.days)) return null;
+  const summer = value.days.summer;
+  const winter = value.days.winter;
+  if (!isRecord(summer) || !isRecord(winter)) return null;
+  if (
+    !Array.isArray(summer.intervals) ||
+    summer.intervals.length !== STORED_DAY_PROFILE_STEPS ||
+    !Array.isArray(winter.intervals) ||
+    winter.intervals.length !== STORED_DAY_PROFILE_STEPS
+  ) {
+    return null;
+  }
+  if (summer.date === winter.date) return null;
+  return value as TechnicalDayProfiles;
+}
+
 function parsePresentation(
   snapshot: Record<string, unknown>,
 ): FrozenSpeicherPresentation | null {
@@ -263,6 +313,7 @@ export function parseHistoricalSpeicherReport(
     version === SPEICHER_GRENZE_RESULT_SCHEMA_VERSION
       ? parsePresentation(row.result_snapshot)
       : null;
+  const dayProfiles = parseDayProfiles(row.result_snapshot.dayProfiles);
 
   const heatPump = isRecord(row.result_snapshot.heatPump)
     ? (row.result_snapshot.heatPump as HeatPumpCalculationMeta)
@@ -314,6 +365,10 @@ export function parseHistoricalSpeicherReport(
       },
       presentationOverride,
       accessKind: reportAccessKind(row.access_tier ?? null),
+      ...(dayProfiles ? { dayProfiles } : {}),
+      householdLoadPipeline: readHouseholdLoadPipeline(
+        row.result_snapshot.householdLoadPipeline
+      ),
     },
   };
 }

@@ -326,7 +326,7 @@ describe("Methodik Wärmepumpe", () => {
     expect(luftwasserEv.map((source) => source.id)).toEqual([
       "pvgis-jrc",
       "pvgis-sarah2",
-      "bdew-h25",
+      "bdew-h25-undynamized",
       "wpuq-scientific-data",
       "thermbuild-fordatis-486",
       PUBLIC_EV_REPORT_SOURCE_ID,
@@ -334,7 +334,7 @@ describe("Methodik Wärmepumpe", () => {
     expect(wasserwasserEv.map((source) => source.id)).toEqual([
       "pvgis-jrc",
       "pvgis-sarah2",
-      "bdew-h25",
+      "bdew-h25-undynamized",
       "wpuq-scientific-data",
       "wpuq-wasserwasser-heatpump",
       PUBLIC_EV_REPORT_SOURCE_ID,

@@ -1,4 +1,10 @@
 import { getMethodologySourceById } from "@pv-methodology/registry";
+import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  HOUSEHOLD_LOAD_PIPELINE_SOURCE_ID,
+  readHouseholdLoadPipeline,
+  type HouseholdLoadPipeline,
+} from "@/lib/householdLoadPipeline";
 
 export type ReportSourceItem = {
   id: string;
@@ -24,26 +30,32 @@ export type ReportEvCitation = {
 
 const THERMBUILD_SOURCE_ID = "thermbuild-fordatis-486";
 const WPUQ_HEATPUMP_SOURCE_ID = "wpuq-wasserwasser-heatpump";
+const UNDYNAMIZED_H25_SOURCE_ID =
+  HOUSEHOLD_LOAD_PIPELINE_SOURCE_ID["h25-undynamized"];
+const DYNAMIZED_H25_SOURCE_ID =
+  HOUSEHOLD_LOAD_PIPELINE_SOURCE_ID[HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1];
 
 const BASE_REPORT_SOURCE_IDS = [
   "pvgis-jrc",
   "pvgis-sarah2",
-  "bdew-h25",
   "wpuq-scientific-data",
 ] as const;
 
 type ReportSourceId =
   | (typeof BASE_REPORT_SOURCE_IDS)[number]
   | typeof THERMBUILD_SOURCE_ID
-  | typeof WPUQ_HEATPUMP_SOURCE_ID;
+  | typeof WPUQ_HEATPUMP_SOURCE_ID
+  | typeof UNDYNAMIZED_H25_SOURCE_ID
+  | typeof DYNAMIZED_H25_SOURCE_ID;
 
 const REPORT_LINK_LABEL: Record<ReportSourceId, string> = {
   "pvgis-jrc": "PVGIS (EU JRC)",
   "pvgis-sarah2": "SARAH2 Strahlungsdaten",
-  "bdew-h25": "BDEW Standardlastprofile Strom",
   "wpuq-scientific-data": "WPuQ Scientific Data",
   "thermbuild-fordatis-486": "ThermBuild (Fordatis)",
   "wpuq-wasserwasser-heatpump": "WPuQ Wasser/Wasser-Wärmepumpe",
+  "bdew-h25-undynamized": "BDEW Standardlastprofile Strom",
+  "bdew-h25-dynamized-v1": "BDEW Standardlastprofile Strom",
 };
 
 const REPORT_TITLE: Partial<Record<ReportSourceId, string>> = {
@@ -57,6 +69,10 @@ const REPORT_ORGANIZATION: Partial<Record<ReportSourceId, string>> = {
 const REPORT_DETAIL: Partial<Record<ReportSourceId, string>> = {
   "wpuq-scientific-data":
     "27 vollständig gemessene deutsche Einfamilienhaushalte (NO_PV, 2019).",
+  "bdew-h25-undynamized":
+    "H25 ohne saisonale Dynamisierung. Berichte ohne Kennung bleiben bei dieser Variante.",
+  "bdew-h25-dynamized-v1":
+    "H25 mit saisonaler Dynamisierung nach der BDEW-Anwendungshilfe vom 17.03.2025. Die Jahressumme bleibt der eingegebene Verbrauch.",
 };
 
 export function usedThermBuildHeatPumpProfile(
@@ -131,14 +147,26 @@ function toPublicEvReportSource(
 
 /**
  * Compact report citations. URLs come only from the methodology registry.
+ * A missing pipeline is the historical undynamized H25 series.
  * Heat-pump sources are included only when the calculation resolved that id.
  * EV registry ids are aggregated into one public source when present.
  */
 export function getReportMethodologySources(
   heatPump?: ReportHeatPumpCitation,
-  ev?: ReportEvCitation
+  ev?: ReportEvCitation,
+  householdLoadPipeline?: HouseholdLoadPipeline | null
 ): ReportSourceItem[] {
-  const sources = BASE_REPORT_SOURCE_IDS.map((id) => toReportSource(id));
+  const householdSourceId =
+    readHouseholdLoadPipeline(householdLoadPipeline) ===
+    HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1
+      ? DYNAMIZED_H25_SOURCE_ID
+      : UNDYNAMIZED_H25_SOURCE_ID;
+  const sources = [
+    toReportSource("pvgis-jrc"),
+    toReportSource("pvgis-sarah2"),
+    toReportSource(householdSourceId),
+    toReportSource("wpuq-scientific-data"),
+  ];
   if (usedThermBuildHeatPumpProfile(heatPump)) {
     sources.push(toReportSource(THERMBUILD_SOURCE_ID));
   }

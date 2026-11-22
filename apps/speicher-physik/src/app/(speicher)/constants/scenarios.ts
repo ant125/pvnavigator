@@ -178,7 +178,7 @@ export const METHODOLOGY = {
   // Calculation steps (used in TransparencySection)
   calculationSteps: [
     "Simulation in 15-Minuten-Schritten über ein volles Jahr (35.040 Zeitschritte = 1 Jahr)",
-    "Haushaltsverbrauch basierend auf BDEW-Standardlastprofil H25",
+    "Haushaltsverbrauch basierend auf BDEW-Standardlastprofil H25 mit saisonaler Dynamisierung",
     "Abgleich in 15-Minuten-Schritten: Überschuss (→ Speicher/Netz) oder Defizit (→ Speicher/Netzbezug)",
     "Speichersimulation: Laden, Entladen und Verluste in 15-Minuten-Schritten",
     "Herstellerdaten: Zyklen, Wirkungsgrad und kalendarische Lebensdauer",

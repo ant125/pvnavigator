@@ -22,6 +22,21 @@ vi.mock("@/components/SpeicherChart", () => ({
   default: () => <div>speicher-chart</div>,
 }));
 
+vi.mock("@/app/home-demo/EnergyDemo", () => ({
+  default: ({
+    dayProfiles,
+  }: {
+    dayProfiles?: { weatherYear?: number; technicalCapacityKwh?: number } | null;
+  }) => (
+    <div>
+      energy-demo
+      {dayProfiles
+        ? ` year-${dayProfiles.weatherYear} capacity-${dayProfiles.technicalCapacityKwh}`
+        : " demo"}
+    </div>
+  ),
+}));
+
 import { SpeicherReportView } from "./SpeicherReportView";
 import { RESULT_SECTION_IDS } from "../calculate/resultNav";
 import type { SpeicherGrenzPayload } from "@/lib/calculateSpeicherResult";
@@ -124,6 +139,93 @@ function indexOf(html: string, snippet: string): number {
   expect(index).toBeGreaterThanOrEqual(0);
   return index;
 }
+
+describe("SpeicherReportView day diagram", () => {
+  it("hides the day diagram when dayProfiles are missing or unavailable", () => {
+    const without = renderToStaticMarkup(
+      <SpeicherReportView mode="live" variant="workspace" {...sharedProps} />
+    );
+    expect(without).not.toContain("So arbeitet Ihre PV-Anlage im Tagesverlauf");
+    expect(without).not.toContain("energy-demo");
+
+    const unavailable = renderToStaticMarkup(
+      <SpeicherReportView
+        mode="live"
+        variant="workspace"
+        {...sharedProps}
+        dayProfiles={{
+          status: "unavailable",
+          reason: "technical-capacity-not-in-simulation",
+          note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+          technicalCapacityKwh: 31,
+          simulatedBatterySizesKwh: [5, 10, 15],
+          weatherDatabase: "PVGIS-SARAH2",
+        }}
+      />
+    );
+    expect(unavailable).not.toContain(
+      "So arbeitet Ihre PV-Anlage im Tagesverlauf"
+    );
+  });
+
+  it("shows the day diagram for ready dayProfiles after the recommendation", () => {
+    const html = renderToStaticMarkup(
+      <SpeicherReportView
+        mode="live"
+        variant="workspace"
+        {...sharedProps}
+        dayProfiles={{
+          status: "ready",
+          note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+          units: {} as never,
+          weatherYear: 2014,
+          weatherDatabase: "PVGIS-SARAH2",
+          pvYieldKwh: 9000,
+          averagePvYieldKwhAnnual: 9100,
+          technicalCapacityKwh: 6,
+          batteryModelVersion: "1.1.0",
+          timeStepHours: 0.25,
+          backupReserveKwh: 0,
+          days: {
+            summer: {
+              label: "20. Juni",
+              month: 6,
+              day: 20,
+              date: "2014-06-20",
+              yearIndexStart: 16320,
+              socStartKwh: 2,
+              intervals: [],
+            },
+            winter: {
+              label: "20. Dezember",
+              month: 12,
+              day: 20,
+              date: "2014-12-20",
+              yearIndexStart: 33888,
+              socStartKwh: 1,
+              intervals: [],
+            },
+          },
+        }}
+      />
+    );
+    const overview = html.slice(
+      html.indexOf(`id="${RESULT_SECTION_IDS.overview}"`),
+      html.indexOf(`id="${RESULT_SECTION_IDS.storageSize}"`)
+    );
+    expect(overview).toContain("So arbeitet Ihre PV-Anlage im Tagesverlauf");
+    expect(overview).toContain(
+      "Sehen Sie, wie Ihre PV-Anlage, Ihr Stromverbrauch und Ihr Batteriespeicher im 15-Minuten-Takt zusammenwirken."
+    );
+    expect(overview).toContain("technische Speichergrenze");
+    expect(overview).toContain("PVGIS-Wetterjahr");
+    expect(overview).toContain("2014");
+    expect(overview).toContain("energy-demo year-2014 capacity-6");
+    expect(overview.indexOf("Technische Speichergrenze")).toBeLessThan(
+      overview.indexOf("So arbeitet Ihre PV-Anlage im Tagesverlauf")
+    );
+  });
+});
 
 describe("SpeicherReportView workspace layout", () => {
   it("uses semantic chapters, anchors, and reordered overview without tab panels", () => {

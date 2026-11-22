@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import type { HouseholdCalculationPayload } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import { PdfDownloadButton } from "@/app/(speicher)/components/PdfDownloadButton";
+import { HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED } from "@/lib/householdLoadPipeline";
 import { mapCompletedCalculation } from "@/lib/persistCompletedCalculation";
 import type { CalculationHistoryRow } from "@/lib/historicalSpeicherReport";
 
@@ -125,6 +126,7 @@ const payload: HouseholdCalculationPayload = {
   wasserWasserRobustness: null,
   heatPump: null,
   ev: null,
+  householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
 };
 
 function historyRow(

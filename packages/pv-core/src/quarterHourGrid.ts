@@ -30,6 +30,36 @@ export const STEPS_PER_NON_LEAP_YEAR_15 = 35040;
 /** Fixed non-leap hourly grid (PVGIS after Berlin alignment). */
 export const STEPS_PER_NON_LEAP_YEAR_HOURLY = 8760;
 
+/** Month lengths for the fixed non-leap civil grid (February = 28). */
+const NON_LEAP_MONTH_LENGTHS = [
+  31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+] as const;
+
+/**
+ * First quarter-hour index of a civil day on the fixed non-leap grid.
+ * 20 June is 16320. 20 December is 33888.
+ * Same day mapping as PVGIS `nonLeapCivilHourIndex(month, day, 0) * 4`.
+ * February 29 is not on this grid.
+ */
+export function nonLeapQuarterHourDayStart(month: number, day: number): number {
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new Error(`Invalid month: ${month}`);
+  }
+  if (month === 2 && day === 29) {
+    throw new Error("February 29 is not part of the non-leap 35040 grid");
+  }
+  const monthLen = NON_LEAP_MONTH_LENGTHS[month - 1];
+  if (!Number.isInteger(day) || day < 1 || day > monthLen) {
+    throw new Error(`Invalid day ${day} for month ${month}`);
+  }
+  let dayOfYear0 = 0;
+  for (let m = 1; m < month; m++) {
+    dayOfYear0 += NON_LEAP_MONTH_LENGTHS[m - 1];
+  }
+  dayOfYear0 += day - 1;
+  return dayOfYear0 * STEPS_PER_DAY_15;
+}
+
 /**
  * Year length required by the physical kernel for a supported timestep.
  * Only 1 h (8760) and 0.25 h (35040) are allowed.

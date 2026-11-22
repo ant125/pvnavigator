@@ -94,9 +94,11 @@ export const METHODOLOGY_CHAPTERS: readonly MethodologyChapter[] = [
     number: 3,
     title: "Haushaltsverbrauch",
     paragraphs: [
-      "Für den zeitlichen Verlauf des Haushaltsverbrauchs verwendet PVNAVIGATOR_ das offizielle BDEW-Standardlastprofil H25.",
-      "BDEW H25 ist das amtliche deutsche Standardlastprofil für Haushalte. Es beruht auf einer umfangreichen statistischen Auswertung realer Haushaltsmessungen. Es ist der akzeptierte technische Standard und wird in der professionellen Planungssoftware breit eingesetzt.",
-      "Das Profil liegt in 15-Minuten-Auflösung vor und wird auf den angegebenen Jahresverbrauch skaliert. Einzelne Haushalte weichen von diesem Standardprofil naturgemäß ab.",
+      "Für den zeitlichen Verlauf des Haushaltsverbrauchs verwende ich das BDEW-Standardlastprofil H25. Es ist ein standardisiertes Profil aus Bilanzierungsdaten, kein gemessener Lastgang des einzelnen Haushalts.",
+      "Die Simulation rechnet in 15-Minuten-Schritten, weil die BDEW-Profile diese Auflösung liefern und weil kürzere Überschüsse und Defizite für die Batterie sichtbar bleiben. PVGIS bleibt stündlich und wird energieerhaltend auf dieselben Schritte verteilt.",
+      "Ich wende die saisonale Dynamisierung aus der BDEW-Anwendungshilfe vom 17.03.2025 an. Sie verändert die Verteilung über das Jahr: im Sommer liegt weniger Haushaltslast, im Winter mehr. Wärmepumpe, Elektroauto und PV-Erzeugung bleiben davon unberührt.",
+      "Nach der Dynamisierung normiere ich die Haushaltsreihe einmal auf den angegebenen Jahresverbrauch. Bei 5.000 kWh ergeben alle 35.040 Intervalle zusammen 5.000 kWh. Die Dynamisierung ändert den Zeitpunkt, nicht die Jahressumme.",
+      "Ein Standardprofil trifft den einzelnen Haushalt nicht. Zusätzlich folgt das Modelljahr nicht dem vollständigen BDEW-Kalender: Werktagsfeiertage bleiben Werktage, der 29. Februar entfällt, und jeder Modelltag hat 96 Intervalle. Ich beanspruche damit keine vollständige Übereinstimmung mit der Anwendungshilfe.",
     ],
   },
   {
@@ -105,7 +107,8 @@ export const METHODOLOGY_CHAPTERS: readonly MethodologyChapter[] = [
     title: "Validierung mit realen Smart-Meter-Daten",
     figure: "validation",
     paragraphs: [
-      "Die Produktionsberechnung verwendet weiterhin das offizielle BDEW-Profil H25. BDEW wurde nicht ersetzt.",
+      "Die Produktionsberechnung verwendet das BDEW-Profil H25 mit saisonaler Dynamisierung. BDEW wurde nicht ersetzt.",
+      "Die Vergleichskennwerte in der Tabelle wurden mit dem H25-Profil ohne saisonale Dynamisierung ermittelt. Sie werden nicht nachträglich als Ergebnis der dynamisierten Methode ausgegeben.",
       "Unabhängig davon wurde das technische Modell anhand des wissenschaftlichen Smart-Meter-Datensatzes WPuQ geprüft. Untersucht wurde, wie robust die Berechnung bleibt, wenn das offizielle BDEW-Profil durch gemessene Haushaltslastgänge ersetzt wird.",
       "Die Vergleichskennwerte gelten für ein festes Szenario: identische PV-Anlage, identisches Batteriemodell, identischer Jahresverbrauch. Variiert wurde ausschließlich die Form des Lastgangs.",
     ],

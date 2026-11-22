@@ -31,6 +31,7 @@ import {
   type ReportEvCitation,
   type ReportHeatPumpCitation,
 } from "@/lib/reportMethodologySources";
+import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 
 type BdewReportValues = {
   technicalSpeichergrenzeKwh: number | null;
@@ -190,17 +191,23 @@ function DetailsToggle({
 export function ReportQuellenSection({
   heatPump,
   ev,
+  householdLoadPipeline = null,
   id,
   hideHeading = false,
   framed = true,
 }: {
   heatPump?: ReportHeatPumpCitation;
   ev?: ReportEvCitation;
+  householdLoadPipeline?: HouseholdLoadPipeline | null;
   id?: string;
   hideHeading?: boolean;
   framed?: boolean;
 }) {
-  const sources = getReportMethodologySources(heatPump, ev);
+  const sources = getReportMethodologySources(
+    heatPump,
+    ev,
+    householdLoadPipeline
+  );
   const Root = hideHeading ? "div" : "section";
 
   return (

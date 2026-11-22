@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import type { HouseholdCalculationPayload } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+} from "./householdLoadPipeline";
+import {
   mapCompletedCalculation,
   SPEICHER_GRENZE_INPUT_SCHEMA_VERSION,
   SPEICHER_GRENZE_PRODUCT_KEY,
@@ -95,6 +99,7 @@ const payload: HouseholdCalculationPayload = {
   wasserWasserRobustness: null,
   heatPump: null,
   ev: null,
+  householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
 };
 
 function longestArrayLength(value: unknown): number {
@@ -150,6 +155,47 @@ describe("mapCompletedCalculation", () => {
     expect(containsKey(row.input, "getPvForYear")).toBe(false);
   });
 
+  it("leaves the snapshot free of day profiles when the payload has none", () => {
+    expect(row.result_snapshot).not.toHaveProperty("dayProfiles");
+    expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
+  });
+
+  it("stores an optional day-profile package without a full-year series", () => {
+    const intervals = Array.from({ length: 96 }, (_, index) => ({
+      index,
+      yearIndex: index,
+    }));
+    const withDays = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload: {
+        ...payload,
+        dayProfiles: {
+          status: "ready",
+          note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+          weatherYear: 2014,
+          days: {
+            summer: { date: "2014-06-20", intervals },
+            winter: { date: "2014-12-20", intervals },
+          },
+        } as HouseholdCalculationPayload["dayProfiles"],
+      },
+    });
+    expect(withDays.result_schema_version).toBe(
+      SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,
+    );
+    expect(withDays.result_snapshot.dayProfiles).toMatchObject({
+      status: "ready",
+      weatherYear: 2014,
+    });
+    expect(longestArrayLength(withDays.result_snapshot)).toBe(96);
+    expect(containsKey(withDays.result_snapshot, "hourly")).toBe(false);
+    expect(containsKey(withDays.result_snapshot, "quarterHour")).toBe(false);
+    expect(JSON.stringify(withDays.result_snapshot.speicherGrenz)).toBe(
+      JSON.stringify(row.result_snapshot.speicherGrenz),
+    );
+  });
+
   it("stores v2 snapshot fields including frozen presentation", () => {
     expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
     expect(row.result_snapshot.displayAddress).toBe(
@@ -189,5 +235,43 @@ describe("mapCompletedCalculation", () => {
     delete physics.reportAttribution;
     expect(physics).toEqual(plain.input);
     expect(attributed.result_snapshot).toEqual(plain.result_snapshot);
+  });
+
+  it("stores the H25 variant that the calculation actually used", () => {
+    expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
+    expect(row.result_snapshot.householdLoadPipeline).toBe(
+      HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+    );
+    expect(row.input).not.toHaveProperty("dynamisierungApplied");
+    const dynamized = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload: {
+        ...payload,
+        householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+      },
+    });
+    expect(dynamized.result_snapshot.householdLoadPipeline).toBe(
+      HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+    );
+    expect(dynamized.result_snapshot.speicherGrenz).toEqual(
+      row.result_snapshot.speicherGrenz,
+    );
+    expect(dynamized.input).not.toHaveProperty("dynamisierungApplied");
+    expect(dynamized.result_schema_version).toBe(
+      SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,
+    );
+  });
+
+  it("rejects a completed calculation without a known H25 token", () => {
+    const broken = { ...payload };
+    delete (broken as { householdLoadPipeline?: string }).householdLoadPipeline;
+    expect(() =>
+      mapCompletedCalculation({
+        userId: USER_ID,
+        input,
+        payload: broken,
+      }),
+    ).toThrow(/householdLoadPipeline/);
   });
 });

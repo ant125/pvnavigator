@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ElektroautoLadeprofilArticle } from "../_articles/elektroauto-ladeprofil";
+import { HaushaltslastprofilH25Article } from "../_articles/haushaltslastprofil-h25";
 import {
   METHODIK_ARTICLES,
   getMethodikArticle,
@@ -36,6 +37,10 @@ export default async function MethodikArticlePage({
   const { slug } = await params;
   const article = getMethodikArticle(slug);
   if (!article) notFound();
+
+  if (article.slug === "haushaltslastprofil-h25") {
+    return <HaushaltslastprofilH25Article article={article} />;
+  }
 
   if (article.slug === "elektroauto-ladeprofil") {
     const example = loadEvHomeChargingExample();

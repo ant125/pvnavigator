@@ -1,0 +1,661 @@
+{
+  "generatedAt": "2026-11-20T19:50:09.081Z",
+  "officialFormula": "x = x0 × (−3.92E−10·t⁴ + 3.20E−7·t³ − 7.02E−5·t² + 2.10E−3·t + 1.24)",
+  "rounding": {
+    "factor": "4 Nachkommastellen (empfohlen)",
+    "result": "3 Nachkommastellen"
+  },
+  "productionState": {
+    "dynamisierungApplied": false,
+    "weekdayHolidayRemap": false,
+    "scaleAppliedToMatchReferenceYear": 1.0013748706740708,
+    "rawReferenceYearSumKwh": 998627.0169999918,
+    "note": "createUserLoadProfile15MinForYear: Kalender-Remap → Skalierung auf Jahresverbrauch. Keine Dynamisierung."
+  },
+  "june20_2006": {
+    "weekday": "WD",
+    "dayOfYear": 171,
+    "factorRaw": 0.8112751762479999,
+    "factorRounded4": 0.8113,
+    "hourCompare": [
+      {
+        "hour": 14,
+        "slotLabels": [
+          "14:00-14:15",
+          "14:15-14:30",
+          "14:30-14:45",
+          "14:45-15:00"
+        ],
+        "xlsxRaw_qh": [
+          28.938,
+          28.706,
+          28.503,
+          28.71
+        ],
+        "xlsxRaw_hourSum": 114.857,
+        "production_qh": [
+          28.97778600756626,
+          28.745467037569878,
+          28.54218793882304,
+          28.749472537052576
+        ],
+        "production_hourSum": 115.01491352101175,
+        "dyn_fromXlsx_qh": [
+          23.477,
+          23.289,
+          23.124,
+          23.292
+        ],
+        "dyn_fromXlsx_hourSum": 93.182,
+        "dyn_fromProdScaled_qh": [
+          23.51,
+          23.321,
+          23.156,
+          23.324
+        ],
+        "dyn_fromProdScaled_hourSum": 93.31099999999999,
+        "ratio_prod_vs_xlsx": 1.0013748706740708,
+        "ratio_dyn_vs_xlsx": 0.811286198078651
+      },
+      {
+        "hour": 17,
+        "slotLabels": [
+          "17:00-17:15",
+          "17:15-17:30",
+          "17:30-17:45",
+          "17:45-18:00"
+        ],
+        "xlsxRaw_qh": [
+          33.719,
+          34.995,
+          36.264,
+          37.76
+        ],
+        "xlsxRaw_hourSum": 142.738,
+        "production_qh": [
+          33.765359264259,
+          35.043113599239106,
+          36.31385831012451,
+          37.81191511665291
+        ],
+        "production_hourSum": 142.93424629027555,
+        "dyn_fromXlsx_qh": [
+          27.356,
+          28.391,
+          29.421,
+          30.635
+        ],
+        "dyn_fromXlsx_hourSum": 115.80300000000001,
+        "dyn_fromProdScaled_qh": [
+          27.394,
+          28.43,
+          29.461,
+          30.677
+        ],
+        "dyn_fromProdScaled_hourSum": 115.96199999999999,
+        "ratio_prod_vs_xlsx": 1.0013748706740708,
+        "ratio_dyn_vs_xlsx": 0.8112933361013079
+      },
+      {
+        "hour": 19,
+        "slotLabels": [
+          "19:00-19:15",
+          "19:15-19:30",
+          "19:30-19:45",
+          "19:45-20:00"
+        ],
+        "xlsxRaw_qh": [
+          42.156,
+          42.285,
+          42.311,
+          42.223
+        ],
+        "xlsxRaw_hourSum": 168.97500000000002,
+        "production_qh": [
+          42.213959048136125,
+          42.343136406453084,
+          42.36917215309061,
+          42.28105116447129
+        ],
+        "production_hourSum": 169.2073187721511,
+        "dyn_fromXlsx_qh": [
+          34.201,
+          34.306,
+          34.327,
+          34.256
+        ],
+        "dyn_fromXlsx_hourSum": 137.09,
+        "dyn_fromProdScaled_qh": [
+          34.248,
+          34.353,
+          34.374,
+          34.303
+        ],
+        "dyn_fromProdScaled_hourSum": 137.278,
+        "ratio_prod_vs_xlsx": 1.0013748706740708,
+        "ratio_dyn_vs_xlsx": 0.8112961381535251
+      },
+      {
+        "hour": 21,
+        "slotLabels": [
+          "21:00-21:15",
+          "21:15-21:30",
+          "21:30-21:45",
+          "21:45-22:00"
+        ],
+        "xlsxRaw_qh": [
+          39.921,
+          38.973,
+          38.531,
+          38.663
+        ],
+        "xlsxRaw_hourSum": 156.08800000000002,
+        "production_qh": [
+          39.97588621217958,
+          39.02658283478056,
+          38.583975141942624,
+          38.716156624871594
+        ],
+        "production_hourSum": 156.30260081377435,
+        "dyn_fromXlsx_qh": [
+          32.388,
+          31.619,
+          31.26,
+          31.367
+        ],
+        "dyn_fromXlsx_hourSum": 126.63400000000001,
+        "dyn_fromProdScaled_qh": [
+          32.432,
+          31.662,
+          31.303,
+          31.41
+        ],
+        "dyn_fromProdScaled_hourSum": 126.80699999999999,
+        "ratio_prod_vs_xlsx": 1.0013748706740708,
+        "ratio_dyn_vs_xlsx": 0.8113023220861201
+      }
+    ],
+    "daySum_xlsxRaw": 2773.4300000000003,
+    "daySum_production": 2777.243107573587,
+    "daySum_dynFromXlsx": 2250.086
+  },
+  "seasonal": {
+    "rawNoDynSum": 998627.0169999918,
+    "rawDynRoundedSum": 995056.6229999964,
+    "prodNoDynSum": 1000000.0000000165,
+    "monthlyNoDyn": [
+      {
+        "month": 1,
+        "kwh": 79942.32600000018,
+        "sharePct": 8.005223635963395
+      },
+      {
+        "month": 2,
+        "kwh": 72126.50000000035,
+        "sharePct": 7.2225664609673155
+      },
+      {
+        "month": 3,
+        "kwh": 78633.13500000007,
+        "sharePct": 7.8741245391321195
+      },
+      {
+        "month": 4,
+        "kwh": 80245.25200000014,
+        "sharePct": 8.035557884370773
+      },
+      {
+        "month": 5,
+        "kwh": 85376.50699999981,
+        "sharePct": 8.549388865572803
+      },
+      {
+        "month": 6,
+        "kwh": 86881.62899999996,
+        "sharePct": 8.700108000382686
+      },
+      {
+        "month": 7,
+        "kwh": 93612.56199999976,
+        "sharePct": 9.374126716621745
+      },
+      {
+        "month": 8,
+        "kwh": 91352.80600000016,
+        "sharePct": 9.147840429396293
+      },
+      {
+        "month": 9,
+        "kwh": 83356.82399999994,
+        "sharePct": 8.347142885280057
+      },
+      {
+        "month": 10,
+        "kwh": 84972.65899999939,
+        "sharePct": 8.508948541695563
+      },
+      {
+        "month": 11,
+        "kwh": 80774.24000000009,
+        "sharePct": 8.08852941337958
+      },
+      {
+        "month": 12,
+        "kwh": 81352.57699999989,
+        "sharePct": 8.146442627237663
+      }
+    ],
+    "monthlyDyn": [
+      {
+        "month": 1,
+        "kwh": 100127.84500000023,
+        "sharePct": 10.062527366344677
+      },
+      {
+        "month": 2,
+        "kwh": 87772.14800000009,
+        "sharePct": 8.820819435920685
+      },
+      {
+        "month": 3,
+        "kwh": 88413.30400000012,
+        "sharePct": 8.885253558078176
+      },
+      {
+        "month": 4,
+        "kwh": 80860.18600000019,
+        "sharePct": 8.126189417865936
+      },
+      {
+        "month": 5,
+        "kwh": 76787.14399999993,
+        "sharePct": 7.716861756921332
+      },
+      {
+        "month": 6,
+        "kwh": 71340.56100000005,
+        "sharePct": 7.169497629684134
+      },
+      {
+        "month": 7,
+        "kwh": 73730.5569999999,
+        "sharePct": 7.409684564252164
+      },
+      {
+        "month": 8,
+        "kwh": 73550.17099999997,
+        "sharePct": 7.391556349653071
+      },
+      {
+        "month": 9,
+        "kwh": 72590.63300000012,
+        "sharePct": 7.295125857375462
+      },
+      {
+        "month": 10,
+        "kwh": 82760.47400000016,
+        "sharePct": 8.317162268664193
+      },
+      {
+        "month": 11,
+        "kwh": 88573.35199999997,
+        "sharePct": 8.901337868890293
+      },
+      {
+        "month": 12,
+        "kwh": 98550.24799999998,
+        "sharePct": 9.903983926349877
+      }
+    ],
+    "monthlyDeltaPp": [
+      {
+        "month": 1,
+        "noDynSharePct": 8.005223635963395,
+        "dynSharePct": 10.062527366344677,
+        "deltaPp": 2.057303730381282
+      },
+      {
+        "month": 2,
+        "noDynSharePct": 7.2225664609673155,
+        "dynSharePct": 8.820819435920685,
+        "deltaPp": 1.5982529749533692
+      },
+      {
+        "month": 3,
+        "noDynSharePct": 7.8741245391321195,
+        "dynSharePct": 8.885253558078176,
+        "deltaPp": 1.0111290189460567
+      },
+      {
+        "month": 4,
+        "noDynSharePct": 8.035557884370773,
+        "dynSharePct": 8.126189417865936,
+        "deltaPp": 0.09063153349516284
+      },
+      {
+        "month": 5,
+        "noDynSharePct": 8.549388865572803,
+        "dynSharePct": 7.716861756921332,
+        "deltaPp": -0.8325271086514716
+      },
+      {
+        "month": 6,
+        "noDynSharePct": 8.700108000382686,
+        "dynSharePct": 7.169497629684134,
+        "deltaPp": -1.530610370698552
+      },
+      {
+        "month": 7,
+        "noDynSharePct": 9.374126716621745,
+        "dynSharePct": 7.409684564252164,
+        "deltaPp": -1.9644421523695819
+      },
+      {
+        "month": 8,
+        "noDynSharePct": 9.147840429396293,
+        "dynSharePct": 7.391556349653071,
+        "deltaPp": -1.7562840797432218
+      },
+      {
+        "month": 9,
+        "noDynSharePct": 8.347142885280057,
+        "dynSharePct": 7.295125857375462,
+        "deltaPp": -1.0520170279045953
+      },
+      {
+        "month": 10,
+        "noDynSharePct": 8.508948541695563,
+        "dynSharePct": 8.317162268664193,
+        "deltaPp": -0.1917862730313704
+      },
+      {
+        "month": 11,
+        "noDynSharePct": 8.08852941337958,
+        "dynSharePct": 8.901337868890293,
+        "deltaPp": 0.8128084555107122
+      },
+      {
+        "month": 12,
+        "noDynSharePct": 8.146442627237663,
+        "dynSharePct": 9.903983926349877,
+        "deltaPp": 1.757541299112214
+      }
+    ],
+    "winterShareNoDyn": 24.24019567658064,
+    "winterShareDyn": 28.867849161584846,
+    "summerShareNoDyn": 27.222075146400723,
+    "summerShareDyn": 21.97073854358937
+  },
+  "factorExtrema": {
+    "min": {
+      "t": 201,
+      "raw": 0.7847037260079996,
+      "rounded4": 0.7847
+    },
+    "max": {
+      "t": 365,
+      "raw": 1.2572159550000004,
+      "rounded4": 1.2572
+    },
+    "jan1": {
+      "t": 1,
+      "raw": 1.242030119608,
+      "rounded4": 1.242
+    },
+    "jun20": {
+      "t": 171,
+      "raw": 0.8112751762479999,
+      "rounded4": 0.8113
+    },
+    "jul1": {
+      "t": 182,
+      "raw": 0.795934804608,
+      "rounded4": 0.7959
+    },
+    "dec31": {
+      "t": 365,
+      "raw": 1.2572159550000004,
+      "rounded4": 1.2572
+    }
+  },
+  "normalization": {
+    "productionOrder": [
+      "H25-Monats-Typtag-Templates (bereits ≈1e6-skaliert für 2025)",
+      "Kalender-Remap (WD/SA/SU→WT/SA/FT)",
+      "Skalierung: annualKWh / sum(remappedWeights)"
+    ],
+    "recommendedOrderWithDynamisierung": [
+      "H25-Templates (entdynamisiert, XLSX-Rohwerte)",
+      "Kalender-Remap",
+      "Dynamisierung je Kalendertag t (Faktor 4 NK, Ergebnis 3 NK)",
+      "Skalierung: annualKWh / sum(dynamisierteWeights)"
+    ],
+    "sumWeights2006_production": 1000316.7368743612,
+    "sumWeights2006_afterDynBeforeScale": 995427.6929999957,
+    "productionScalesAfterRemapOnly": true,
+    "dynamisierungWouldPrecedeUserScale": true
+  },
+  "impactScenario": {
+    "location": "Köln",
+    "lat": 50.9375,
+    "lon": 6.9603,
+    "kwp": 10,
+    "tilt": 30,
+    "azimuthUi": 180,
+    "annualLoadKwh": 5000,
+    "weatherYears": [
+      2006,
+      2012,
+      2018,
+      2019,
+      2020
+    ],
+    "note": "Isolierter Vergleich. Keine WP/EV. Produktion: ohne Dynamisierung. Variante: mit BDEW-Dynamisierung + Rundung auf Roh-XLSX."
+  },
+  "impactNoDyn": {
+    "label": "ohne_dynamisierung",
+    "avgPvYieldKwh": 10492.585739999977,
+    "avgLoadKwh": 4999.999999999933,
+    "eigenverbrauchOhneKwh": 2214.7583030521514,
+    "eigenverbrauchOhnePctOfPv": 21.10784088815229,
+    "eigenverbrauchOhneAutarkiePct": 44.29516606104362,
+    "speicherGrenzeKwh": 9,
+    "eigenverbrauchMitGrenzeKwh": 4293.942212243466,
+    "eigenverbrauchsquoteMitGrenzePct": 40.92358469727859,
+    "autarkieMitGrenzePct": 85.87884424487048,
+    "monthLoad2019": [
+      {
+        "month": 1,
+        "kwh": 400.27177712953267
+      },
+      {
+        "month": 2,
+        "kwh": 361.13788249210097
+      },
+      {
+        "month": 3,
+        "kwh": 393.7166487714697
+      },
+      {
+        "month": 4,
+        "kwh": 401.7885296988609
+      },
+      {
+        "month": 5,
+        "kwh": 425.5159392391374
+      },
+      {
+        "month": 6,
+        "kwh": 436.8504359264903
+      },
+      {
+        "month": 7,
+        "kwh": 468.7187429771356
+      },
+      {
+        "month": 8,
+        "kwh": 455.2326052467335
+      },
+      {
+        "month": 9,
+        "kwh": 420.0437563734084
+      },
+      {
+        "month": 10,
+        "kwh": 425.4586891223497
+      },
+      {
+        "month": 11,
+        "kwh": 401.92814007199354
+      },
+      {
+        "month": 12,
+        "kwh": 409.336852950743
+      }
+    ],
+    "winter2019": 1211.5367701522691,
+    "summer2019": 1360.8017841503595,
+    "curveSample": [
+      {
+        "size": 5,
+        "ev": 3697.6301250258803
+      },
+      {
+        "size": 8,
+        "ev": 4229.702768445965
+      },
+      {
+        "size": 10,
+        "ev": 4339.602958925743
+      },
+      {
+        "size": 12,
+        "ev": 4401.618101781556
+      },
+      {
+        "size": 15,
+        "ev": 4473.3089154649615
+      },
+      {
+        "size": 20,
+        "ev": 4552.794706642098
+      },
+      {
+        "size": 25,
+        "ev": 4604.058597053164
+      },
+      {
+        "size": 30,
+        "ev": 4638.252164113241
+      }
+    ]
+  },
+  "impactDyn": {
+    "label": "mit_dynamisierung",
+    "avgPvYieldKwh": 10492.585739999977,
+    "avgLoadKwh": 5000,
+    "eigenverbrauchOhneKwh": 2112.7801934439394,
+    "eigenverbrauchOhnePctOfPv": 20.13593451411667,
+    "eigenverbrauchOhneAutarkiePct": 42.25560386887879,
+    "speicherGrenzeKwh": 10,
+    "eigenverbrauchMitGrenzeKwh": 4085.795496763983,
+    "eigenverbrauchsquoteMitGrenzePct": 38.93983426018677,
+    "autarkieMitGrenzePct": 81.71590993527965,
+    "monthLoad2019": [
+      {
+        "month": 1,
+        "kwh": 503.1573202969187
+      },
+      {
+        "month": 2,
+        "kwh": 441.02464177418244
+      },
+      {
+        "month": 3,
+        "kwh": 444.2094871633905
+      },
+      {
+        "month": 4,
+        "kwh": 406.2627190486715
+      },
+      {
+        "month": 5,
+        "kwh": 384.1248061604137
+      },
+      {
+        "month": 6,
+        "kwh": 360.028845392206
+      },
+      {
+        "month": 7,
+        "kwh": 370.50095331291953
+      },
+      {
+        "month": 8,
+        "kwh": 367.81366008496695
+      },
+      {
+        "month": 9,
+        "kwh": 367.06526400639217
+      },
+      {
+        "month": 10,
+        "kwh": 415.94532541295126
+      },
+      {
+        "month": 11,
+        "kwh": 442.2655900200686
+      },
+      {
+        "month": 12,
+        "kwh": 497.60138732696765
+      }
+    ],
+    "winter2019": 1443.024297643955,
+    "summer2019": 1098.3434587900924,
+    "curveSample": [
+      {
+        "size": 5,
+        "ev": 3563.795257730565
+      },
+      {
+        "size": 8,
+        "ev": 3960.530255060751
+      },
+      {
+        "size": 10,
+        "ev": 4085.795496763983
+      },
+      {
+        "size": 12,
+        "ev": 4159.000742551056
+      },
+      {
+        "size": 15,
+        "ev": 4229.310656152622
+      },
+      {
+        "size": 20,
+        "ev": 4313.463876156144
+      },
+      {
+        "size": 25,
+        "ev": 4366.671340606403
+      },
+      {
+        "size": 30,
+        "ev": 4400.904660770431
+      }
+    ]
+  },
+  "impactDelta": {
+    "eigenverbrauchOhne_kwh": -101.97810960821198,
+    "eigenverbrauchOhne_pp_autarkie": -2.039562192164837,
+    "speicherGrenze_kwh": 1,
+    "eigenverbrauchMitGrenze_kwh": -208.1467154794832,
+    "autarkieMitGrenze_pp": -4.162934309590824,
+    "evQuoteMitGrenze_pp": -1.983750437091821,
+    "winterLoad2019_kwh": 231.4875274916858,
+    "summerLoad2019_kwh": -262.45832536026705
+  }
+}

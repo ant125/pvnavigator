@@ -64,6 +64,7 @@ const PUBLIC_HIDDEN_SOURCE_IDS = new Set([
   "sonnen-batterie-10-performance",
   "enphase-iq-battery-5p-warranty",
   "tesla-powerwall-2-warranty-europe",
+  "bdew-h25-undynamized",
 ]);
 
 const PUBLIC_MANUFACTURER_IDS = [
@@ -151,21 +152,22 @@ export function getPublicMethodologySections(): PublicMethodologySection[] {
       title: load.title,
       icon: "load",
       description:
-        "Der Haushaltsverbrauch folgt dem aktuellen BDEW-Standardlastprofil. Optionale Wärmepumpen werden über gemessene elektrische Referenzprofile abgebildet (ThermBuild für Luft/Wasser, WPuQ für Wasser/Wasser).",
+        "Der Haushaltsverbrauch folgt dem BDEW-Standardlastprofil H25 mit saisonaler Dynamisierung. Optionale Wärmepumpen werden über gemessene elektrische Referenzprofile abgebildet (ThermBuild für Luft/Wasser, WPuQ für Wasser/Wasser).",
       entries: [
         {
           id: "public-bdew-h25",
           title: "BDEW Standardlastprofil H25",
           organization: bdew.organization,
           description:
-            "Für den zeitlichen Verlauf des Haushaltsverbrauchs verwenden wir das BDEW-Profil H25. Das Profil liegt in 15-Minuten-Auflösung vor und wird auf den angegebenen Jahresverbrauch skaliert.",
+            "Für den zeitlichen Verlauf des Haushaltsverbrauchs verwende ich das BDEW-Profil H25 in 15-Minuten-Schritten. Die saisonale Dynamisierung aus der BDEW-Anwendungshilfe vom 17.03.2025 verschiebt Anteile vom Sommer in den Winter. Anschließend normiere ich die Reihe auf den angegebenen Jahresverbrauch, die Jahressumme bleibt also dieser Wert. Das Profil ist ein standardisierter Lastgang, keine Messung des einzelnen Haushalts.",
           bullets: [
-            "Profil: BDEW H25 (Haushalt)",
-            "Auflösung: 15 Minuten (96 Werte pro Tag)",
-            "Skalierung auf den individuellen Jahresverbrauch",
+            "Profil: BDEW H25 (Haushalt), mit saisonaler Dynamisierung",
+            "Auflösung: 15 Minuten (96 Werte pro Modelltag)",
+            "Jahressumme: der eingegebene Jahresverbrauch",
+            "Grenze: kein individueller Lastgang; Feiertage, 29. Februar und Zeitumstellung folgen dem festen Modelljahr",
           ],
-          links: linksFrom(["bdew-h25"], {
-            "bdew-h25": "BDEW Standardlastprofile Strom",
+          links: linksFrom(["bdew-h25-dynamized-v1"], {
+            "bdew-h25-dynamized-v1": "BDEW Standardlastprofile Strom",
           }),
         },
         {

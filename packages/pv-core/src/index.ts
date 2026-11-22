@@ -44,6 +44,7 @@ export {
   expandHourlyEnergyToQuarterHours,
   expandHourlyEnergyToQuarterHoursByYear,
   expectedStepsPerYearForTimeStepHours,
+  nonLeapQuarterHourDayStart,
 } from "./quarterHourGrid";
 
 export {

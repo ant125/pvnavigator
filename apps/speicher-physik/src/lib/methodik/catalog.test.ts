@@ -38,8 +38,11 @@ function HeadingSubSection({
 HeadingSubSection.methodikLevel = 3 as const;
 
 describe("methodik catalog", () => {
-  it("exposes the EV article as the only published page", () => {
-    expect(METHODIK_ARTICLES).toHaveLength(1);
+  it("publishes the H25 article and the EV article", () => {
+    expect(METHODIK_ARTICLES.map((article) => article.slug)).toEqual([
+      "haushaltslastprofil-h25",
+      "elektroauto-ladeprofil",
+    ]);
     expect(getMethodikArticle("elektroauto-ladeprofil")?.title).toBe(
       "Elektroauto-Ladeprofil (EV v1)"
     );

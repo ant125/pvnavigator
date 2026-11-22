@@ -44,6 +44,9 @@ import {
 import { PdfDownloadButton } from "./PdfDownloadButton";
 import { type ReportAccessKind } from "@pv-access/core";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
+import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
+import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import EnergyDemo from "@/app/home-demo/EnergyDemo";
 import { SpeicherBenefitComparison } from "./SpeicherBenefitComparison";
 
 const PLACEHOLDER = "—";
@@ -245,6 +248,15 @@ export type SpeicherReportViewProps = {
    */
   anlageScene?: ReactNode;
   anlageOpen?: boolean;
+  /**
+   * Optional two-day slices from the calculation snapshot.
+   * Absent or unavailable profiles hide the day diagram.
+   */
+  dayProfiles?: TechnicalDayProfiles | null;
+  /**
+   * H25 variant of this report. Missing means the historical undynamized series.
+   */
+  householdLoadPipeline?: HouseholdLoadPipeline | null;
 };
 
 export function SpeicherReportView({
@@ -270,6 +282,8 @@ export function SpeicherReportView({
   variant = "page",
   anlageScene = null,
   anlageOpen = false,
+  dayProfiles = null,
+  householdLoadPipeline = null,
 }: SpeicherReportViewProps) {
   const metrics = deriveSpeicherBusinessMetrics({
     verifiedResult,
@@ -497,6 +511,30 @@ export function SpeicherReportView({
       }
     />
   );
+
+  const readyDayProfiles =
+    dayProfiles?.status === "ready" ? dayProfiles : null;
+
+  const dayProfileInner = readyDayProfiles ? (
+    <div className="min-w-0">
+      <h2 className={isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE}>
+        So arbeitet Ihre PV-Anlage im Tagesverlauf
+      </h2>
+      <p className="mt-2 max-w-reading text-sm leading-relaxed text-ink-secondary">
+        Sehen Sie, wie Ihre PV-Anlage, Ihr Stromverbrauch und Ihr
+        Batteriespeicher im 15-Minuten-Takt zusammenwirken.
+      </p>
+      <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+        Dargestellte Speicherkapazität:{" "}
+        {formatQuantityDe(readyDayProfiles.technicalCapacityKwh)} kWh
+        (technische Speichergrenze) · PVGIS-Wetterjahr:{" "}
+        {readyDayProfiles.weatherYear} · {readyDayProfiles.note}
+      </p>
+      <div className="mt-5 min-w-0 border border-line-strong bg-surface">
+        <EnergyDemo dayProfiles={readyDayProfiles} />
+      </div>
+    </div>
+  ) : null;
 
   const foundationInner = speicherGrenz ? (
     <>
@@ -1336,6 +1374,7 @@ export function SpeicherReportView({
   const quellen = (
             <ReportQuellenSection
               heatPump={heatPumpCitation}
+              householdLoadPipeline={householdLoadPipeline}
               ev={
                 ev
                   ? {
@@ -1356,6 +1395,7 @@ export function SpeicherReportView({
         hideHeading
         framed={false}
         heatPump={heatPumpCitation}
+        householdLoadPipeline={householdLoadPipeline}
         ev={
           ev
             ? {
@@ -1447,6 +1487,9 @@ export function SpeicherReportView({
         first
       >
         {recommendationBody}
+        {dayProfileInner ? (
+          <div className="mt-8">{dayProfileInner}</div>
+        ) : null}
         <div className="mt-8">{comparisonInner}</div>
         {overviewClosing}
       </WorkspaceChapter>
@@ -1508,6 +1551,9 @@ export function SpeicherReportView({
         </h2>
         {recommendationBody}
       </section>
+      {dayProfileInner ? (
+        <section className={REPORT_SECTION}>{dayProfileInner}</section>
+      ) : null}
       <section className={REPORT_SECTION}>{comparisonInner}</section>
       {overviewClosing}
       {speicherGrenz ? (

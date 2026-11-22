@@ -40,6 +40,18 @@ export const METHODIK_GROUPS: readonly MethodikGroup[] = [
 
 export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
   {
+    slug: "haushaltslastprofil-h25",
+    title: "Haushaltslastprofil H25",
+    navTitle: "Haushaltslastprofil H25",
+    summary:
+      "BDEW H25 in 15-Minuten-Schritten, mit saisonaler Dynamisierung und Normierung auf den angegebenen Jahresverbrauch.",
+    version: "1.0",
+    publishedAt: "2026-11-21",
+    updatedAt: "2026-11-21",
+    status: "aktuell",
+    groupId: "load",
+  },
+  {
     slug: "elektroauto-ladeprofil",
     title: "Elektroauto-Ladeprofil (EV v1)",
     navTitle: "Elektroauto-Ladeprofil",

@@ -1,0 +1,1630 @@
+{
+  "generatedAt": "2026-11-20T20:55:50.571Z",
+  "location": {
+    "latitude": 50.9375,
+    "longitude": 6.9603,
+    "label": "Köln"
+  },
+  "pv": {
+    "database": "PVGIS-SARAH2",
+    "years": "2006-2020",
+    "tiltDeg": 30,
+    "single": "10 kWp, UI-Azimut 180° (Süd)",
+    "multi": "6 kWp Süd + 4 kWp Ost, stündlich addiert, dann geviertelt"
+  },
+  "ev": "bestehende Testkonfiguration commuterEvInput: 15000 km, 18 kWh/100 km, 60 kWh, 11 kW, Fenster WD 18–7 / SA 10–16 / SU 10–20, Arbeitsplatz 80 kWh/Monat an 8 Tagen",
+  "heatPump": "Luft/Wasser, space_heat_and_dhw, 3000 kWh, ein Profil für alle Wetterjahre wie in calculateSpeicherResult",
+  "technicalSizeRule": "deriveRecommendedTechnicalSize, Plateau 50 kWh, Sweep 5–30 kWh",
+  "scenarios": [
+    {
+      "label": "A Standardhaushalt",
+      "without": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 4999.999999999933,
+        "householdKwh": 4999.999999999767,
+        "heatPumpKwh": 0,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2206.628945617765,
+        "autarkieOhnePct": 44.132578912355896,
+        "technischeSpeichergrenzeKwh": 9,
+        "eigenverbrauchGrenzeKwh": 4269.669493594384,
+        "autarkieGrenzePct": 85.39338987188884,
+        "netzbezugKwh": 754.1572754385485,
+        "einspeisungKwh": 5592.5972570010435,
+        "batterieLadungKwh": 2260.0351770338207,
+        "batterieEntladungKwh": 2126.062631930053,
+        "speicherverlusteKwh": 133.17596494509831,
+        "maxAbsEnergyBalanceKwh": 3.9431968801295625e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 13.881818654017017,
+        "winterHouseholdKwh": 12.696010633211797,
+        "summerLoadKwh": 13.881818654017017,
+        "winterLoadKwh": 12.696010633211797,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2209.907162447727,
+            "energyBalanceAt10kWh": -2.734709125817858e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2210.1934402978545,
+            "energyBalanceAt10kWh": -3.2341973543736913e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2163.8602798577103,
+            "energyBalanceAt10kWh": -2.771809448631757e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2167.069038082785,
+            "energyBalanceAt10kWh": -2.9216440378121433e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2201.207094478386,
+            "energyBalanceAt10kWh": -2.8338464908017613e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2209.8055436270784,
+            "energyBalanceAt10kWh": -2.795260689580914e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2215.0226187350404,
+            "energyBalanceAt10kWh": -3.058246988985047e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2192.327975728472,
+            "energyBalanceAt10kWh": -2.674616084163972e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2238.324714626248,
+            "energyBalanceAt10kWh": -2.5656199387213974e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2256.1797190556513,
+            "energyBalanceAt10kWh": -2.9195046380436906e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2199.475380964794,
+            "energyBalanceAt10kWh": -2.564557455286831e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2187.199482286748,
+            "energyBalanceAt10kWh": -2.7168622906970086e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2236.9678611291665,
+            "energyBalanceAt10kWh": -2.50203635587809e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2195.7135729080337,
+            "energyBalanceAt10kWh": -2.6095103855539037e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2216.1803000407886,
+            "energyBalanceAt10kWh": -2.6814683806719586e-10
+          }
+        ]
+      },
+      "with": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 5000.000000000003,
+        "householdKwh": 5000.000000000028,
+        "heatPumpKwh": 0,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2106.42319403363,
+        "autarkieOhnePct": 42.12846388067258,
+        "technischeSpeichergrenzeKwh": 10,
+        "eigenverbrauchGrenzeKwh": 4067.089442423658,
+        "autarkieGrenzePct": 81.34178884847313,
+        "netzbezugKwh": 958.5682833062418,
+        "einspeisungKwh": 5803.559904088394,
+        "batterieLadungKwh": 2149.184644284924,
+        "batterieEntladungKwh": 2021.7637384011314,
+        "speicherverlusteKwh": 126.76863298503511,
+        "maxAbsEnergyBalanceKwh": 2.6558222288031175e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 11.302106701586455,
+        "winterHouseholdKwh": 15.620260627006745,
+        "summerLoadKwh": 11.302106701586455,
+        "winterLoadKwh": 15.620260627006745,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2101.9366052261666,
+            "energyBalanceAt10kWh": -2.2310708835959758e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2108.4305330241086,
+            "energyBalanceAt10kWh": -2.580833324827836e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2064.3263649560836,
+            "energyBalanceAt10kWh": -2.462896553367955e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2070.069349088243,
+            "energyBalanceAt10kWh": -2.3339419286116936e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2100.0816962759836,
+            "energyBalanceAt10kWh": -2.6558222288031175e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2109.897401797285,
+            "energyBalanceAt10kWh": -2.4890112193531877e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2120.1024426046192,
+            "energyBalanceAt10kWh": -2.2259305509919614e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2090.01588966893,
+            "energyBalanceAt10kWh": -2.4293100864269945e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2141.285304515146,
+            "energyBalanceAt10kWh": -1.8353740749432745e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2164.6897748442693,
+            "energyBalanceAt10kWh": -2.0372059594819802e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2095.782453838548,
+            "energyBalanceAt10kWh": -2.3257085146610734e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2087.8681752761618,
+            "energyBalanceAt10kWh": -2.0167190140085722e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2131.1302898532977,
+            "energyBalanceAt10kWh": -1.8743107066399034e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2097.126625845577,
+            "energyBalanceAt10kWh": -2.0597146210832307e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2113.6050036900356,
+            "energyBalanceAt10kWh": -2.3777357860410575e-10
+          }
+        ]
+      },
+      "delta": {
+        "eigenverbrauchOhneKwh": -100.20575158413521,
+        "autarkieOhnePp": -2.0041150316833196,
+        "technischeSpeichergrenzeKwh": 1,
+        "eigenverbrauchGrenzeKwh": -202.58005117072616,
+        "autarkieGrenzePp": -4.051601023415714,
+        "netzbezugKwh": 204.41100786769334,
+        "einspeisungKwh": 210.9626470873509,
+        "batterieLadungKwh": -110.85053274889651,
+        "batterieEntladungKwh": -104.29889352892178,
+        "speicherverlusteKwh": -6.407331960063203,
+        "summerHouseholdKwh": -2.5797119524305625,
+        "winterHouseholdKwh": 2.924249993794948,
+        "pvIdentical": true,
+        "weatherYearIdentical": true,
+        "summerPvIdentical": true,
+        "heatPumpIdentical": true,
+        "evIdentical": true
+      },
+      "yearSpread": [
+        {
+          "year": 2006,
+          "deltaEigenverbrauchOhneKwh": -107.97055722156028
+        },
+        {
+          "year": 2007,
+          "deltaEigenverbrauchOhneKwh": -101.7629072737459
+        },
+        {
+          "year": 2008,
+          "deltaEigenverbrauchOhneKwh": -99.53391490162676
+        },
+        {
+          "year": 2009,
+          "deltaEigenverbrauchOhneKwh": -96.99968899454188
+        },
+        {
+          "year": 2010,
+          "deltaEigenverbrauchOhneKwh": -101.12539820240227
+        },
+        {
+          "year": 2011,
+          "deltaEigenverbrauchOhneKwh": -99.9081418297933
+        },
+        {
+          "year": 2012,
+          "deltaEigenverbrauchOhneKwh": -94.92017613042117
+        },
+        {
+          "year": 2013,
+          "deltaEigenverbrauchOhneKwh": -102.31208605954225
+        },
+        {
+          "year": 2014,
+          "deltaEigenverbrauchOhneKwh": -97.03941011110192
+        },
+        {
+          "year": 2015,
+          "deltaEigenverbrauchOhneKwh": -91.48994421138195
+        },
+        {
+          "year": 2016,
+          "deltaEigenverbrauchOhneKwh": -103.6929271262461
+        },
+        {
+          "year": 2017,
+          "deltaEigenverbrauchOhneKwh": -99.33130701058644
+        },
+        {
+          "year": 2018,
+          "deltaEigenverbrauchOhneKwh": -105.83757127586887
+        },
+        {
+          "year": 2019,
+          "deltaEigenverbrauchOhneKwh": -98.5869470624566
+        },
+        {
+          "year": 2020,
+          "deltaEigenverbrauchOhneKwh": -102.57529635075298
+        }
+      ]
+    },
+    {
+      "label": "B Wärmepumpe",
+      "without": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 7999.999999999999,
+        "householdKwh": 4999.999999999767,
+        "heatPumpKwh": 2999.9999999999995,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2798.7568693686685,
+        "autarkieOhnePct": 34.98446086710836,
+        "technischeSpeichergrenzeKwh": 15,
+        "eigenverbrauchGrenzeKwh": 5591.227686824131,
+        "autarkieGrenzePct": 69.89034608530164,
+        "netzbezugKwh": 2443.906313582338,
+        "einspeisungKwh": 4237.336766971837,
+        "batterieLadungKwh": 3027.481263977001,
+        "batterieEntladungKwh": 2848.4991906997548,
+        "speicherverlusteKwh": 178.51858500231265,
+        "maxAbsEnergyBalanceKwh": 4.721703028565116e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 13.881818654017017,
+        "winterHouseholdKwh": 12.696010633211797,
+        "summerLoadKwh": 15.812504552565844,
+        "winterLoadKwh": 24.903744405085405,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2798.0859466266143,
+            "energyBalanceAt10kWh": -2.0884871609894162e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2767.0268012784054,
+            "energyBalanceAt10kWh": -2.435233681374882e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2755.6908652516395,
+            "energyBalanceAt10kWh": -2.048510805430226e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2752.337672257652,
+            "energyBalanceAt10kWh": -2.0360024777232866e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2740.7736675871997,
+            "energyBalanceAt10kWh": -1.3201856274847046e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2828.7018280002126,
+            "energyBalanceAt10kWh": -2.2255963738615492e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2808.118589331393,
+            "energyBalanceAt10kWh": -2.2018037393323198e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2748.0046209423654,
+            "energyBalanceAt10kWh": -1.8085227759812028e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2858.0229432203587,
+            "energyBalanceAt10kWh": -2.2961055279324682e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2902.46148617447,
+            "energyBalanceAt10kWh": -2.221191564011349e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2786.456576502926,
+            "energyBalanceAt10kWh": -1.850148922954986e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2776.754941003034,
+            "energyBalanceAt10kWh": -2.0674323364389124e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2861.9183095879257,
+            "energyBalanceAt10kWh": -2.3169299812053623e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2777.020076967277,
+            "energyBalanceAt10kWh": -1.5789042295821787e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2819.9787157985475,
+            "energyBalanceAt10kWh": -2.0742418893604508e-10
+          }
+        ]
+      },
+      "with": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 8000.000000000018,
+        "householdKwh": 5000.000000000028,
+        "heatPumpKwh": 2999.9999999999995,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2690.410793525747,
+        "autarkieOhnePct": 33.630134919071764,
+        "technischeSpeichergrenzeKwh": 14,
+        "eigenverbrauchGrenzeKwh": 5255.818618922576,
+        "autarkieGrenzePct": 65.69773273653205,
+        "netzbezugKwh": 2781.5016969911644,
+        "einspeisungKwh": 4589.687622903151,
+        "batterieLadungKwh": 2783.1338564805806,
+        "batterieEntladungKwh": 2618.907255726107,
+        "speicherverlusteKwh": 164.14196628808358,
+        "maxAbsEnergyBalanceKwh": 5.060759589170516e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 11.302106701586455,
+        "winterHouseholdKwh": 15.620260627006745,
+        "summerLoadKwh": 13.232792600135282,
+        "winterLoadKwh": 27.827994398880357,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2684.106726020413,
+            "energyBalanceAt10kWh": -9.97941729252716e-11
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2659.89921905797,
+            "energyBalanceAt10kWh": -1.654704151476949e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2650.629127461313,
+            "energyBalanceAt10kWh": -1.4356665856141149e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2646.142924809124,
+            "energyBalanceAt10kWh": -1.2703105234379564e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2627.892707462485,
+            "energyBalanceAt10kWh": -1.476964106572609e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2721.0354496191553,
+            "energyBalanceAt10kWh": -2.0032864256336325e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2703.9152353460763,
+            "energyBalanceAt10kWh": -1.5834977773465653e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2634.3107276469864,
+            "energyBalanceAt10kWh": -1.485864764561029e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2753.6686966768584,
+            "energyBalanceAt10kWh": -1.791499171233113e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2802.9238731080104,
+            "energyBalanceAt10kWh": -1.3874124071833194e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2675.016732635224,
+            "energyBalanceAt10kWh": -1.6617074383162844e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2670.7326708706983,
+            "energyBalanceAt10kWh": -1.3692430522738164e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2747.1345083536726,
+            "energyBalanceAt10kWh": -1.3709389179439313e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2670.3488144246717,
+            "energyBalanceAt10kWh": -1.230525681350514e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2708.4044893935434,
+            "energyBalanceAt10kWh": -1.4839318662751566e-10
+          }
+        ]
+      },
+      "delta": {
+        "eigenverbrauchOhneKwh": -108.34607584292144,
+        "autarkieOhnePp": -1.3543259480365961,
+        "technischeSpeichergrenzeKwh": -1,
+        "eigenverbrauchGrenzeKwh": -335.4090679015544,
+        "autarkieGrenzePp": -4.192613348769598,
+        "netzbezugKwh": 337.59538340882636,
+        "einspeisungKwh": 352.3508559313141,
+        "batterieLadungKwh": -244.3474074964206,
+        "batterieEntladungKwh": -229.59193497364777,
+        "speicherverlusteKwh": -14.376618714229068,
+        "summerHouseholdKwh": -2.5797119524305625,
+        "winterHouseholdKwh": 2.924249993794948,
+        "pvIdentical": true,
+        "weatherYearIdentical": true,
+        "summerPvIdentical": true,
+        "heatPumpIdentical": true,
+        "evIdentical": true
+      },
+      "yearSpread": [
+        {
+          "year": 2006,
+          "deltaEigenverbrauchOhneKwh": -113.97922060620112
+        },
+        {
+          "year": 2007,
+          "deltaEigenverbrauchOhneKwh": -107.12758222043522
+        },
+        {
+          "year": 2008,
+          "deltaEigenverbrauchOhneKwh": -105.06173779032633
+        },
+        {
+          "year": 2009,
+          "deltaEigenverbrauchOhneKwh": -106.19474744852778
+        },
+        {
+          "year": 2010,
+          "deltaEigenverbrauchOhneKwh": -112.88096012471487
+        },
+        {
+          "year": 2011,
+          "deltaEigenverbrauchOhneKwh": -107.66637838105726
+        },
+        {
+          "year": 2012,
+          "deltaEigenverbrauchOhneKwh": -104.20335398531688
+        },
+        {
+          "year": 2013,
+          "deltaEigenverbrauchOhneKwh": -113.69389329537898
+        },
+        {
+          "year": 2014,
+          "deltaEigenverbrauchOhneKwh": -104.35424654350027
+        },
+        {
+          "year": 2015,
+          "deltaEigenverbrauchOhneKwh": -99.53761306645947
+        },
+        {
+          "year": 2016,
+          "deltaEigenverbrauchOhneKwh": -111.43984386770217
+        },
+        {
+          "year": 2017,
+          "deltaEigenverbrauchOhneKwh": -106.02227013233596
+        },
+        {
+          "year": 2018,
+          "deltaEigenverbrauchOhneKwh": -114.78380123425313
+        },
+        {
+          "year": 2019,
+          "deltaEigenverbrauchOhneKwh": -106.67126254260529
+        },
+        {
+          "year": 2020,
+          "deltaEigenverbrauchOhneKwh": -111.57422640500408
+        }
+      ]
+    },
+    {
+      "label": "C Elektroauto",
+      "without": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 6835.470437025207,
+        "householdKwh": 4999.999999999767,
+        "heatPumpKwh": 0,
+        "evKwh": 1833.8345864661558,
+        "eigenverbrauchOhneKwh": 2370.3126384544285,
+        "autarkieOhnePct": 34.67665700981347,
+        "technischeSpeichergrenzeKwh": 12,
+        "eigenverbrauchGrenzeKwh": 5028.428489113353,
+        "autarkieGrenzePct": 73.56375154336448,
+        "netzbezugKwh": 1835.425393698089,
+        "einspeisungKwh": 4801.350555272004,
+        "batterieLadungKwh": 2889.0549076184784,
+        "batterieEntladungKwh": 2718.0379795507424,
+        "speicherverlusteKwh": 170.21533059241108,
+        "maxAbsEnergyBalanceKwh": 3.532220071988945e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 13.881818654017017,
+        "winterHouseholdKwh": 12.696010633211797,
+        "summerLoadKwh": 22.90437504499446,
+        "winterLoadKwh": 21.718567024189237,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2365.7970008427897,
+            "energyBalanceAt10kWh": -2.2262480747770041e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2375.0875763615522,
+            "energyBalanceAt10kWh": -2.9323954375826133e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2327.3339025882506,
+            "energyBalanceAt10kWh": -2.2765585250272835e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2326.750249132411,
+            "energyBalanceAt10kWh": -2.4696283906777694e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2356.816285595245,
+            "energyBalanceAt10kWh": -1.603998600607781e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2383.3010021244786,
+            "energyBalanceAt10kWh": -2.783926977834028e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2360.1762582612196,
+            "energyBalanceAt10kWh": -2.779153573939652e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2336.5184275116226,
+            "energyBalanceAt10kWh": -1.976130162284484e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2403.168431200234,
+            "energyBalanceAt10kWh": -2.7151647596923567e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2433.597026228584,
+            "energyBalanceAt10kWh": -2.5361096556153484e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2358.3946513780966,
+            "energyBalanceAt10kWh": -2.262012799292279e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2339.237529840288,
+            "energyBalanceAt10kWh": -2.170453816674467e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2422.7609205510416,
+            "energyBalanceAt10kWh": -2.5296653660689117e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2364.8963968445664,
+            "energyBalanceAt10kWh": -2.0602414219084153e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2400.853918356045,
+            "energyBalanceAt10kWh": -2.3595236875451064e-10
+          }
+        ]
+      },
+      "with": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 6835.470437025247,
+        "householdKwh": 5000.000000000028,
+        "heatPumpKwh": 0,
+        "evKwh": 1833.8345864661558,
+        "eigenverbrauchOhneKwh": 2278.2141456494555,
+        "autarkieOhnePct": 33.32929557136553,
+        "technischeSpeichergrenzeKwh": 12,
+        "eigenverbrauchGrenzeKwh": 4791.263432269155,
+        "autarkieGrenzePct": 70.09412850820962,
+        "netzbezugKwh": 2075.139363175794,
+        "einspeisungKwh": 5050.694931101508,
+        "batterieLadungKwh": 2731.7510208739154,
+        "batterieEntladungKwh": 2570.3644991581937,
+        "speicherverlusteKwh": 161.0075504606167,
+        "maxAbsEnergyBalanceKwh": 3.1765923225179904e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 11.302106701586455,
+        "winterHouseholdKwh": 15.620260627006745,
+        "summerLoadKwh": 20.324663092563902,
+        "winterLoadKwh": 24.642817017984182,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2266.423921186201,
+            "energyBalanceAt10kWh": -1.9541457341176738e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2281.5074781478343,
+            "energyBalanceAt10kWh": -2.0362650454686104e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2236.220633834168,
+            "energyBalanceAt10kWh": -1.92976634671993e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2237.9573867222975,
+            "energyBalanceAt10kWh": -1.7176748912106632e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2263.7689053860554,
+            "energyBalanceAt10kWh": -1.6813211933808248e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2290.6476775199526,
+            "energyBalanceAt10kWh": -2.3119683945083125e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2272.767254650497,
+            "energyBalanceAt10kWh": -1.932852766728388e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2242.5561100040572,
+            "energyBalanceAt10kWh": -1.897150214702492e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2314.0067253524767,
+            "energyBalanceAt10kWh": -2.1593593579893877e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2350.3276521418634,
+            "energyBalanceAt10kWh": -2.069679982952266e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2263.1487903586,
+            "energyBalanceAt10kWh": -2.000275500790849e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2247.7090119480636,
+            "energyBalanceAt10kWh": -1.8257007017297155e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2325.6707571566253,
+            "energyBalanceAt10kWh": -1.7483270386975391e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2273.7408445015344,
+            "energyBalanceAt10kWh": -1.6810597358585255e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2306.759035831605,
+            "energyBalanceAt10kWh": -1.8084400643658682e-10
+          }
+        ]
+      },
+      "delta": {
+        "eigenverbrauchOhneKwh": -92.09849280497292,
+        "autarkieOhnePp": -1.3473614384479404,
+        "technischeSpeichergrenzeKwh": 0,
+        "eigenverbrauchGrenzeKwh": -237.16505684419826,
+        "autarkieGrenzePp": -3.4696230351548536,
+        "netzbezugKwh": 239.71396947770518,
+        "einspeisungKwh": 249.3443758295034,
+        "batterieLadungKwh": -157.303886744563,
+        "batterieEntladungKwh": -147.67348039254875,
+        "speicherverlusteKwh": -9.20778013179438,
+        "summerHouseholdKwh": -2.5797119524305625,
+        "winterHouseholdKwh": 2.924249993794948,
+        "pvIdentical": true,
+        "weatherYearIdentical": true,
+        "summerPvIdentical": true,
+        "heatPumpIdentical": true,
+        "evIdentical": true
+      },
+      "yearSpread": [
+        {
+          "year": 2006,
+          "deltaEigenverbrauchOhneKwh": -99.37307965658874
+        },
+        {
+          "year": 2007,
+          "deltaEigenverbrauchOhneKwh": -93.58009821371797
+        },
+        {
+          "year": 2008,
+          "deltaEigenverbrauchOhneKwh": -91.11326875408258
+        },
+        {
+          "year": 2009,
+          "deltaEigenverbrauchOhneKwh": -88.79286241011368
+        },
+        {
+          "year": 2010,
+          "deltaEigenverbrauchOhneKwh": -93.04738020918967
+        },
+        {
+          "year": 2011,
+          "deltaEigenverbrauchOhneKwh": -92.653324604526
+        },
+        {
+          "year": 2012,
+          "deltaEigenverbrauchOhneKwh": -87.40900361072272
+        },
+        {
+          "year": 2013,
+          "deltaEigenverbrauchOhneKwh": -93.96231750756533
+        },
+        {
+          "year": 2014,
+          "deltaEigenverbrauchOhneKwh": -89.16170584775728
+        },
+        {
+          "year": 2015,
+          "deltaEigenverbrauchOhneKwh": -83.26937408672075
+        },
+        {
+          "year": 2016,
+          "deltaEigenverbrauchOhneKwh": -95.24586101949672
+        },
+        {
+          "year": 2017,
+          "deltaEigenverbrauchOhneKwh": -91.5285178922245
+        },
+        {
+          "year": 2018,
+          "deltaEigenverbrauchOhneKwh": -97.09016339441632
+        },
+        {
+          "year": 2019,
+          "deltaEigenverbrauchOhneKwh": -91.15555234303201
+        },
+        {
+          "year": 2020,
+          "deltaEigenverbrauchOhneKwh": -94.09488252443998
+        }
+      ]
+    },
+    {
+      "label": "D Wärmepumpe und Elektroauto",
+      "without": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 9835.470437025222,
+        "householdKwh": 4999.999999999767,
+        "heatPumpKwh": 2999.9999999999995,
+        "evKwh": 1833.8345864661558,
+        "eigenverbrauchOhneKwh": 2944.415372300343,
+        "autarkieOhnePct": 29.93670095551518,
+        "technischeSpeichergrenzeKwh": 17,
+        "eigenverbrauchGrenzeKwh": 6252.322820555725,
+        "autarkieGrenzePct": 63.56912829526805,
+        "netzbezugKwh": 3623.427809049033,
+        "einspeisungKwh": 3549.7344532014695,
+        "batterieLadungKwh": 3570.776515517091,
+        "batterieEntladungKwh": 3360.1410700275183,
+        "speicherverlusteKwh": 210.40447638319569,
+        "maxAbsEnergyBalanceKwh": 4.6018344690423874e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 13.881818654017017,
+        "winterHouseholdKwh": 12.696010633211797,
+        "summerLoadKwh": 24.835060943543287,
+        "winterLoadKwh": 33.92630079606284,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2939.149068773699,
+            "energyBalanceAt10kWh": -2.2063939564276325e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2916.870589253473,
+            "energyBalanceAt10kWh": -2.334480941890149e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2898.890014037651,
+            "energyBalanceAt10kWh": -1.7427759235744134e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2895.4774758802523,
+            "energyBalanceAt10kWh": -1.7840506849609028e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2882.3350113589404,
+            "energyBalanceAt10kWh": -1.2098427815132595e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2980.002145964591,
+            "energyBalanceAt10kWh": -2.1282231532637752e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2934.1411870649295,
+            "energyBalanceAt10kWh": -1.781069181028272e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2875.7749234875364,
+            "energyBalanceAt10kWh": -1.427025164701945e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 3001.396296354454,
+            "energyBalanceAt10kWh": -2.1263446559061094e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 3058.5680687921144,
+            "energyBalanceAt10kWh": -1.9810020290833563e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2925.352218099007,
+            "energyBalanceAt10kWh": -1.82254766833978e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2914.9958404880936,
+            "energyBalanceAt10kWh": -1.8379564536985527e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 3031.5017828082905,
+            "energyBalanceAt10kWh": -2.2297780288837998e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2929.02130052214,
+            "energyBalanceAt10kWh": -1.5661077990003491e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2982.754661619969,
+            "energyBalanceAt10kWh": -2.26380136858495e-10
+          }
+        ]
+      },
+      "with": {
+        "pvYieldKwh": 10103.812526666668,
+        "loadKwh": 9835.470437025242,
+        "householdKwh": 5000.000000000028,
+        "heatPumpKwh": 2999.9999999999995,
+        "evKwh": 1833.8345864661558,
+        "eigenverbrauchOhneKwh": 2844.0764387723957,
+        "autarkieOhnePct": 28.916526738426068,
+        "technischeSpeichergrenzeKwh": 17,
+        "eigenverbrauchGrenzeKwh": 5986.691244556189,
+        "autarkieGrenzePct": 60.868377195457015,
+        "netzbezugKwh": 3889.9697107374272,
+        "einspeisungKwh": 3826.8664620735694,
+        "batterieLadungKwh": 3393.6806354627074,
+        "batterieEntladungKwh": 3193.6352971570127,
+        "speicherverlusteKwh": 200.0453383053115,
+        "maxAbsEnergyBalanceKwh": 4.5015080551991105e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 10111.327700000063,
+        "summerHouseholdKwh": 11.302106701586455,
+        "winterHouseholdKwh": 15.620260627006745,
+        "summerLoadKwh": 22.25534899111273,
+        "winterLoadKwh": 36.8505507898578,
+        "summerPvKwh": 35.506400000000006,
+        "winterPvKwh": 2.533900000000001,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 10111.327700000063,
+            "eigenverbrauchOhneKwh": 2833.6381077555725,
+            "energyBalanceAt10kWh": -1.3303830259658866e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9766.803900000115,
+            "eigenverbrauchOhneKwh": 2817.630605614011,
+            "energyBalanceAt10kWh": -1.825225526275176e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 9588.753400000085,
+            "eigenverbrauchOhneKwh": 2801.84140679591,
+            "energyBalanceAt10kWh": -1.6224510623885635e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9879.36930000019,
+            "eigenverbrauchOhneKwh": 2797.3293470724216,
+            "energyBalanceAt10kWh": -1.1425727031166844e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9643.831499999993,
+            "eigenverbrauchOhneKwh": 2777.447631156804,
+            "energyBalanceAt10kWh": -1.4326029251776617e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 10570.800899999911,
+            "eigenverbrauchOhneKwh": 2879.6646251785487,
+            "energyBalanceAt10kWh": -2.1833296282025572e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 9653.944500000014,
+            "eigenverbrauchOhneKwh": 2837.3805578360593,
+            "energyBalanceAt10kWh": -1.3613632443565393e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 9398.576899999962,
+            "eigenverbrauchOhneKwh": 2770.478125226121,
+            "energyBalanceAt10kWh": -1.2700562823653172e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 10314.966000000031,
+            "eigenverbrauchOhneKwh": 2904.732362346437,
+            "energyBalanceAt10kWh": -1.959535866902229e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 10523.343100000002,
+            "eigenverbrauchOhneKwh": 2967.091114778423,
+            "energyBalanceAt10kWh": -1.757888279385611e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 9644.147199999923,
+            "eigenverbrauchOhneKwh": 2822.267151072231,
+            "energyBalanceAt10kWh": -1.5946122200460877e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9763.666999999945,
+            "eigenverbrauchOhneKwh": 2816.7845373429714,
+            "energyBalanceAt10kWh": -1.4766721179171327e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 11296.449399999829,
+            "eigenverbrauchOhneKwh": 2925.2970632122683,
+            "energyBalanceAt10kWh": -1.7492474135849534e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 10408.03409999992,
+            "eigenverbrauchOhneKwh": 2830.0227953205135,
+            "energyBalanceAt10kWh": -1.578300823368295e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10993.173000000057,
+            "eigenverbrauchOhneKwh": 2879.541150877647,
+            "energyBalanceAt10kWh": -1.8505658117007329e-10
+          }
+        ]
+      },
+      "delta": {
+        "eigenverbrauchOhneKwh": -100.33893352794712,
+        "autarkieOhnePp": -1.0201742170891137,
+        "technischeSpeichergrenzeKwh": 0,
+        "eigenverbrauchGrenzeKwh": -265.6315759995359,
+        "autarkieGrenzePp": -2.7007510998110362,
+        "netzbezugKwh": 266.5419016883943,
+        "einspeisungKwh": 277.13200887209996,
+        "batterieLadungKwh": -177.09588005438354,
+        "batterieEntladungKwh": -166.50577287050555,
+        "speicherverlusteKwh": -10.359138077884182,
+        "summerHouseholdKwh": -2.5797119524305625,
+        "winterHouseholdKwh": 2.924249993794948,
+        "pvIdentical": true,
+        "weatherYearIdentical": true,
+        "summerPvIdentical": true,
+        "heatPumpIdentical": true,
+        "evIdentical": true
+      },
+      "yearSpread": [
+        {
+          "year": 2006,
+          "deltaEigenverbrauchOhneKwh": -105.51096101812664
+        },
+        {
+          "year": 2007,
+          "deltaEigenverbrauchOhneKwh": -99.23998363946203
+        },
+        {
+          "year": 2008,
+          "deltaEigenverbrauchOhneKwh": -97.04860724174068
+        },
+        {
+          "year": 2009,
+          "deltaEigenverbrauchOhneKwh": -98.14812880783074
+        },
+        {
+          "year": 2010,
+          "deltaEigenverbrauchOhneKwh": -104.88738020213623
+        },
+        {
+          "year": 2011,
+          "deltaEigenverbrauchOhneKwh": -100.3375207860422
+        },
+        {
+          "year": 2012,
+          "deltaEigenverbrauchOhneKwh": -96.76062922887013
+        },
+        {
+          "year": 2013,
+          "deltaEigenverbrauchOhneKwh": -105.29679826141546
+        },
+        {
+          "year": 2014,
+          "deltaEigenverbrauchOhneKwh": -96.6639340080169
+        },
+        {
+          "year": 2015,
+          "deltaEigenverbrauchOhneKwh": -91.47695401369128
+        },
+        {
+          "year": 2016,
+          "deltaEigenverbrauchOhneKwh": -103.08506702677596
+        },
+        {
+          "year": 2017,
+          "deltaEigenverbrauchOhneKwh": -98.2113031451222
+        },
+        {
+          "year": 2018,
+          "deltaEigenverbrauchOhneKwh": -106.20471959602219
+        },
+        {
+          "year": 2019,
+          "deltaEigenverbrauchOhneKwh": -98.99850520162636
+        },
+        {
+          "year": 2020,
+          "deltaEigenverbrauchOhneKwh": -103.21351074232189
+        }
+      ]
+    },
+    {
+      "label": "E Zwei Dachflächen 6 kWp Süd + 4 kWp Ost",
+      "without": {
+        "pvYieldKwh": 9375.997601333338,
+        "loadKwh": 4999.999999999933,
+        "householdKwh": 4999.999999999767,
+        "heatPumpKwh": 0,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2219.255832545985,
+        "autarkieOhnePct": 44.385116650920295,
+        "technischeSpeichergrenzeKwh": 9,
+        "eigenverbrauchGrenzeKwh": 4211.711947513916,
+        "autarkieGrenzePct": 84.23423895027945,
+        "netzbezugKwh": 813.8546436025125,
+        "einspeisungKwh": 4929.119572756436,
+        "batterieLadungKwh": 2182.414371857054,
+        "batterieEntladungKwh": 2053.0816996780964,
+        "speicherverlusteKwh": 128.6177826859161,
+        "maxAbsEnergyBalanceKwh": 3.853091179450985e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 9401.114140000143,
+        "summerHouseholdKwh": 13.881818654017017,
+        "winterHouseholdKwh": 12.696010633211797,
+        "summerLoadKwh": 13.881818654017017,
+        "winterLoadKwh": 12.696010633211797,
+        "summerPvKwh": 35.86576000000002,
+        "winterPvKwh": 2.4296599999999997,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 9401.114140000143,
+            "eigenverbrauchOhneKwh": 2221.17641924747,
+            "energyBalanceAt10kWh": -2.5903479361488735e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9049.334299999955,
+            "eigenverbrauchOhneKwh": 2223.809278065074,
+            "energyBalanceAt10kWh": -3.004653192917317e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 8915.6008,
+            "eigenverbrauchOhneKwh": 2177.9417324162205,
+            "energyBalanceAt10kWh": -2.554383371489166e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9187.83277999993,
+            "eigenverbrauchOhneKwh": 2179.177650172698,
+            "energyBalanceAt10kWh": -2.725824010951783e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9032.747780000032,
+            "eigenverbrauchOhneKwh": 2214.5737649857824,
+            "energyBalanceAt10kWh": -3.077392785044708e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 9739.166859999963,
+            "eigenverbrauchOhneKwh": 2220.5275553610545,
+            "energyBalanceAt10kWh": -2.681855848507553e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 8949.14681999993,
+            "eigenverbrauchOhneKwh": 2226.982816306068,
+            "energyBalanceAt10kWh": -2.614295446790038e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 8798.039179999998,
+            "eigenverbrauchOhneKwh": 2204.0840027371078,
+            "energyBalanceAt10kWh": -2.580184954581455e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 9570.073920000088,
+            "eigenverbrauchOhneKwh": 2253.9574553081025,
+            "energyBalanceAt10kWh": -2.2633983576270111e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 9709.961579999997,
+            "eigenverbrauchOhneKwh": 2271.0973368642776,
+            "energyBalanceAt10kWh": -2.7265323332414937e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 8929.131280000045,
+            "eigenverbrauchOhneKwh": 2210.865882719318,
+            "energyBalanceAt10kWh": -2.2862023385528119e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9093.594759999978,
+            "eigenverbrauchOhneKwh": 2198.522611847053,
+            "energyBalanceAt10kWh": -2.496820528108401e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 10405.673560000052,
+            "eigenverbrauchOhneKwh": 2250.516317397026,
+            "energyBalanceAt10kWh": -2.390280195996297e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 9677.982859999913,
+            "eigenverbrauchOhneKwh": 2207.7433855082336,
+            "energyBalanceAt10kWh": -2.2766788454475773e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10180.563400000055,
+            "eigenverbrauchOhneKwh": 2227.8612792542885,
+            "energyBalanceAt10kWh": -2.308238045145572e-10
+          }
+        ]
+      },
+      "with": {
+        "pvYieldKwh": 9375.997601333338,
+        "loadKwh": 5000.000000000003,
+        "householdKwh": 5000.000000000028,
+        "heatPumpKwh": 0,
+        "evKwh": 0,
+        "eigenverbrauchOhneKwh": 2113.2350913328637,
+        "autarkieOhnePct": 42.26470182665725,
+        "technischeSpeichergrenzeKwh": 9,
+        "eigenverbrauchGrenzeKwh": 3945.8351789038556,
+        "autarkieGrenzePct": 78.91670357807708,
+        "netzbezugKwh": 1083.2796242378165,
+        "einspeisungKwh": 5209.1657754330145,
+        "batterieLadungKwh": 2008.3647497070754,
+        "batterieEntladungKwh": 1889.6532995693813,
+        "speicherverlusteKwh": 118.4252278262051,
+        "maxAbsEnergyBalanceKwh": 3.281851457259677e-10,
+        "weatherYear": 2006,
+        "pvYieldWeatherYearKwh": 9401.114140000143,
+        "summerHouseholdKwh": 11.302106701586455,
+        "winterHouseholdKwh": 15.620260627006745,
+        "summerLoadKwh": 11.302106701586455,
+        "winterLoadKwh": 15.620260627006745,
+        "summerPvKwh": 35.86576000000002,
+        "winterPvKwh": 2.4296599999999997,
+        "unusedBatterySample": true,
+        "yearRows": [
+          {
+            "year": 2006,
+            "pvYieldKwh": 9401.114140000143,
+            "eigenverbrauchOhneKwh": 2107.176111525803,
+            "energyBalanceAt10kWh": -2.1595580879107956e-10
+          },
+          {
+            "year": 2007,
+            "pvYieldKwh": 9049.334299999955,
+            "eigenverbrauchOhneKwh": 2116.874300459439,
+            "energyBalanceAt10kWh": -2.5810975579076967e-10
+          },
+          {
+            "year": 2008,
+            "pvYieldKwh": 8915.6008,
+            "eigenverbrauchOhneKwh": 2073.0673705803724,
+            "energyBalanceAt10kWh": -2.326245862604992e-10
+          },
+          {
+            "year": 2009,
+            "pvYieldKwh": 9187.83277999993,
+            "eigenverbrauchOhneKwh": 2077.4467891538316,
+            "energyBalanceAt10kWh": -2.3908353075086097e-10
+          },
+          {
+            "year": 2010,
+            "pvYieldKwh": 9032.747780000032,
+            "eigenverbrauchOhneKwh": 2107.4362178664865,
+            "energyBalanceAt10kWh": -2.692834843998071e-10
+          },
+          {
+            "year": 2011,
+            "pvYieldKwh": 9739.166859999963,
+            "eigenverbrauchOhneKwh": 2116.9279890538605,
+            "energyBalanceAt10kWh": -2.642214225190287e-10
+          },
+          {
+            "year": 2012,
+            "pvYieldKwh": 8949.14681999993,
+            "eigenverbrauchOhneKwh": 2126.8048702642645,
+            "energyBalanceAt10kWh": -2.1421642237839933e-10
+          },
+          {
+            "year": 2013,
+            "pvYieldKwh": 8798.039179999998,
+            "eigenverbrauchOhneKwh": 2095.432759102687,
+            "energyBalanceAt10kWh": -2.586664216153167e-10
+          },
+          {
+            "year": 2014,
+            "pvYieldKwh": 9570.073920000088,
+            "eigenverbrauchOhneKwh": 2150.556804133879,
+            "energyBalanceAt10kWh": -1.5864709546065114e-10
+          },
+          {
+            "year": 2015,
+            "pvYieldKwh": 9709.961579999997,
+            "eigenverbrauchOhneKwh": 2173.838226653934,
+            "energyBalanceAt10kWh": -1.969022722647651e-10
+          },
+          {
+            "year": 2016,
+            "pvYieldKwh": 8929.131280000045,
+            "eigenverbrauchOhneKwh": 2102.694234120667,
+            "energyBalanceAt10kWh": -2.2861756932002208e-10
+          },
+          {
+            "year": 2017,
+            "pvYieldKwh": 9093.594759999978,
+            "eigenverbrauchOhneKwh": 2092.4074047824456,
+            "energyBalanceAt10kWh": -2.0779533649317727e-10
+          },
+          {
+            "year": 2018,
+            "pvYieldKwh": 10405.673560000052,
+            "eigenverbrauchOhneKwh": 2137.83528856578,
+            "energyBalanceAt10kWh": -1.730375842612375e-10
+          },
+          {
+            "year": 2019,
+            "pvYieldKwh": 9677.982859999913,
+            "eigenverbrauchOhneKwh": 2101.5527561347362,
+            "energyBalanceAt10kWh": -1.9925883165683445e-10
+          },
+          {
+            "year": 2020,
+            "pvYieldKwh": 10180.563400000055,
+            "eigenverbrauchOhneKwh": 2118.475247594768,
+            "energyBalanceAt10kWh": -2.3735624576914915e-10
+          }
+        ]
+      },
+      "delta": {
+        "eigenverbrauchOhneKwh": -106.02074121312125,
+        "autarkieOhnePp": -2.120414824263044,
+        "technischeSpeichergrenzeKwh": 0,
+        "eigenverbrauchGrenzeKwh": -265.8767686100605,
+        "autarkieGrenzePp": -5.3175353722023715,
+        "netzbezugKwh": 269.424980635304,
+        "einspeisungKwh": 280.0462026765781,
+        "batterieLadungKwh": -174.04962214997863,
+        "batterieEntladungKwh": -163.4284001087151,
+        "speicherverlusteKwh": -10.192554859710995,
+        "summerHouseholdKwh": -2.5797119524305625,
+        "winterHouseholdKwh": 2.924249993794948,
+        "pvIdentical": true,
+        "weatherYearIdentical": true,
+        "summerPvIdentical": true,
+        "heatPumpIdentical": true,
+        "evIdentical": true
+      },
+      "yearSpread": [
+        {
+          "year": 2006,
+          "deltaEigenverbrauchOhneKwh": -114.00030772166701
+        },
+        {
+          "year": 2007,
+          "deltaEigenverbrauchOhneKwh": -106.93497760563514
+        },
+        {
+          "year": 2008,
+          "deltaEigenverbrauchOhneKwh": -104.87436183584805
+        },
+        {
+          "year": 2009,
+          "deltaEigenverbrauchOhneKwh": -101.73086101886656
+        },
+        {
+          "year": 2010,
+          "deltaEigenverbrauchOhneKwh": -107.13754711929596
+        },
+        {
+          "year": 2011,
+          "deltaEigenverbrauchOhneKwh": -103.59956630719398
+        },
+        {
+          "year": 2012,
+          "deltaEigenverbrauchOhneKwh": -100.17794604180335
+        },
+        {
+          "year": 2013,
+          "deltaEigenverbrauchOhneKwh": -108.65124363442055
+        },
+        {
+          "year": 2014,
+          "deltaEigenverbrauchOhneKwh": -103.40065117422364
+        },
+        {
+          "year": 2015,
+          "deltaEigenverbrauchOhneKwh": -97.2591102103438
+        },
+        {
+          "year": 2016,
+          "deltaEigenverbrauchOhneKwh": -108.17164859865125
+        },
+        {
+          "year": 2017,
+          "deltaEigenverbrauchOhneKwh": -106.1152070646076
+        },
+        {
+          "year": 2018,
+          "deltaEigenverbrauchOhneKwh": -112.68102883124584
+        },
+        {
+          "year": 2019,
+          "deltaEigenverbrauchOhneKwh": -106.19062937349736
+        },
+        {
+          "year": 2020,
+          "deltaEigenverbrauchOhneKwh": -109.38603165952054
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,10 @@ import {
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1,
 } from "@/lib/persistCompletedCalculation";
 import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+} from "@/lib/householdLoadPipeline";
+import {
   resolveHistoricalSpeicherReport,
   type CalculationHistoryRow,
 } from "@/lib/historicalSpeicherReport";
@@ -101,6 +105,7 @@ const payload: HouseholdCalculationPayload = {
   wasserWasserRobustness: null,
   heatPump: null,
   ev: null,
+  householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
 };
 
 function rowFromInsert(
@@ -231,6 +236,79 @@ describe("resolveHistoricalSpeicherReport", () => {
     expect(outcome.report.input.surfaces).toEqual([]);
   });
 
+  it("opens a snapshot that has no day profiles", () => {
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert(),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.dayProfiles).toBeUndefined();
+    expect(outcome.report.speicherGrenz.averagePvYieldKwhAnnual).toBe(9500);
+    expect(outcome.report.verifiedResult.energy.year.pvYieldKwhAnnual).toBe(
+      9500,
+    );
+  });
+
+  it("keeps annual results when an optional day-profile package is stored", () => {
+    const mapped = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload,
+    });
+    const intervals = Array.from({ length: 96 }, (_, index) => ({ index }));
+    const snapshot = {
+      ...(mapped.result_snapshot as Record<string, unknown>),
+      dayProfiles: {
+        status: "ready",
+        note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+        weatherYear: 2014,
+        technicalCapacityKwh: 6,
+        days: {
+          summer: { date: "2014-06-20", intervals },
+          winter: { date: "2014-12-20", intervals },
+        },
+      },
+    };
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.dayProfiles).toMatchObject({
+      status: "ready",
+      weatherYear: 2014,
+      technicalCapacityKwh: 6,
+    });
+    expect(outcome.report.speicherGrenz.averagePvYieldKwhAnnual).toBe(9500);
+    expect(outcome.report.presentationOverride?.recommendedTechnicalSize).toBe(
+      mapped.result_snapshot.presentation &&
+        (mapped.result_snapshot.presentation as { recommendedTechnicalSize: number })
+          .recommendedTechnicalSize,
+    );
+  });
+
+  it("ignores an unreadable day-profile package and still opens the report", () => {
+    const mapped = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload,
+    });
+    const snapshot = {
+      ...(mapped.result_snapshot as Record<string, unknown>),
+      dayProfiles: { status: "ready", days: { summer: { intervals: [1] } } },
+    };
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.dayProfiles).toBeUndefined();
+    expect(outcome.report.speicherGrenz.batterySizes).toEqual([5, 6, 7]);
+  });
+
   it("treats a wrong product_key as not found", () => {
     expect(
       resolveHistoricalSpeicherReport({
@@ -238,6 +316,85 @@ describe("resolveHistoricalSpeicherReport", () => {
         row: rowFromInsert({ product_key: "pvshadow" }),
       }).status,
     ).toBe("not_found");
+  });
+
+  it("reads a snapshot without householdLoadPipeline as the historical method", () => {
+    const mapped = mapCompletedCalculation({ userId: USER_ID, input, payload });
+    const snapshot = {
+      ...(mapped.result_snapshot as Record<string, unknown>),
+    };
+    const storedAverage = snapshot.speicherGrenz;
+    delete snapshot.householdLoadPipeline;
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.householdLoadPipeline).toBe(
+      HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+    );
+    expect(outcome.report.speicherGrenz).toEqual(storedAverage);
+    expect(outcome.report.verifiedResult.energy.year.pvYieldKwhAnnual).toBe(
+      9500,
+    );
+    expect(outcome.report.dayProfiles).toBeUndefined();
+  });
+
+  it("keeps stored figures when the dynamized token is present", () => {
+    const mapped = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload: {
+        ...payload,
+        householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+      },
+    });
+    const intervals = Array.from({ length: 96 }, (_, index) => ({ index }));
+    const snapshot = {
+      ...(mapped.result_snapshot as Record<string, unknown>),
+      dayProfiles: {
+        status: "ready",
+        note: "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+        weatherYear: 2014,
+        technicalCapacityKwh: 9,
+        days: {
+          summer: { date: "2014-06-20", intervals },
+          winter: { date: "2014-12-20", intervals },
+        },
+      },
+    };
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.householdLoadPipeline).toBe(
+      HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+    );
+    expect(outcome.report.speicherGrenz).toEqual(snapshot.speicherGrenz);
+    expect(outcome.report.dayProfiles).toEqual(snapshot.dayProfiles);
+    expect(outcome.report.verifiedResult.energy.year.selfConsumptionWithoutStorage).toBe(
+      1800,
+    );
+  });
+
+  it("does not promote an unknown token to the dynamized method", () => {
+    const mapped = mapCompletedCalculation({ userId: USER_ID, input, payload });
+    const snapshot = {
+      ...(mapped.result_snapshot as Record<string, unknown>),
+      householdLoadPipeline: "h25-dynamized",
+    };
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.householdLoadPipeline).toBe(
+      HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+    );
   });
 });
 
