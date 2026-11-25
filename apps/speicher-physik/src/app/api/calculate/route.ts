@@ -9,7 +9,10 @@ import {
   checkCalculationAccess,
   loadPinnedFreeAddress,
 } from "@/lib/calculationAccess";
-import { SERVICE_UNAVAILABLE_CODE } from "@/app/(speicher)/calculate/calculationNotice";
+import {
+  CALCULATION_BUSY_CODE,
+  SERVICE_UNAVAILABLE_CODE,
+} from "@/app/(speicher)/calculate/calculationNotice";
 import {
   CALCULATION_RATE_LIMIT_MESSAGE,
   parseCalculationSlot,
@@ -183,7 +186,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (slot.status === "limited") {
     return Response.json(
-      { message: CALCULATION_RATE_LIMIT_MESSAGE, code: "rate_limited" },
+      { message: CALCULATION_RATE_LIMIT_MESSAGE, code: CALCULATION_BUSY_CODE },
       {
         status: 429,
         headers: { "Retry-After": String(slot.retryAfterSeconds) },

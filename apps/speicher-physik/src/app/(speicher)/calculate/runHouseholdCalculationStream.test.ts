@@ -108,7 +108,7 @@ describe("runHouseholdCalculationStream", () => {
     expect((error as CalculationNoticeError).kind).toBe("unavailable");
   });
 
-  it("surfaces a validation message on 400 as a plain input error and keeps the generic fallback otherwise", async () => {
+  it("keeps a 400 validation message as an input error and a bare 500 as a service notice", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ message: "Der Jahresstromverbrauch muss …" }, { status: 400 })),
@@ -118,7 +118,43 @@ describe("runHouseholdCalculationStream", () => {
     expect((error as Error).message).toBe("Der Jahresstromverbrauch muss …");
 
     vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));
-    await expect(runHouseholdCalculationStream({}, () => {})).rejects.toThrow(
+    const failed = await rejection(runHouseholdCalculationStream({}, () => {}));
+    expect(failed).toBeInstanceOf(CalculationNoticeError);
+    expect((failed as CalculationNoticeError).kind).toBe("unavailable");
+    expect((failed as Error).message).toBe(
+      "Die Berechnung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    );
+  });
+
+  it("shows a held calculation slot as a temporary block, not an input error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            message:
+              "Es laufen gerade zu viele Berechnungen. Bitte versuchen Sie es in einigen Minuten erneut.",
+            code: "rate_limited",
+          },
+          { status: 429 },
+        ),
+      ),
+    );
+    const error = await rejection(runHouseholdCalculationStream({}, () => {}));
+    expect(error).toBeInstanceOf(CalculationNoticeError);
+    expect((error as CalculationNoticeError).kind).toBe("busy");
+    expect((error as Error).message).toMatch(/zu viele Berechnungen/);
+  });
+
+  it("treats a stream that ends without a result as a service notice", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sse([{ type: "progress", event: { stage: "physics" } }])),
+    );
+    const error = await rejection(runHouseholdCalculationStream({}, () => {}));
+    expect(error).toBeInstanceOf(CalculationNoticeError);
+    expect((error as CalculationNoticeError).kind).toBe("unavailable");
+    expect((error as Error).message).toBe(
       "Die Berechnung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
     );
   });

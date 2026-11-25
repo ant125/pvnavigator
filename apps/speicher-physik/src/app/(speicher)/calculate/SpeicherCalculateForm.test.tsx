@@ -578,6 +578,22 @@ describe("SpeicherCalculateForm server notices", () => {
     expect(quota).not.toContain("/tarife");
   });
 
+  it("shows a held calculation slot without the input-error or access heading", () => {
+    const html = renderForm({
+      notice: {
+        kind: "busy",
+        code: "rate_limited",
+        message:
+          "Es laufen gerade zu viele Berechnungen. Bitte versuchen Sie es in einigen Minuten erneut.",
+      },
+    });
+    expect(html).toContain('data-testid="calculation-notice-busy"');
+    expect(html).toContain("Neuer Start vorübergehend blockiert");
+    expect(html).toContain("zu viele Berechnungen");
+    expect(html).not.toContain("Hinweis zum Zugang");
+    expect(html).not.toContain("Bitte korrigieren Sie folgende Fehler");
+  });
+
   it("lets input errors take precedence over a stale notice", () => {
     const html = renderForm({ notice: unavailable, errors: ["Testfehler"] });
     expect(html).toContain("Bitte korrigieren Sie folgende Fehler");

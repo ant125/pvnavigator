@@ -113,6 +113,8 @@ export function sumHourlyProfiles(
  * hourly PV (8760 h) year-by-year (UI azimuth each).
  *
  * Request count = number of surfaces (not surfaces × years).
+ * Surfaces are fetched one after another. A 15-year JSON document for two
+ * roofs at once is what pushed the calculation function to its memory limit.
  * Production then expands the combined hourly arrays to 35040
  * (sum surfaces hourly first, then split — lower memory than expand-then-sum).
  */
@@ -132,19 +134,22 @@ export async function loadCombinedHourlyPvByYear(
   const startYear = Math.min(...years);
   const endYear = Math.max(...years);
 
-  const perSurface = await Promise.all(
-    surfaces.map((s) =>
-      loadPVGISHourlyProfilesByYear({
+  const perSurface: Record<number, number[]>[] = [];
+  for (const surface of surfaces) {
+    // Await each roof before the next request so the previous JSON document
+    // can be collected. The summed hourly series below are small.
+    perSurface.push(
+      await loadPVGISHourlyProfilesByYear({
         latitude,
         longitude,
-        systemSizeKwP: s.systemSizeKwP,
-        tiltDeg: s.tiltDeg,
-        azimuthDeg: toPVGISAspect(s.azimuthDeg),
+        systemSizeKwP: surface.systemSizeKwP,
+        tiltDeg: surface.tiltDeg,
+        azimuthDeg: toPVGISAspect(surface.azimuthDeg),
         startYear,
         endYear,
       })
-    )
-  );
+    );
+  }
 
   const out: Record<number, number[]> = {};
   for (const year of years) {

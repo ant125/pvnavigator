@@ -129,9 +129,14 @@ export async function runHouseholdCalculationStream(
     // 400 (invalid input), 403 (access rule), 429 (busy), 503 (access check down)
     // carry a German explanation in the JSON body.
     const body = await readJsonMessage(response);
-    if (!body) throw new Error(GENERIC_FAILURE_MESSAGE);
+    if (!body) {
+      throw new CalculationNoticeError("unavailable", GENERIC_FAILURE_MESSAGE);
+    }
     const code =
       body.code ?? (response.status === 503 ? "service_unavailable" : null);
+    if (!code && response.status >= 500) {
+      throw new CalculationNoticeError("unavailable", body.message);
+    }
     throw toClientError(body.message, code, body.freeAddress, body.addressLimit);
   }
 
@@ -170,23 +175,28 @@ export async function runHouseholdCalculationStream(
         : null;
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split("\n\n");
-    buffer = parts.pop() ?? "";
-    for (const part of parts) {
-      for (const message of parseSseChunk(`${part}\n\n`)) {
-        if (message.type === "progress") {
-          onProgress(message.event);
-        } else if (message.type === "complete") {
-          takeComplete(message);
-        } else if (message.type === "error") {
-          takeError(message);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        for (const message of parseSseChunk(`${part}\n\n`)) {
+          if (message.type === "progress") {
+            onProgress(message.event);
+          } else if (message.type === "complete") {
+            takeComplete(message);
+          } else if (message.type === "error") {
+            takeError(message);
+          }
         }
       }
     }
+  } catch (error) {
+    if (error instanceof CalculationNoticeError) throw error;
+    throw new CalculationNoticeError("unavailable", GENERIC_FAILURE_MESSAGE);
   }
 
   if (buffer.trim()) {
@@ -202,7 +212,9 @@ export async function runHouseholdCalculationStream(
     throw toClientError(message, code, freeAddress, addressLimit);
   }
   if (!payload) {
-    throw new Error(GENERIC_FAILURE_MESSAGE);
+    // The stream opened and then ended without a result. Production does
+    // this when the function is killed: no error event is sent.
+    throw new CalculationNoticeError("unavailable", GENERIC_FAILURE_MESSAGE);
   }
   return { payload, calculationId, accessTier, yearSeries };
 }

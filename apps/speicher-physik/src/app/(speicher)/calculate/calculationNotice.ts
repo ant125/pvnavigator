@@ -2,13 +2,15 @@
  * Server-side refusals that are not input mistakes. The form shows them in
  * their own box instead of under "Bitte korrigieren Sie folgende Fehler".
  *
- * - "unavailable": the access check or the record step could not run
- *   (database/RPC not reachable). The calculation is never shown in that
- *   case; the user is asked to retry later.
+ * - "unavailable": the access check, the record step, or the calculation
+ *   stream itself failed. The calculation is never shown; the user is
+ *   asked to retry later. Inputs stay in the form.
+ * - "busy": a calculation slot is still held, so a new start is refused
+ *   until that slot expires. This is not an address or field error.
  * - "access": the access rules refused the entered address (free address
  *   already pinned, subscription limit reached, ...).
  */
-export type CalculationNoticeKind = "unavailable" | "access";
+export type CalculationNoticeKind = "unavailable" | "busy" | "access";
 
 /** Pinned free address as stored for this account. Empty parts cannot be restored. */
 export type PinnedAddressFields = {
@@ -56,6 +58,9 @@ export function parseAddressLimit(value: unknown): number | null {
 /** `code` the API uses for a temporarily unavailable access check. */
 export const SERVICE_UNAVAILABLE_CODE = "service_unavailable";
 
+/** `code` the API uses when a calculation slot is still held. */
+export const CALCULATION_BUSY_CODE = "rate_limited";
+
 export class CalculationNoticeError extends Error {
   readonly kind: CalculationNoticeKind;
   readonly code: string | null;
@@ -82,11 +87,14 @@ export function noticeKindFromCode(
   code: string | null | undefined
 ): CalculationNoticeKind | null {
   if (!code) return null;
-  return code === SERVICE_UNAVAILABLE_CODE ? "unavailable" : "access";
+  if (code === SERVICE_UNAVAILABLE_CODE) return "unavailable";
+  if (code === CALCULATION_BUSY_CODE) return "busy";
+  return "access";
 }
 
 export const NOTICE_HEADINGS: Record<CalculationNoticeKind, string> = {
   unavailable: "Dienst vorübergehend nicht verfügbar",
+  busy: "Neuer Start vorübergehend blockiert",
   access: "Hinweis zum Zugang",
 };
 
