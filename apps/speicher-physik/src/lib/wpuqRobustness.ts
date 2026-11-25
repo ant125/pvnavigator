@@ -12,6 +12,7 @@ import {
 import {
   kpisAtTechnicalSize,
   mapPool,
+  robustnessMetricsAtEnergyCapacity,
 } from "@/lib/robustnessSimHelpers";
 import {
   loadWpuqCohort,
@@ -59,6 +60,12 @@ export type RunWpuqHouseholdRobustnessParams = {
   getEvForYear?: (year: number) => LoadComponent | null;
   getPvForYear: (year: number) => number[] | Promise<number[]>;
   bdewTechnicalSizeKwh: number;
+  /**
+   * Recommended initial capacity of the main calculation.
+   * Energy KPIs are read from this exact sweep point.
+   * Omit to keep energy KPIs at each profile's technical limit.
+   */
+  energyCapacityKwh?: number | null;
   years?: readonly number[];
   batterySizes?: readonly number[];
   backupReserveKwh?: number;
@@ -145,7 +152,10 @@ export async function runWpuqHouseholdRobustness(
       weatherDatabase: DEFAULT_WEATHER_DATABASE,
     });
 
-    const metrics = kpisAtTechnicalSize(kernel);
+    const metrics =
+      params.energyCapacityKwh != null
+        ? robustnessMetricsAtEnergyCapacity(kernel, params.energyCapacityKwh)
+        : kpisAtTechnicalSize(kernel);
     const kpis: WpuqHouseKpis = {
       houseId: profile.houseId,
       ...metrics,
@@ -161,5 +171,6 @@ export async function runWpuqHouseholdRobustness(
     houses,
     householdAnnualKwh: target,
     bdewTechnicalSizeKwh: params.bdewTechnicalSizeKwh,
+    energyCapacityKwh: params.energyCapacityKwh ?? null,
   });
 }

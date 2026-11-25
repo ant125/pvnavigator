@@ -5,6 +5,9 @@ import {
   readHouseholdLoadPipeline,
   type HouseholdLoadPipeline,
 } from "@/lib/householdLoadPipeline";
+import type { SizingMethodology } from "@/lib/speicherRecommendation";
+
+export type ReportSourceGroup = "sizing" | "data" | "component";
 
 export type ReportSourceItem = {
   id: string;
@@ -13,6 +16,11 @@ export type ReportSourceItem = {
   url: string | null;
   linkLabel: string | null;
   detail: string | null;
+  year: string | null;
+  locator: string | null;
+  /** Short author line for the V3 bibliography. Legacy reports keep `organization`. */
+  author: string | null;
+  group: ReportSourceGroup;
 };
 
 /**
@@ -41,8 +49,35 @@ const BASE_REPORT_SOURCE_IDS = [
   "wpuq-scientific-data",
 ] as const;
 
+export const REPORT_SIZING_SOURCE_IDS = {
+  cycles: "verbraucherzentrale-rlp-speichergroesse-2024",
+  definition: "weniger-2013-dimensionierung-pv-speicher",
+  warranty: "htw-berlin-stromspeicher-inspektion-2026",
+  field: "figgener-2024-nature-energy-home-storage",
+} as const;
+
+export const REPORT_ORTH_SOURCE_ID = "orth-2022-auslegung-solarstromspeicher";
+export const REPORT_PVGIS_SOURCE_ID = "pvgis-jrc";
+export const REPORT_SARAH2_SOURCE_ID = "pvgis-sarah2";
+export const REPORT_WPUQ_SOURCE_ID = "wpuq-scientific-data";
+
+export const REPORT_SOURCE_GROUP_LABEL: Record<ReportSourceGroup, string> = {
+  sizing: "Wissenschaftliche Grundlagen der Speicherdimensionierung",
+  data: "Datengrundlagen und Lastprofile",
+  component: "Weitere Lastprofile",
+};
+
+const SIZING_REPORT_SOURCE_IDS = [
+  REPORT_SIZING_SOURCE_IDS.cycles,
+  REPORT_SIZING_SOURCE_IDS.definition,
+  REPORT_SIZING_SOURCE_IDS.warranty,
+  REPORT_SIZING_SOURCE_IDS.field,
+] as const;
+
 type ReportSourceId =
   | (typeof BASE_REPORT_SOURCE_IDS)[number]
+  | (typeof SIZING_REPORT_SOURCE_IDS)[number]
+  | typeof REPORT_ORTH_SOURCE_ID
   | typeof THERMBUILD_SOURCE_ID
   | typeof WPUQ_HEATPUMP_SOURCE_ID
   | typeof UNDYNAMIZED_H25_SOURCE_ID
@@ -52,6 +87,11 @@ const REPORT_LINK_LABEL: Record<ReportSourceId, string> = {
   "pvgis-jrc": "PVGIS (EU JRC)",
   "pvgis-sarah2": "SARAH2 Strahlungsdaten",
   "wpuq-scientific-data": "WPuQ Scientific Data",
+  "verbraucherzentrale-rlp-speichergroesse-2024": "Verbraucherzentrale Rheinland-Pfalz",
+  "weniger-2013-dimensionierung-pv-speicher": "Weniger 2013",
+  "htw-berlin-stromspeicher-inspektion-2026": "Stromspeicher-Inspektion 2026",
+  "figgener-2024-nature-energy-home-storage": "Nature Energy 2024",
+  "orth-2022-auslegung-solarstromspeicher": "HTW Berlin, 2022",
   "thermbuild-fordatis-486": "ThermBuild (Fordatis)",
   "wpuq-wasserwasser-heatpump": "WPuQ Wasser/Wasser-Wärmepumpe",
   "bdew-h25-undynamized": "BDEW Standardlastprofile Strom",
@@ -66,6 +106,12 @@ const REPORT_ORGANIZATION: Partial<Record<ReportSourceId, string>> = {
   "thermbuild-fordatis-486": "Fraunhofer / ThermBuild",
 };
 
+const REPORT_AUTHOR: Partial<Record<ReportSourceId, string>> = {
+  "figgener-2024-nature-energy-home-storage": "Figgener et al.",
+  "wpuq-scientific-data": "Schlemminger et al.",
+  "wpuq-wasserwasser-heatpump": "Schlemminger et al.",
+};
+
 const REPORT_DETAIL: Partial<Record<ReportSourceId, string>> = {
   "wpuq-scientific-data":
     "27 vollständig gemessene deutsche Einfamilienhaushalte (NO_PV, 2019).",
@@ -73,6 +119,40 @@ const REPORT_DETAIL: Partial<Record<ReportSourceId, string>> = {
     "H25 ohne saisonale Dynamisierung. Berichte ohne Kennung bleiben bei dieser Variante.",
   "bdew-h25-dynamized-v1":
     "H25 mit saisonaler Dynamisierung nach der BDEW-Anwendungshilfe vom 17.03.2025. Die Jahressumme bleibt der eingegebene Verbrauch.",
+  "verbraucherzentrale-rlp-speichergroesse-2024":
+    "Orientierung: mindestens 250 vollständige Lade- und Entladezyklen pro Jahr. Keine gesetzliche Grenze.",
+  "weniger-2013-dimensionierung-pv-speicher":
+    "Gleichung 4.9: jährliche Vollzyklen = DC-seitig entladene Batterieenergie / nutzbare Kapazität.",
+  "htw-berlin-stromspeicher-inspektion-2026":
+    "Herstellergarantien sichern häufig 80 % Restkapazität nach 10 Jahren zu. Garantiewert und Bezugsgröße variieren.",
+  "figgener-2024-nature-energy-home-storage":
+    "Feldmessungen an 21 privaten Heimspeichern. Mittlere Kapazitätsabnahme etwa 2 bis 3 Prozentpunkte pro Jahr, mit deutlicher Streuung. Keine garantierte Alterungsrate.",
+  "orth-2022-auslegung-solarstromspeicher":
+    "Unabhängige Plausibilitätsprüfung. Die veröffentlichte Obergrenze ersetzt die simulierte technische Speichergrenze nicht.",
+};
+
+const REPORT_YEAR: Partial<Record<ReportSourceId, string>> = {
+  "verbraucherzentrale-rlp-speichergroesse-2024": "2024",
+  "weniger-2013-dimensionierung-pv-speicher": "2013",
+  "htw-berlin-stromspeicher-inspektion-2026": "2026",
+  "figgener-2024-nature-energy-home-storage": "2024",
+  "orth-2022-auslegung-solarstromspeicher": "2022",
+  "bdew-h25-undynamized": "2025",
+  "bdew-h25-dynamized-v1": "2025",
+  "wpuq-scientific-data": "2022",
+  "wpuq-wasserwasser-heatpump": "2022",
+};
+
+const REPORT_LOCATOR: Partial<Record<ReportSourceId, string>> = {
+  "weniger-2013-dimensionierung-pv-speicher": "Gleichung 4.9, Seite 31",
+  "htw-berlin-stromspeicher-inspektion-2026": "Seite 49",
+  "figgener-2024-nature-energy-home-storage": "Nature Energy",
+  "orth-2022-auslegung-solarstromspeicher": "Sonnenenergie 02/2022, S. 16–17",
+  "bdew-h25-dynamized-v1": "Anwendungshilfe vom 17.03.2025, Abschnitt 2.1",
+  "wpuq-scientific-data": "Scientific Data 9, 56",
+  "wpuq-wasserwasser-heatpump": "Scientific Data 9, 56",
+  "pvgis-jrc": "PVGIS 5.2",
+  "pvgis-sarah2": "SARAH-2",
 };
 
 export function usedThermBuildHeatPumpProfile(
@@ -111,7 +191,29 @@ function toRegistrySource(id: string): ReportSourceItem {
       ? (REPORT_LINK_LABEL[known] ?? source.title)
       : null,
     detail: REPORT_DETAIL[known] ?? null,
+    year: REPORT_YEAR[known] ?? null,
+    locator: REPORT_LOCATOR[known] ?? null,
+    author: REPORT_AUTHOR[known] ?? null,
+    group: reportSourceGroup(source.id),
   };
+}
+
+export function reportSourceGroup(id: string): ReportSourceGroup {
+  if (
+    (SIZING_REPORT_SOURCE_IDS as readonly string[]).includes(id) ||
+    id === REPORT_ORTH_SOURCE_ID
+  ) {
+    return "sizing";
+  }
+  if (
+    id === REPORT_PVGIS_SOURCE_ID ||
+    id === REPORT_SARAH2_SOURCE_ID ||
+    id === REPORT_WPUQ_SOURCE_ID ||
+    id.startsWith("bdew-h25")
+  ) {
+    return "data";
+  }
+  return "component";
 }
 
 function toReportSource(id: ReportSourceId): ReportSourceItem {
@@ -142,6 +244,10 @@ function toPublicEvReportSource(
     linkLabel: null,
     detail:
       "Individuelles 15-Minuten-Heimladeprofil aus Fahrleistung, Fahrverhalten, Ladefenstern, Arbeitsplatzladung und Fahrzeugbatterie.",
+    year: null,
+    locator: null,
+    author: null,
+    group: "component",
   };
 }
 
@@ -166,6 +272,7 @@ export function getReportMethodologySources(
     toReportSource("pvgis-sarah2"),
     toReportSource(householdSourceId),
     toReportSource("wpuq-scientific-data"),
+    ...SIZING_REPORT_SOURCE_IDS.map((id) => toReportSource(id)),
   ];
   if (usedThermBuildHeatPumpProfile(heatPump)) {
     sources.push(toReportSource(THERMBUILD_SOURCE_ID));
@@ -178,6 +285,88 @@ export function getReportMethodologySources(
     sources.push(toPublicEvReportSource(evIds));
   }
   return sources;
+}
+
+/**
+ * V3 bibliography in order of first appearance in the report.
+ * Legacy reports keep the historical list and numbering.
+ * The Orth rule of thumb is not a report source.
+ */
+export function getCitedReportSources(
+  methodology: SizingMethodology,
+  heatPump?: ReportHeatPumpCitation,
+  ev?: ReportEvCitation,
+  householdLoadPipeline?: HouseholdLoadPipeline | null,
+  options?: {
+    includeBoundary?: boolean;
+    includePlanning?: boolean;
+  },
+): ReportSourceItem[] {
+  const sources = getReportMethodologySources(
+    heatPump,
+    ev,
+    householdLoadPipeline,
+  );
+  if (methodology !== "dc-full-cycles") return sources;
+
+  const includeBoundary = options?.includeBoundary !== false;
+  const includePlanning = options?.includePlanning !== false;
+  const household = sources.find((source) => source.id.startsWith("bdew-h25"));
+  const omitted = [
+    ...(includeBoundary
+      ? []
+      : [REPORT_SIZING_SOURCE_IDS.cycles, REPORT_SIZING_SOURCE_IDS.definition]),
+    ...(includePlanning
+      ? []
+      : [REPORT_SIZING_SOURCE_IDS.warranty, REPORT_SIZING_SOURCE_IDS.field]),
+  ];
+  const order = [
+    ...(includeBoundary
+      ? [REPORT_SIZING_SOURCE_IDS.cycles, REPORT_SIZING_SOURCE_IDS.definition]
+      : []),
+    ...(includePlanning
+      ? [REPORT_SIZING_SOURCE_IDS.warranty, REPORT_SIZING_SOURCE_IDS.field]
+      : []),
+    REPORT_WPUQ_SOURCE_ID,
+    REPORT_PVGIS_SOURCE_ID,
+    REPORT_SARAH2_SOURCE_ID,
+    household?.id,
+    THERMBUILD_SOURCE_ID,
+    WPUQ_HEATPUMP_SOURCE_ID,
+    PUBLIC_EV_REPORT_SOURCE_ID,
+  ].filter((id): id is string => typeof id === "string");
+
+  const byId = new Map(sources.map((source) => [source.id, source]));
+  const ordered: ReportSourceItem[] = [];
+  for (const id of omitted) byId.delete(id);
+  for (const id of order) {
+    const source = byId.get(id);
+    if (!source) continue;
+    ordered.push(source);
+    byId.delete(id);
+  }
+  for (const source of sources) {
+    if (byId.has(source.id)) ordered.push(source);
+  }
+  return ordered;
+}
+
+export function reportSizingSourceNumbers(
+  sources: readonly { id: string }[]
+): { cycles: number; definition: number; warranty: number; field: number } {
+  const numberOf = (id: string) => {
+    const index = sources.findIndex((source) => source.id === id);
+    if (index < 0) {
+      throw new Error(`Missing report source number for ${id}`);
+    }
+    return index + 1;
+  };
+  return {
+    cycles: numberOf(REPORT_SIZING_SOURCE_IDS.cycles),
+    definition: numberOf(REPORT_SIZING_SOURCE_IDS.definition),
+    warranty: numberOf(REPORT_SIZING_SOURCE_IDS.warranty),
+    field: numberOf(REPORT_SIZING_SOURCE_IDS.field),
+  };
 }
 
 /**

@@ -4,10 +4,15 @@ import {
   type BuildSpeicherChartDataResult,
 } from "./speicherChartData";
 import {
+  deriveDcFullCycleTechnicalSize,
   deriveRecommendedPlanningSize,
   deriveRecommendedTechnicalSize,
-  getPhysicalKpiLookupSize,
+  LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION,
+  PLANNING_REMAINING_CAPACITY_FRACTION,
+  resolveReportedEnergyCapacity,
   SIMULATED_BATTERY_MAX_KWH,
+  type DcCycleSizingStatus,
+  type SizingMethodology,
 } from "./speicherRecommendation";
 
 /** Matches VerifiedResult from verifiedResultStore — structural, no store import. */
@@ -39,21 +44,47 @@ export type DeriveSpeicherBusinessMetricsInput = {
   /** From sumSurfaceKwP(surfaces) — computed in page, passed in. */
   totalKwPConfigured: number;
   /**
-   * Frozen headline sizes from a historical v2 snapshot.
-   * When set, technical/planning recommendations are not re-derived.
+   * Frozen headline sizes. When set, technical and planning sizes are not
+   * re-derived. `energyKpiCapacityKwh` is the v3 capacity of the stored
+   * energy figures. Without it, energies stay on the technical boundary.
    */
   presentationOverride?: {
     recommendedTechnicalSize: number;
     recommendedPlanningSize: number;
+    energyKpiCapacityKwh?: number;
+    planningRemainingFraction?: number;
+    sizingRule?: "dc-full-cycles-v1" | "marginal-eigenverbrauch-50";
   } | null;
+  /**
+   * Live calculations use the DC full-cycle rule.
+   * Stored v1 and v2 reports pass the legacy plateau rule.
+   */
+  sizingMethodology?: SizingMethodology;
 };
 
 export type DeriveSpeicherBusinessMetricsOutput = {
   chart: BuildSpeicherChartDataResult;
   recommendedTechnicalSize: number;
   recommendedPlanningSize: number;
+  sizingMethodology: SizingMethodology;
+  sizingStatus: DcCycleSizingStatus | "legacy";
+  planningRemainingFraction: number;
+  /** Usable capacity left after the planning horizon. Null when there is no purchase size. */
+  remainingUsableKwh: number | null;
+  /** Intended capacity of the headline energies, even when it was not simulated. */
+  energyKpiCapacityKwh: number;
+  energyKpiAvailable: boolean;
+  energyKpiRole: "none" | "initial-usable" | "technical-boundary";
+  /**
+   * Size used to read headline energies.
+   * `-1` when the intended capacity is outside the sweep: no other size is substituted.
+   */
   physicalKpiLookupSize: number;
   planningExceedsSimulatedRange: boolean;
+  /** Eigenverbrauch at the technical boundary, for the robustness comparison. */
+  boundaryEigenverbrauchKwh: number | undefined;
+  boundaryAutarkiePct: number | null;
+  boundaryEigenverbrauchsquotePct: number | null;
   recommendedEV: number | undefined;
   batteryGeladenAvgKwh: number | undefined;
   batteryAnVerbrauchAvgKwh: number | undefined;
@@ -102,23 +133,84 @@ export function deriveSpeicherBusinessMetrics(
     average: speicherGrenz?.average ?? {},
   });
 
-  const recommendedTechnicalSize =
-    typeof input.presentationOverride?.recommendedTechnicalSize === "number" &&
-    Number.isFinite(input.presentationOverride.recommendedTechnicalSize)
-      ? input.presentationOverride.recommendedTechnicalSize
-      : deriveRecommendedTechnicalSize({
-          data: chart.data,
-        });
-  const recommendedPlanningSize =
-    typeof input.presentationOverride?.recommendedPlanningSize === "number" &&
-    Number.isFinite(input.presentationOverride.recommendedPlanningSize)
-      ? input.presentationOverride.recommendedPlanningSize
-      : deriveRecommendedPlanningSize(recommendedTechnicalSize);
-  const physicalKpiLookupSize = getPhysicalKpiLookupSize(
-    recommendedTechnicalSize
-  );
+  const sizingMethodology = input.sizingMethodology ?? "dc-full-cycles";
+  const frozenTechnical = input.presentationOverride?.recommendedTechnicalSize;
+  const frozenPlanning = input.presentationOverride?.recommendedPlanningSize;
+  const hasFrozenSizes =
+    typeof frozenTechnical === "number" &&
+    Number.isFinite(frozenTechnical) &&
+    typeof frozenPlanning === "number" &&
+    Number.isFinite(frozenPlanning);
+
+  const dcSizing = deriveDcFullCycleTechnicalSize({
+    batterySizes: speicherGrenz?.batterySizes ?? [],
+    averageBatteryDischargedKwh: speicherGrenz?.averageBatteryDischargedKwh,
+    averageDischargeLossBatteryToAcKwh:
+      speicherGrenz?.averageDischargeLossBatteryToAcKwh,
+  });
+  const legacyTechnicalSize = deriveRecommendedTechnicalSize({
+    data: chart.data,
+  });
+
+  const recommendedTechnicalSize = hasFrozenSizes
+    ? frozenTechnical
+    : sizingMethodology === "legacy-plateau"
+      ? legacyTechnicalSize
+      : dcSizing.technicalSizeKwh;
+  const planningRemainingFraction = hasFrozenSizes
+    ? input.presentationOverride?.planningRemainingFraction ??
+      (sizingMethodology === "legacy-plateau"
+        ? LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION
+        : PLANNING_REMAINING_CAPACITY_FRACTION)
+    : sizingMethodology === "legacy-plateau"
+      ? LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION
+      : PLANNING_REMAINING_CAPACITY_FRACTION;
+  const recommendedPlanningSize = hasFrozenSizes
+    ? frozenPlanning
+    : deriveRecommendedPlanningSize(
+        recommendedTechnicalSize,
+        planningRemainingFraction
+      );
+  const sizingStatus: DcCycleSizingStatus | "legacy" = hasFrozenSizes
+    ? sizingMethodology === "legacy-plateau"
+      ? "legacy"
+      : recommendedTechnicalSize > 0
+        ? "selected"
+        : "none"
+    : sizingMethodology === "legacy-plateau"
+      ? "legacy"
+      : dcSizing.status;
+  const storedEnergyKpiCapacityKwh = hasFrozenSizes
+    ? input.presentationOverride?.energyKpiCapacityKwh
+    : undefined;
+  const energyCapacity = resolveReportedEnergyCapacity({
+    sizingMethodology:
+      hasFrozenSizes && typeof storedEnergyKpiCapacityKwh !== "number"
+        ? "legacy-plateau"
+        : sizingMethodology,
+    recommendedTechnicalSize,
+    recommendedPlanningSize,
+    batterySizes: speicherGrenz?.batterySizes ?? [],
+    storedEnergyKpiCapacityKwh,
+  });
+  const physicalKpiLookupSize = energyCapacity.availableInSweep
+    ? energyCapacity.capacityKwh
+    : -1;
   const planningExceedsSimulatedRange =
-    recommendedPlanningSize > SIMULATED_BATTERY_MAX_KWH;
+    recommendedPlanningSize > SIMULATED_BATTERY_MAX_KWH ||
+    (sizingMethodology === "dc-full-cycles" &&
+      recommendedPlanningSize > 0 &&
+      energyCapacity.role === "initial-usable" &&
+      !energyCapacity.availableInSweep);
+  const remainingUsableKwh =
+    recommendedPlanningSize > 0
+      ? recommendedPlanningSize * planningRemainingFraction
+      : null;
+  const boundaryEigenverbrauchKwh =
+    recommendedTechnicalSize > 0
+      ? chart.data.find((point) => point.size === recommendedTechnicalSize)
+          ?.eigenverbrauch
+      : undefined;
 
   const recommendedEV = chart.data.find(
     (p) => p.size === physicalKpiLookupSize
@@ -295,12 +387,36 @@ export function deriveSpeicherBusinessMetrics(
       ? Math.round((eigenverbrauchMitSpeicher / pvYieldKwhAnnual) * 100)
       : null;
 
+  const boundaryAutarkiePct =
+    autarkieDenominatorKwh > 0 &&
+    typeof boundaryEigenverbrauchKwh === "number" &&
+    Number.isFinite(boundaryEigenverbrauchKwh)
+      ? Math.round((boundaryEigenverbrauchKwh / autarkieDenominatorKwh) * 100)
+      : null;
+  const boundaryEigenverbrauchsquotePct =
+    typeof pvYieldKwhAnnual === "number" &&
+    pvYieldKwhAnnual > 0 &&
+    typeof boundaryEigenverbrauchKwh === "number" &&
+    Number.isFinite(boundaryEigenverbrauchKwh)
+      ? Math.round((boundaryEigenverbrauchKwh / pvYieldKwhAnnual) * 100)
+      : null;
+
   return {
     chart,
     recommendedTechnicalSize,
     recommendedPlanningSize,
+    sizingMethodology,
+    sizingStatus,
+    planningRemainingFraction,
+    remainingUsableKwh,
+    energyKpiCapacityKwh: energyCapacity.capacityKwh,
+    energyKpiAvailable: energyCapacity.availableInSweep,
+    energyKpiRole: energyCapacity.role,
     physicalKpiLookupSize,
     planningExceedsSimulatedRange,
+    boundaryEigenverbrauchKwh,
+    boundaryAutarkiePct,
+    boundaryEigenverbrauchsquotePct,
     recommendedEV,
     batteryGeladenAvgKwh,
     batteryAnVerbrauchAvgKwh,

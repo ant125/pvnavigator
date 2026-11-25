@@ -1,6 +1,5 @@
 import type { PhysicalKernelResult } from "../../../../packages/pv-core";
-import { buildSpeicherChartData } from "@/lib/speicherChartData";
-import { deriveRecommendedTechnicalSize } from "@/lib/speicherRecommendation";
+import { deriveDcFullCycleTechnicalSize } from "@/lib/speicherRecommendation";
 
 /**
  * Shared helpers for household and Wasser/Wasser robustness runners.
@@ -18,36 +17,108 @@ export type RobustnessMetricKpis = {
 };
 
 export function technicalSizeFromKernel(kernel: PhysicalKernelResult): number {
-  const chart = buildSpeicherChartData({
-    selfConsumptionWithoutStorage: kernel.averageSelfConsumptionWithoutStorageKwh,
+  return deriveDcFullCycleTechnicalSize({
     batterySizes: kernel.batterySizes,
-    average: kernel.average,
-  });
-  return deriveRecommendedTechnicalSize({ data: chart.data });
+    averageBatteryDischargedKwh: kernel.averageBatteryDischargedKwh,
+    averageDischargeLossBatteryToAcKwh:
+      kernel.averageDischargeLossBatteryToAcKwh,
+  }).technicalSizeKwh;
 }
 
-export function kpisAtTechnicalSize(
-  kernel: PhysicalKernelResult
-): RobustnessMetricKpis {
-  const size = technicalSizeFromKernel(kernel);
+const SIZE_MATCH_KWH = 1e-6;
+
+export type RobustnessEnergyKpis = Omit<
+  RobustnessMetricKpis,
+  "technicalSpeichergrenzeKwh"
+>;
+
+function finite(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Exact sweep point. Missing sizes return null. No interpolation. */
+export function energyKpisAtSize(
+  kernel: PhysicalKernelResult,
+  sizeKwh: number,
+): RobustnessEnergyKpis | null {
+  if (!Number.isFinite(sizeKwh) || sizeKwh < 0) return null;
   const load = kernel.averageLoadKwhAnnual;
   const pv = kernel.averagePvYieldKwhAnnual;
-  const ev0 = kernel.averageSelfConsumptionWithoutStorageKwh;
+  if (!finite(load) || !finite(pv)) return null;
 
-  const ev = size === 0 ? ev0 : kernel.average[size];
-  const netzbezug =
-    size === 0 ? load - ev : kernel.averageGridToHouseholdKwh[size];
-  const einspeisung =
-    size === 0 ? pv - ev : kernel.averageGridExportKwh[size];
+  if (sizeKwh === 0) {
+    const ev = kernel.averageSelfConsumptionWithoutStorageKwh;
+    if (!finite(ev)) return null;
+    return {
+      eigenverbrauchKwh: ev,
+      eigenverbrauchsquotePct: pv > 0 ? (ev / pv) * 100 : 0,
+      autarkiePct: load > 0 ? (ev / load) * 100 : 0,
+      netzbezugKwh: load - ev,
+      einspeisungKwh: pv - ev,
+    };
+  }
 
+  const size = kernel.batterySizes.find(
+    (candidate) => Math.abs(candidate - sizeKwh) <= SIZE_MATCH_KWH,
+  );
+  if (size === undefined) return null;
+  const ev = kernel.average[size];
+  const netzbezug = kernel.averageGridToHouseholdKwh[size];
+  const einspeisung = kernel.averageGridExportKwh[size];
+  if (!finite(ev) || !finite(netzbezug) || !finite(einspeisung)) return null;
   return {
-    technicalSpeichergrenzeKwh: size,
     eigenverbrauchKwh: ev,
     eigenverbrauchsquotePct: pv > 0 ? (ev / pv) * 100 : 0,
     autarkiePct: load > 0 ? (ev / load) * 100 : 0,
     netzbezugKwh: netzbezug,
     einspeisungKwh: einspeisung,
   };
+}
+
+export function kpisAtTechnicalSize(
+  kernel: PhysicalKernelResult
+): RobustnessMetricKpis {
+  const size = technicalSizeFromKernel(kernel);
+  const energy = energyKpisAtSize(kernel, size);
+  if (!energy) {
+    throw new Error(
+      `Technical size ${size} kWh is not a simulated robustness point`,
+    );
+  }
+  return { technicalSpeichergrenzeKwh: size, ...energy };
+}
+
+/**
+ * Technical limit stays the C250 result. Energy KPIs come from
+ * `energyCapacityKwh` when that exact sweep point exists.
+ */
+export function robustnessMetricsAtEnergyCapacity(
+  kernel: PhysicalKernelResult,
+  energyCapacityKwh: number,
+): RobustnessMetricKpis {
+  const technical = kpisAtTechnicalSize(kernel);
+  const energy = energyKpisAtSize(kernel, energyCapacityKwh);
+  if (!energy) {
+    throw new Error(
+      `Robustness sweep has no simulated point at ${energyCapacityKwh} kWh`,
+    );
+  }
+  return {
+    technicalSpeichergrenzeKwh: technical.technicalSpeichergrenzeKwh,
+    ...energy,
+  };
+}
+
+export function robustnessEnergyMatchesCapacity(
+  energyCapacityKwh: number | null | undefined,
+  planningKwh: number,
+): boolean {
+  return (
+    typeof energyCapacityKwh === "number" &&
+    Number.isFinite(energyCapacityKwh) &&
+    Number.isFinite(planningKwh) &&
+    Math.abs(energyCapacityKwh - planningKwh) <= SIZE_MATCH_KWH
+  );
 }
 
 export async function mapPool<T, R>(

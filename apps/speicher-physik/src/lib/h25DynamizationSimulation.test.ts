@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import {
+  DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
   DEFAULT_MULTI_YEAR_YEARS,
   runPhysicalKernel,
   STEPS_PER_NON_LEAP_YEAR_15,
@@ -9,6 +10,7 @@ import {
 import { commuterEvInput } from "@/test/evFixtures";
 import { buildQuarterHourPhysicalInputsForYear } from "./buildQuarterHourPhysicalInputs";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
+import { deriveSpeicherBusinessMetrics } from "./deriveSpeicherBusinessMetrics";
 import { parseHistoricalSpeicherReport } from "./historicalSpeicherReport";
 import {
   HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
@@ -81,7 +83,7 @@ const BASE = {
   azimuthDeg: 180,
   backupReserveKwh: 0,
   years: [2014] as const,
-  batterySizes: [5, 10, 15, 20] as const,
+  batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
   getPvForYear: () => syntheticPv15(4),
 };
 
@@ -140,8 +142,12 @@ describe("H25 Dynamisierung through calculateSpeicherResult", () => {
   }, 120000);
 
   it("uses dynamized household load only when opted in, including the day diagram", async () => {
+    // Technical size 26 kWh plans to 33 kWh. Sizes 27–30 stay below 250
+    // cycles, so 31–33 close the sweep without changing the technical limit.
+    const batterySizes = [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH, 31, 32, 33];
     const off = await calculateSpeicherResult({
       ...BASE,
+      batterySizes,
       heatPumpEnabled: true,
       heatPumpConsumptionKWh: 3000,
       heatPumpTechnology: "luftwasser",
@@ -151,6 +157,7 @@ describe("H25 Dynamisierung through calculateSpeicherResult", () => {
     });
     const on = await calculateSpeicherResult({
       ...BASE,
+      batterySizes,
       heatPumpEnabled: true,
       heatPumpConsumptionKWh: 3000,
       heatPumpTechnology: "luftwasser",
@@ -160,6 +167,7 @@ describe("H25 Dynamisierung through calculateSpeicherResult", () => {
     });
     const again = await calculateSpeicherResult({
       ...BASE,
+      batterySizes,
       heatPumpEnabled: true,
       heatPumpConsumptionKWh: 3000,
       heatPumpTechnology: "luftwasser",
@@ -185,7 +193,8 @@ describe("H25 Dynamisierung through calculateSpeicherResult", () => {
       );
     }
     expect(on.dayProfiles.weatherYear).toBe(off.dayProfiles.weatherYear);
-    expect(on.dayProfiles.technicalCapacityKwh).toBeGreaterThan(0);
+    expect(on.dayProfiles.technicalCapacityKwh).toBe(off.dayProfiles.technicalCapacityKwh);
+    expect(batterySizes).toContain(on.dayProfiles.technicalCapacityKwh);
     const household = createUserLoadProfile15MinForYear(5000, 2014, {
       dynamisierungApplied: true,
     });
@@ -241,6 +250,51 @@ describe("H25 Dynamisierung through calculateSpeicherResult", () => {
       stored.mapped.result_snapshot.heatPump
     );
     expect(stored.opened.report.ev).toEqual(stored.mapped.result_snapshot.ev);
+  }, 180000);
+
+  it("does not substitute another size when the recommended initial capacity was not simulated", async () => {
+    const sparse = [5, 10, 15, 20] as const;
+    const result = await calculateSpeicherResult({
+      ...BASE,
+      batterySizes: [...sparse],
+    });
+    const metrics = deriveSpeicherBusinessMetrics({
+      verifiedResult: result.verifiedResult,
+      speicherGrenz: result.speicherGrenz,
+      annualConsumptionKwh: BASE.annualConsumptionKWh,
+      heatPumpEnabled: false,
+      heatPumpConsumptionKwh: undefined,
+      backupReserveKwh: BASE.backupReserveKwh,
+      totalKwPConfigured: BASE.pvSystemKwP,
+      sizingMethodology: "dc-full-cycles",
+    });
+    const technicalEv = result.speicherGrenz.averageBatteryDischargedKwh[
+      metrics.recommendedTechnicalSize
+    ];
+
+    expect(metrics.recommendedTechnicalSize).toBeGreaterThan(0);
+    expect(sparse).not.toContain(metrics.recommendedPlanningSize);
+    expect(metrics.energyKpiCapacityKwh).toBe(metrics.recommendedPlanningSize);
+    expect(metrics.energyKpiAvailable).toBe(false);
+    expect(metrics.eigenverbrauchMitSpeicher).toBeUndefined();
+    expect(metrics.autarkieMitPct).toBeNull();
+    expect(technicalEv).toEqual(expect.any(Number));
+    expect(result.speicherGrenz.averageBatteryDischargedKwh[
+      metrics.recommendedPlanningSize
+    ]).toBeUndefined();
+    expect(result.dayProfiles).toMatchObject({
+      status: "unavailable",
+      reason: "technical-capacity-not-in-simulation",
+    });
+    expect(result.yearSeries).toBeNull();
+    expect(result.robustness?.energyCapacityKwh ?? null).toBeNull();
+    expect(result.robustness?.houses.length).toBeGreaterThan(0);
+    for (const house of result.robustness?.houses ?? []) {
+      expect([0, ...sparse]).toContain(house.technicalSpeichergrenzeKwh);
+      expect(house.technicalSpeichergrenzeKwh).not.toBe(
+        metrics.recommendedPlanningSize,
+      );
+    }
   }, 180000);
 });
 

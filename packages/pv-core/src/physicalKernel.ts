@@ -31,8 +31,15 @@ export const DEFAULT_MULTI_YEAR_YEARS: ReadonlyArray<number> = Array.from(
   (_, i) => DEFAULT_MULTI_YEAR_START + i
 );
 
+/**
+ * Investigated usable capacities for a new calculation, 1 kWh steps.
+ * Stored reports keep the `batterySizes` written into their snapshot.
+ * Registry: `sim-usable-capacity-3-30`.
+ */
+export const CAPACITY_SWEEP_ID = "usable-kwh-3-30-v1" as const;
+
 export const DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH: ReadonlyArray<number> =
-  Array.from({ length: 26 }, (_, i) => i + 5);
+  Array.from({ length: 28 }, (_, i) => i + 3);
 
 /**
  * Shape version of PhysicalKernelResult (independent of battery physics).

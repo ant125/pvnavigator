@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { commuterEvInput } from "@/test/evFixtures";
 import {
+  DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
   STEPS_PER_NON_LEAP_YEAR_15,
 } from "../../../../packages/pv-core";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
@@ -98,7 +99,7 @@ function syntheticPv(): number[] {
     const day = Math.floor(i / 96);
     const hour = Math.floor((i % 96) / 4);
     const season = day >= 120 && day < 250 ? 1 : 0.2;
-    out[i] = hour >= 9 && hour < 16 ? 0.4 * season : 0;
+    out[i] = hour >= 9 && hour < 16 ? 1.6 * season : 0;
   }
   return out;
 }
@@ -135,7 +136,7 @@ describe("year series through the local Supabase API", () => {
   beforeAll(async () => {
     const { url, anonKey } = localSupabase();
     checksumBefore = await query(
-      "select count(*)::text || ' ' || md5(coalesce(string_agg(id::text || '|' || updated_at::text || '|' || md5(result_snapshot::text), ',' order by id), '')) from public.calculations;",
+      "select count(*)::text || ' ' || md5(coalesce(string_agg(c.id::text || '|' || c.updated_at::text || '|' || md5(c.result_snapshot::text), ',' order by c.id), '')) from public.calculations c left join auth.users u on u.id = c.user_id where u.email is null or u.email not like '%@example.com';",
     );
 
     simulated = await calculateSpeicherResult({
@@ -144,8 +145,16 @@ describe("year series through the local Supabase API", () => {
       longitude: 10.9,
       getPvForYear: () => syntheticPv(),
       years: [2014, 2016],
-      batterySizes: [5, 10],
+      batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
     });
+    if (!simulated.yearSeries) {
+      const profiles = simulated.dayProfiles;
+      const detail =
+        profiles.status === "unavailable"
+          ? `${profiles.reason} capacity ${profiles.technicalCapacityKwh} sizes ${profiles.simulatedBatterySizesKwh.at(-1)}`
+          : profiles.status;
+      throw new Error(`year series missing: ${detail}`);
+    }
     owner = await signUp(url, anonKey, emailA);
     other = await signUp(url, anonKey, emailB);
     const payload = {
@@ -206,7 +215,7 @@ describe("year series through the local Supabase API", () => {
     const list = emails.map((email) => `'${email}'`).join(", ");
     await sql(`delete from auth.users where email in (${list});`);
     const checksumAfter = await query(
-      "select count(*)::text || ' ' || md5(coalesce(string_agg(id::text || '|' || updated_at::text || '|' || md5(result_snapshot::text), ',' order by id), '')) from public.calculations;",
+      "select count(*)::text || ' ' || md5(coalesce(string_agg(c.id::text || '|' || c.updated_at::text || '|' || md5(c.result_snapshot::text), ',' order by c.id), '')) from public.calculations c left join auth.users u on u.id = c.user_id where u.email is null or u.email not like '%@example.com';",
     );
     if (checksumBefore && checksumAfter !== checksumBefore) {
       throw new Error("existing local calculations changed");
@@ -280,7 +289,7 @@ describe("year series through the local Supabase API", () => {
       .eq("id", calculationId)
       .single();
     expect(error).toBeNull();
-    expect(report?.result_schema_version).toBe("speicher-grenze-result/v2");
+    expect(report?.result_schema_version).toBe("speicher-grenze-result/v3");
     expect(JSON.stringify(report?.result_snapshot)).not.toContain(
       "speicher-grenze-year-series/v1",
     );
@@ -350,7 +359,7 @@ describe("year series through the local Supabase API", () => {
       .eq("id", calculationId)
       .single();
     expect(report?.id).toBe(calculationId);
-    expect(report?.result_schema_version).toBe("speicher-grenze-result/v2");
+    expect(report?.result_schema_version).toBe("speicher-grenze-result/v3");
   });
 });
 
@@ -368,7 +377,7 @@ describe("one real PVGIS-SARAH2 weather year", () => {
         azimuthDeg: 180,
         backupReserveKwh: 0,
         years: [2006],
-        batterySizes: [10],
+        batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
       });
       expect(result.yearSeries?.weatherDatabase).toBe("PVGIS-SARAH2");
       expect(result.yearSeries?.weatherYear).toBe(2006);

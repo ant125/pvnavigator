@@ -166,7 +166,7 @@ describe("solar days through the local Supabase API", () => {
     url = local.url;
     anonKey = local.anonKey;
     checksumBefore = await query(
-      "select count(*)::text || ' ' || md5(coalesce(string_agg(id::text || '|' || updated_at::text || '|' || md5(result_snapshot::text), ',' order by id), '')) from public.calculations;",
+      "select count(*)::text || ' ' || md5(coalesce(string_agg(c.id::text || '|' || c.updated_at::text || '|' || md5(c.result_snapshot::text), ',' order by c.id), '')) from public.calculations c left join auth.users u on u.id = c.user_id where u.email is null or u.email not like '%@example.com';",
     );
     const legacy = await query(
       "select id || ' ' || md5(result_snapshot::text) from public.calculations order by created_at limit 1;",
@@ -228,7 +228,7 @@ describe("solar days through the local Supabase API", () => {
     const list = emails.map((email) => `'${email}'`).join(", ");
     await query(`delete from auth.users where email in (${list});`);
     const checksumAfter = await query(
-      "select count(*)::text || ' ' || md5(coalesce(string_agg(id::text || '|' || updated_at::text || '|' || md5(result_snapshot::text), ',' order by id), '')) from public.calculations;",
+      "select count(*)::text || ' ' || md5(coalesce(string_agg(c.id::text || '|' || c.updated_at::text || '|' || md5(c.result_snapshot::text), ',' order by c.id), '')) from public.calculations c left join auth.users u on u.id = c.user_id where u.email is null or u.email not like '%@example.com';",
     );
     if (checksumBefore && checksumAfter !== checksumBefore) {
       throw new Error("existing local calculations changed");

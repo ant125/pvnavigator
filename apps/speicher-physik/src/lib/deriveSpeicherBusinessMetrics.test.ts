@@ -53,6 +53,7 @@ function baseInput(
     heatPumpConsumptionKwh: undefined,
     backupReserveKwh: undefined,
     totalKwPConfigured: 0,
+    sizingMethodology: "legacy-plateau",
     ...overrides,
   };
 }
@@ -520,5 +521,99 @@ describe("deriveSpeicherBusinessMetrics", () => {
     expect(result.batteryAnVerbrauchAvgKwh).toBeUndefined();
     expect(result.ledgerGridImportAvgKwh).toBeUndefined();
     expect(result.avgChargeLossKwh).toBeUndefined();
+  });
+
+  it("reads headline energies at the recommended initial capacity", () => {
+    const result = deriveSpeicherBusinessMetrics(
+      baseInput({
+        sizingMethodology: "dc-full-cycles",
+        verifiedResult: verified(3000, 8000),
+        annualConsumptionKwh: 4000,
+        speicherGrenz: emptySpeicherGrenz({
+          batterySizes: [5, 6, 7, 8],
+          average: { 5: 3200, 6: 3400, 7: 3500, 8: 3600 },
+          averageBatteryDischargedKwh: { 5: 1500, 6: 1560, 7: 1680, 8: 1760 },
+          averageDischargeLossBatteryToAcKwh: { 5: 30, 6: 32, 7: 34, 8: 36 },
+          averageBatteryChargedKwh: { 8: 1876 },
+          averageGridToHouseholdKwh: { 8: 528 },
+        }),
+      })
+    );
+
+    expect(result.recommendedTechnicalSize).toBe(6);
+    expect(result.recommendedPlanningSize).toBe(8);
+    expect(result.remainingUsableKwh).toBeCloseTo(6.4, 5);
+    expect(result.physicalKpiLookupSize).toBe(8);
+    expect(result.eigenverbrauchMitSpeicher).toBe(3600);
+    expect(result.energyKpiRole).toBe("initial-usable");
+    expect(result.boundaryEigenverbrauchKwh).toBe(3400);
+  });
+
+  it("keeps a stored v2 snapshot on the technical size", () => {
+    const result = deriveSpeicherBusinessMetrics(
+      baseInput({
+        sizingMethodology: "dc-full-cycles",
+        verifiedResult: verified(3000, 8000),
+        annualConsumptionKwh: 4000,
+        speicherGrenz: emptySpeicherGrenz({
+          batterySizes: [6, 8, 11],
+          average: { 6: 3400, 8: 3600, 11: 3700 },
+          averageBatteryDischargedKwh: { 6: 1700, 8: 1800, 11: 1900 },
+          averageDischargeLossBatteryToAcKwh: { 6: 30, 8: 30, 11: 30 },
+        }),
+        presentationOverride: {
+          recommendedTechnicalSize: 8,
+          recommendedPlanningSize: 11,
+        },
+      })
+    );
+
+    expect(result.recommendedTechnicalSize).toBe(8);
+    expect(result.recommendedPlanningSize).toBe(11);
+    expect(result.physicalKpiLookupSize).toBe(8);
+    expect(result.eigenverbrauchMitSpeicher).toBe(3600);
+    expect(result.energyKpiRole).toBe("technical-boundary");
+  });
+
+  it("uses the stored v3 energy capacity and does not replace a missing size", () => {
+    const stored = deriveSpeicherBusinessMetrics(
+      baseInput({
+        sizingMethodology: "dc-full-cycles",
+        verifiedResult: verified(3000, 8000),
+        speicherGrenz: emptySpeicherGrenz({
+          batterySizes: [6, 8],
+          average: { 6: 3400, 8: 3600 },
+          averageBatteryDischargedKwh: { 6: 1700, 8: 1800 },
+          averageDischargeLossBatteryToAcKwh: { 6: 30, 8: 30 },
+        }),
+        presentationOverride: {
+          recommendedTechnicalSize: 6,
+          recommendedPlanningSize: 8,
+          energyKpiCapacityKwh: 8,
+          planningRemainingFraction: 0.8,
+          sizingRule: "dc-full-cycles-v1",
+        },
+      })
+    );
+    expect(stored.physicalKpiLookupSize).toBe(8);
+    expect(stored.eigenverbrauchMitSpeicher).toBe(3600);
+
+    const missing = deriveSpeicherBusinessMetrics(
+      baseInput({
+        sizingMethodology: "dc-full-cycles",
+        verifiedResult: verified(3000, 8000),
+        speicherGrenz: emptySpeicherGrenz({
+          batterySizes: [30],
+          average: { 30: 3900 },
+          averageBatteryDischargedKwh: { 30: 8000 },
+          averageDischargeLossBatteryToAcKwh: { 30: 0 },
+        }),
+      })
+    );
+    expect(missing.recommendedTechnicalSize).toBe(30);
+    expect(missing.recommendedPlanningSize).toBe(38);
+    expect(missing.physicalKpiLookupSize).toBe(-1);
+    expect(missing.eigenverbrauchMitSpeicher).toBeUndefined();
+    expect(missing.energyKpiAvailable).toBe(false);
   });
 });

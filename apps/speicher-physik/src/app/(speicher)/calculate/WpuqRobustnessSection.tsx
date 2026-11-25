@@ -27,9 +27,18 @@ import {
   wwRobustnessExplanation,
 } from "@/lib/robustnessReportCopy";
 import {
+  dcTechnicalLimitLead,
+  formatDcTechnicalLimit,
+  formatDcTechnicalRange,
+} from "@/lib/speicherSizingCopy";
+import { CitedText } from "../components/CitedText";
+import { reportSourceAnchor } from "@/lib/reportCitations";
+import {
   getReportMethodologySources,
+  REPORT_SOURCE_GROUP_LABEL,
   type ReportEvCitation,
   type ReportHeatPumpCitation,
+  type ReportSourceItem,
 } from "@/lib/reportMethodologySources";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 
@@ -43,6 +52,12 @@ type WpuqRobustnessSectionProps = {
   robustness: WpuqRobustnessPayload;
   wasserWasserRobustness?: WwRobustnessPayload | null;
   bdew: BdewReportValues;
+  measuredProfileCitation?: string | null;
+  citationNumbers?: Readonly<Record<string, number>> | null;
+  capacityNote?: string | null;
+  /** False hides profile energy that was not simulated at the recommended capacity. */
+  profileEnergyAvailable?: boolean;
+  wwEnergyAvailable?: boolean;
 };
 
 /** Local scroller for tables that are intentionally wider than a phone. */
@@ -122,10 +137,12 @@ function SizeDistribution({
   rows,
   singular,
   plural,
+  labelUnmetZero = false,
 }: {
   rows: readonly { sizeKwh: number; count: number }[];
   singular: string;
   plural: string;
+  labelUnmetZero?: boolean;
 }) {
   const ordered = [...rows].sort((a, b) => a.sizeKwh - b.sizeKwh);
   const max = Math.max(1, ...ordered.map((row) => row.count));
@@ -138,7 +155,9 @@ function SizeDistribution({
           <li key={row.sizeKwh} className="min-w-0">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="tabular-nums text-ink">
-                {formatQuantityDe(row.sizeKwh)} kWh
+                {labelUnmetZero
+                  ? formatDcTechnicalLimit(row.sizeKwh)
+                  : `${formatQuantityDe(row.sizeKwh)} kWh`}
               </span>
               <span className="shrink-0 tabular-nums text-ink-secondary">
                 {countNoun(row.count, singular, plural)}
@@ -192,6 +211,8 @@ export function ReportQuellenSection({
   heatPump,
   ev,
   householdLoadPipeline = null,
+  sources,
+  cited = false,
   id,
   hideHeading = false,
   framed = true,
@@ -199,15 +220,15 @@ export function ReportQuellenSection({
   heatPump?: ReportHeatPumpCitation;
   ev?: ReportEvCitation;
   householdLoadPipeline?: HouseholdLoadPipeline | null;
+  sources?: readonly ReportSourceItem[];
+  cited?: boolean;
   id?: string;
   hideHeading?: boolean;
   framed?: boolean;
 }) {
-  const sources = getReportMethodologySources(
-    heatPump,
-    ev,
-    householdLoadPipeline
-  );
+  const resolved =
+    sources ??
+    getReportMethodologySources(heatPump, ev, householdLoadPipeline);
   const Root = hideHeading ? "div" : "section";
 
   return (
@@ -239,48 +260,95 @@ export function ReportQuellenSection({
         . Hier nur die Quellen, die dieser Bericht verwendet.
       </p>
       <ul className="mt-5 max-w-reading space-y-4">
-        {sources.map((source) => (
-          <li key={source.id}>
-            <p className="text-sm font-medium text-ink">{source.title}</p>
-            {source.detail ? (
-              <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
-                {source.detail}
+        {resolved.map((source, index) => {
+          const previous = resolved[index - 1];
+          const showGroup =
+            cited && source.group !== previous?.group;
+          const bibliographic = [source.author ?? source.organization, source.year]
+            .filter((part): part is string => Boolean(part))
+            .join(", ");
+          return (
+            <li
+              key={source.id}
+              id={cited ? reportSourceAnchor(source.id) : undefined}
+              className={cited ? "scroll-mt-36" : undefined}
+            >
+              {showGroup ? (
+                <p className="mb-2 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-muted">
+                  {REPORT_SOURCE_GROUP_LABEL[source.group]}
+                </p>
+              ) : null}
+              <p className="text-sm font-medium text-ink">
+                {index + 1}. {source.title}
               </p>
-            ) : null}
-            {source.organization ? (
-              <p
-                className={
-                  source.detail
-                    ? "mt-1 text-xs text-ink-muted"
-                    : "text-xs text-ink-muted"
-                }
-              >
-                {source.organization}
-              </p>
-            ) : null}
-            {source.url && source.linkLabel ? (
-              <a
-                href={source.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-block text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-              >
-                {source.linkLabel} ↗
-              </a>
-            ) : null}
-          </li>
-        ))}
+              {cited && bibliographic ? (
+                <p className="mt-1 text-xs text-ink-muted">{bibliographic}</p>
+              ) : null}
+              {cited && source.locator ? (
+                <p className="mt-1 text-xs text-ink-muted">{source.locator}</p>
+              ) : null}
+              {source.detail ? (
+                <p className="mt-1 text-sm leading-relaxed text-ink-secondary">
+                  {source.detail}
+                </p>
+              ) : null}
+              {!cited && source.organization ? (
+                <p
+                  className={
+                    source.detail
+                      ? "mt-1 text-xs text-ink-muted"
+                      : "text-xs text-ink-muted"
+                  }
+                >
+                  {source.organization}
+                </p>
+              ) : null}
+              {source.url && source.linkLabel ? (
+                <a
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-block text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+                >
+                  {source.linkLabel} ↗
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </Root>
   );
 }
 
+function energyRangePct(available: boolean, min: number, max: number): string {
+  return available ? formatReportRangePct(min, max) : "—";
+}
+
+function energyKwh(available: boolean, value: number): string {
+  return available ? formatReportKwh(value) : "—";
+}
+
+function energyPct(available: boolean, value: number): string {
+  return available ? formatReportPct(value) : "—";
+}
+
 function HouseholdRobustnessBlock({
   robustness,
   bdew,
+  measuredProfileCitation = null,
+  citationNumbers = null,
+  capacityNote = null,
+  profileEnergyAvailable = true,
+  capacitySplit = false,
 }: {
   robustness: WpuqRobustnessPayload;
   bdew: BdewReportValues;
+  measuredProfileCitation?: string | null;
+  citationNumbers?: Readonly<Record<string, number>> | null;
+  capacityNote?: string | null;
+  profileEnergyAvailable?: boolean;
+  capacitySplit?: boolean;
 }) {
   const [showDetails, setShowDetails] = useState(false);
   const n = robustness.cohortSize;
@@ -289,6 +357,11 @@ function HouseholdRobustnessBlock({
       ? bdew.technicalSpeichergrenzeKwh
       : robustness.bdewTechnicalSizeKwh;
   const follow = robustnessKpiFollow(robustness);
+  const technicalMin = robustness.ranges.technicalSpeichergrenzeKwh.min;
+  const technicalMax = robustness.ranges.technicalSpeichergrenzeKwh.max;
+  const unmetLead = capacitySplit
+    ? dcTechnicalLimitLead(technicalMin, technicalMax, "Haushaltsprofile")
+    : null;
 
   return (
     <section
@@ -302,11 +375,8 @@ function HouseholdRobustnessBlock({
         id="household-robustness-heading"
         className="mt-2 max-w-reading text-base font-semibold leading-snug text-ink"
       >
-        {technicalSizeRangeLead(
-          robustness.ranges.technicalSpeichergrenzeKwh.min,
-          robustness.ranges.technicalSpeichergrenzeKwh.max,
-          "Haushaltsprofile"
-        )}
+        {unmetLead ??
+          technicalSizeRangeLead(technicalMin, technicalMax, "Haushaltsprofile")}
       </h2>
       {follow ? (
         <p className="mt-2 max-w-reading text-sm leading-snug text-ink-secondary">
@@ -322,15 +392,15 @@ function HouseholdRobustnessBlock({
           {
             label: "Technische Speichergrenze",
             primary: formatOptionalReportKwh(technicalPrimary),
-            range: formatReportRangeKwh(
-              robustness.ranges.technicalSpeichergrenzeKwh.min,
-              robustness.ranges.technicalSpeichergrenzeKwh.max
-            ),
+            range: unmetLead
+              ? formatDcTechnicalRange(technicalMin, technicalMax)
+              : formatReportRangeKwh(technicalMin, technicalMax),
           },
           {
             label: "Eigenverbrauchsquote",
             primary: formatOptionalReportPct(bdew.eigenverbrauchsquotePct),
-            range: formatReportRangePct(
+            range: energyRangePct(
+              profileEnergyAvailable,
               robustness.ranges.eigenverbrauchsquotePct.min,
               robustness.ranges.eigenverbrauchsquotePct.max
             ),
@@ -338,20 +408,32 @@ function HouseholdRobustnessBlock({
           {
             label: "Autarkie",
             primary: formatOptionalReportPct(bdew.autarkiePct),
-            range: formatReportRangePct(
+            range: energyRangePct(
+              profileEnergyAvailable,
               robustness.ranges.autarkiePct.min,
               robustness.ranges.autarkiePct.max
             ),
           },
         ]}
       />
+      {capacityNote ? (
+        <p className="mt-3 max-w-reading text-xs leading-relaxed text-ink-muted">
+          {capacityNote}
+        </p>
+      ) : null}
 
       <div className="mt-8 max-w-reading space-y-4 text-sm leading-relaxed text-ink-secondary">
         <h3 className="text-sm font-semibold leading-snug text-ink">
           {HOUSEHOLD_ROBUSTNESS_QUESTION}
         </h3>
-        {householdRobustnessExplanation(n).map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
+        {householdRobustnessExplanation(n).map((paragraph, index) => (
+          <p key={paragraph}>
+            {index === 1 && measuredProfileCitation && citationNumbers ? (
+              <CitedText text={measuredProfileCitation} numbers={citationNumbers} />
+            ) : (
+              paragraph
+            )}
+          </p>
         ))}
         <p className="text-xs leading-relaxed text-ink-muted">
           {robustnessStabilityNote(robustness, "Profile")}
@@ -371,6 +453,7 @@ function HouseholdRobustnessBlock({
           <SizeDistribution
             singular="Haushalt"
             plural="Haushalte"
+            labelUnmetZero={capacitySplit}
             rows={robustness.sizeFrequency.map((row) => ({
               sizeKwh: row.sizeKwh,
               count: row.householdCount,
@@ -381,10 +464,21 @@ function HouseholdRobustnessBlock({
         <h3 className="text-sm font-semibold text-ink">
           Einzelergebnisse der {n} Haushaltsprofile
         </h3>
+        {capacitySplit ? (
+          <p className="mt-2 max-w-reading text-xs leading-relaxed text-ink-muted">
+            {profileEnergyAvailable
+              ? "Die Speichergröße ist die technische Speichergrenze des Profils. Eigenverbrauch und Autarkie gelten bei der empfohlenen Anfangskapazität."
+              : "Die technische Speichergrenze ist je Profil bestimmt. Eigenverbrauch und Autarkie für die empfohlene Anfangskapazität liegen nicht vor."}
+          </p>
+        ) : null}
         <div className={`mt-4 ${TABLE_SCROLL}`}>
           <table className="w-full min-w-[32rem] border-collapse text-sm">
             <caption className="sr-only">
-              Einzelergebnisse der {n} gemessenen Haushaltsprofile
+              {capacitySplit
+                ? profileEnergyAvailable
+                  ? `Technische Speichergrenze je Profil. Eigenverbrauch und Autarkie bei der empfohlenen Anfangskapazität.`
+                  : `Technische Speichergrenze je Profil. Eigenverbrauch und Autarkie der empfohlenen Anfangskapazität liegen nicht vor.`
+                : `Einzelergebnisse der ${n} gemessenen Haushaltsprofile`}
             </caption>
             <thead>
               <tr className="border-b border-line">
@@ -398,7 +492,7 @@ function HouseholdRobustnessBlock({
                   scope="col"
                   className="bg-surface-muted px-3 py-2 text-right text-xs font-semibold tracking-wide text-ink"
                 >
-                  Speichergröße
+                  {capacitySplit ? "Technische Speichergrenze" : "Speichergröße"}
                 </th>
                 <th
                   scope="col"
@@ -424,13 +518,15 @@ function HouseholdRobustnessBlock({
                     {anonymizedProfileLabel(index)}
                   </th>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {house.technicalSpeichergrenzeKwh} kWh
+                    {capacitySplit
+                      ? formatDcTechnicalLimit(house.technicalSpeichergrenzeKwh)
+                      : `${house.technicalSpeichergrenzeKwh} kWh`}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {formatReportKwh(house.eigenverbrauchKwh)}
+                    {energyKwh(profileEnergyAvailable, house.eigenverbrauchKwh)}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {formatReportPct(house.autarkiePct)}
+                    {energyPct(profileEnergyAvailable, house.autarkiePct)}
                   </td>
                 </tr>
               ))}
@@ -445,9 +541,13 @@ function HouseholdRobustnessBlock({
 function WwRobustnessBlock({
   ww,
   bdew,
+  wwEnergyAvailable = true,
+  capacitySplit = false,
 }: {
   ww: WwRobustnessPayload;
   bdew: BdewReportValues;
+  wwEnergyAvailable?: boolean;
+  capacitySplit?: boolean;
 }) {
   const [showDetails, setShowDetails] = useState(false);
   const n = ww.cohortSize;
@@ -455,6 +555,11 @@ function WwRobustnessBlock({
   const distribution = sizeFrequency(
     ww.profiles.map((profile) => profile.technicalSpeichergrenzeKwh)
   );
+  const technicalMin = ww.aggregates.technicalSpeichergrenzeKwh.min;
+  const technicalMax = ww.aggregates.technicalSpeichergrenzeKwh.max;
+  const unmetLead = capacitySplit
+    ? dcTechnicalLimitLead(technicalMin, technicalMax, "Wasser/Wasser-Profile")
+    : null;
 
   return (
     <section
@@ -468,11 +573,12 @@ function WwRobustnessBlock({
         id="ww-robustness-heading"
         className="mt-2 max-w-reading text-base font-semibold leading-snug text-ink"
       >
-        {technicalSizeRangeLead(
-          ww.aggregates.technicalSpeichergrenzeKwh.min,
-          ww.aggregates.technicalSpeichergrenzeKwh.max,
-          "Wasser/Wasser-Profile"
-        )}
+        {unmetLead ??
+          technicalSizeRangeLead(
+            technicalMin,
+            technicalMax,
+            "Wasser/Wasser-Profile"
+          )}
       </h2>
       {follow ? (
         <p className="mt-2 max-w-reading text-sm leading-snug text-ink-secondary">
@@ -492,15 +598,15 @@ function WwRobustnessBlock({
                 ? bdew.technicalSpeichergrenzeKwh
                 : ww.productionTechnicalSizeKwh
             ),
-            range: formatReportRangeKwh(
-              ww.aggregates.technicalSpeichergrenzeKwh.min,
-              ww.aggregates.technicalSpeichergrenzeKwh.max
-            ),
+            range: unmetLead
+              ? formatDcTechnicalRange(technicalMin, technicalMax)
+              : formatReportRangeKwh(technicalMin, technicalMax),
           },
           {
             label: "Eigenverbrauchsquote",
             primary: formatOptionalReportPct(bdew.eigenverbrauchsquotePct),
-            range: formatReportRangePct(
+            range: energyRangePct(
+              wwEnergyAvailable,
               ww.aggregates.eigenverbrauchsquotePct.min,
               ww.aggregates.eigenverbrauchsquotePct.max
             ),
@@ -508,7 +614,8 @@ function WwRobustnessBlock({
           {
             label: "Autarkie",
             primary: formatOptionalReportPct(bdew.autarkiePct),
-            range: formatReportRangePct(
+            range: energyRangePct(
+              wwEnergyAvailable,
               ww.aggregates.autarkiePct.min,
               ww.aggregates.autarkiePct.max
             ),
@@ -542,6 +649,7 @@ function WwRobustnessBlock({
           <SizeDistribution
             singular="Profil"
             plural="Profile"
+            labelUnmetZero={capacitySplit}
             rows={distribution.map((row) => ({
               sizeKwh: row.sizeKwh,
               count: row.householdCount,
@@ -552,10 +660,21 @@ function WwRobustnessBlock({
         <h3 className="text-sm font-semibold text-ink">
           Einzelergebnisse der {n} Wasser/Wasser-Profile
         </h3>
+        {capacitySplit ? (
+          <p className="mt-2 max-w-reading text-xs leading-relaxed text-ink-muted">
+            {wwEnergyAvailable
+              ? "Die Speichergröße ist die technische Speichergrenze des Profils. Eigenverbrauch und Autarkie gelten bei der empfohlenen Anfangskapazität."
+              : "Die technische Speichergrenze ist je Profil bestimmt. Eigenverbrauch und Autarkie für die empfohlene Anfangskapazität liegen nicht vor."}
+          </p>
+        ) : null}
         <div className={`mt-4 ${TABLE_SCROLL}`}>
           <table className="w-full min-w-[32rem] border-collapse text-sm">
             <caption className="sr-only">
-              Einzelergebnisse der {n} gemessenen Wasser/Wasser-Profile
+              {capacitySplit
+                ? wwEnergyAvailable
+                  ? "Technische Speichergrenze je Profil. Eigenverbrauch und Autarkie bei der empfohlenen Anfangskapazität."
+                  : "Technische Speichergrenze je Profil. Eigenverbrauch und Autarkie der empfohlenen Anfangskapazität liegen nicht vor."
+                : `Einzelergebnisse der ${n} gemessenen Wasser/Wasser-Profile`}
             </caption>
             <thead>
               <tr className="border-b border-line">
@@ -569,7 +688,7 @@ function WwRobustnessBlock({
                   scope="col"
                   className="bg-surface-muted px-3 py-2 text-right text-xs font-semibold tracking-wide text-ink"
                 >
-                  Speichergröße
+                  {capacitySplit ? "Technische Speichergrenze" : "Speichergröße"}
                 </th>
                 <th
                   scope="col"
@@ -598,13 +717,15 @@ function WwRobustnessBlock({
                     {anonymizedProfileLabel(index)}
                   </th>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {profile.technicalSpeichergrenzeKwh} kWh
+                    {capacitySplit
+                      ? formatDcTechnicalLimit(profile.technicalSpeichergrenzeKwh)
+                      : `${profile.technicalSpeichergrenzeKwh} kWh`}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {formatReportKwh(profile.eigenverbrauchKwh)}
+                    {energyKwh(wwEnergyAvailable, profile.eigenverbrauchKwh)}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">
-                    {formatReportPct(profile.autarkiePct)}
+                    {energyPct(wwEnergyAvailable, profile.autarkiePct)}
                   </td>
                 </tr>
               ))}
@@ -620,13 +741,32 @@ export function WpuqRobustnessSection({
   robustness,
   wasserWasserRobustness = null,
   bdew,
+  measuredProfileCitation = null,
+  citationNumbers = null,
+  capacityNote = null,
+  profileEnergyAvailable = true,
+  wwEnergyAvailable = true,
 }: WpuqRobustnessSectionProps) {
+  const capacitySplit = capacityNote != null;
   return (
     <>
-      <HouseholdRobustnessBlock robustness={robustness} bdew={bdew} />
+      <HouseholdRobustnessBlock
+        robustness={robustness}
+        bdew={bdew}
+        measuredProfileCitation={measuredProfileCitation}
+        citationNumbers={citationNumbers}
+        capacityNote={capacityNote}
+        profileEnergyAvailable={profileEnergyAvailable}
+        capacitySplit={capacitySplit}
+      />
       {shouldShowWwRobustnessSection(wasserWasserRobustness) &&
       wasserWasserRobustness ? (
-        <WwRobustnessBlock ww={wasserWasserRobustness} bdew={bdew} />
+        <WwRobustnessBlock
+          ww={wasserWasserRobustness}
+          bdew={bdew}
+          wwEnergyAvailable={wwEnergyAvailable}
+          capacitySplit={capacitySplit}
+        />
       ) : null}
     </>
   );

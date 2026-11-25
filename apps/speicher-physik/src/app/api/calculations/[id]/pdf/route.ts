@@ -3,6 +3,7 @@ import { HISTORICAL_SPEICHER_REPORT_SELECT } from "@/lib/historicalSpeicherRepor
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 import { buildSpeicherPdfModel } from "@/pdf/buildDisplayModel";
+import { loadPdfYearSources } from "@/pdf/loadPdfYearSources";
 import {
   PDF_INCOMPATIBLE_MESSAGE,
   PDF_NOT_FOUND_MESSAGE,
@@ -32,8 +33,9 @@ export async function GET(
   const user = await getServerUser();
 
   let row: CalculationPdfRow | null = null;
+  let supabase: Awaited<ReturnType<typeof createServerSupabaseClient>> | null = null;
   if (user) {
-    const supabase = await createServerSupabaseClient();
+    supabase = await createServerSupabaseClient();
     const { data, error } = await supabase
       .from("calculations")
       .select(PDF_SELECT)
@@ -62,7 +64,10 @@ export async function GET(
   }
 
   try {
-    const model = buildSpeicherPdfModel(decision.row);
+    const yearSources = supabase
+      ? await loadPdfYearSources(supabase, decision.row.id)
+      : null;
+    const model = buildSpeicherPdfModel(decision.row, yearSources);
     const pdf = await renderSpeicherPdf(model);
     const filename = pdfDownloadFilename(decision.row.input);
     return new Response(new Uint8Array(pdf), {

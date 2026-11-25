@@ -2,7 +2,7 @@
  * Identity of the household H25 series used for one calculation.
  *
  * New SPEICHERGRENZE runs use the dynamized series unless the caller passes
- * `false`. The token is stored on new `speicher-grenze-result/v2` snapshots.
+ * `false`. The token is stored on new `speicher-grenze-result/v3` snapshots.
  * Absence on an older snapshot means the historical undynamized series.
  * Reading a snapshot never recomputes it and never rewrites the token.
  */

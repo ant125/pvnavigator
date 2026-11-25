@@ -28,8 +28,7 @@ import {
   type LoadComponent,
 } from "@/load/merge";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
-import { buildSpeicherChartData } from "@/lib/speicherChartData";
-import { deriveRecommendedTechnicalSize } from "@/lib/speicherRecommendation";
+import { deriveDcFullCycleTechnicalSize, deriveRecommendedPlanningSize, resolveReportedEnergyCapacity } from "@/lib/speicherRecommendation";
 import { runWpuqHouseholdRobustness } from "@/lib/wpuqRobustness";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 import { runWpuqWasserWasserRobustness } from "@/lib/wpuqWwRobustness";
@@ -445,19 +444,24 @@ export async function calculateSpeicherResult(
   });
   await report?.({ stage: "physics" });
 
-  const bdewChart = buildSpeicherChartData({
-    selfConsumptionWithoutStorage:
-      kernel.averageSelfConsumptionWithoutStorageKwh,
+  const dcSizing = deriveDcFullCycleTechnicalSize({
     batterySizes: kernel.batterySizes,
-    average: kernel.average,
+    averageBatteryDischargedKwh: kernel.averageBatteryDischargedKwh,
+    averageDischargeLossBatteryToAcKwh:
+      kernel.averageDischargeLossBatteryToAcKwh,
   });
-  const bdewTechnicalSizeKwh = deriveRecommendedTechnicalSize({
-    data: bdewChart.data,
+  const bdewTechnicalSizeKwh = dcSizing.technicalSizeKwh;
+  const planningSizeKwh = deriveRecommendedPlanningSize(bdewTechnicalSizeKwh);
+  const energyCapacity = resolveReportedEnergyCapacity({
+    sizingMethodology: "dc-full-cycles",
+    recommendedTechnicalSize: bdewTechnicalSizeKwh,
+    recommendedPlanningSize: planningSizeKwh,
+    batterySizes: kernel.batterySizes,
   });
 
   const yearDetail = await captureTechnicalYearDetail({
     kernel,
-    technicalCapacityKwh: bdewTechnicalSizeKwh,
+    technicalCapacityKwh: energyCapacity.capacityKwh,
     backupReserveKwh: reserveKwh,
     latitude: input.latitude,
     longitude: input.longitude,
@@ -514,6 +518,9 @@ export async function calculateSpeicherResult(
     getEvForYear,
     getPvForYear,
     bdewTechnicalSizeKwh,
+    energyCapacityKwh: energyCapacity.availableInSweep
+      ? energyCapacity.capacityKwh
+      : null,
     years,
     batterySizes: input.batterySizes,
     backupReserveKwh: reserveKwh,
@@ -541,6 +548,9 @@ export async function calculateSpeicherResult(
         getEvForYear,
         getPvForYear,
         productionTechnicalSizeKwh: bdewTechnicalSizeKwh,
+        energyCapacityKwh: energyCapacity.availableInSweep
+          ? energyCapacity.capacityKwh
+          : null,
         years,
         batterySizes: input.batterySizes,
         backupReserveKwh: reserveKwh,

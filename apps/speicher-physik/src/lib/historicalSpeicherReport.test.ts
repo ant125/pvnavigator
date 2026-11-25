@@ -171,10 +171,14 @@ describe("resolveHistoricalSpeicherReport", () => {
     };
     const outcome = resolveHistoricalSpeicherReport({
       requestedId: CALC_ID,
-      row: rowFromInsert({ result_snapshot: snapshot }),
+      row: rowFromInsert({
+        result_schema_version: "speicher-grenze-result/v2",
+        result_snapshot: snapshot,
+      }),
     });
     expect(outcome.status).toBe("ok");
     if (outcome.status !== "ok") return;
+    expect(outcome.report.sizingMethodology).toBe("legacy-plateau");
     expect(outcome.report.presentationOverride).toEqual({
       recommendedTechnicalSize: 5,
       recommendedPlanningSize: 12,
@@ -351,7 +355,7 @@ describe("resolveHistoricalSpeicherReport", () => {
       },
     });
     const intervals = Array.from({ length: 96 }, (_, index) => ({ index }));
-    const snapshot = {
+    const snapshot: Record<string, unknown> = {
       ...(mapped.result_snapshot as Record<string, unknown>),
       dayProfiles: {
         status: "ready",

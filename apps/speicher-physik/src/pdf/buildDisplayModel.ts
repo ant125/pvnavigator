@@ -1,7 +1,7 @@
 /**
  * Display model for one stored calculation.
- * Reads the saved input and result snapshot only. Does not run the physics
- * model and does not look at the live form.
+ * Reads the saved input, the result snapshot, and an optional stored year
+ * series. Does not run the physics model and does not write the report.
  */
 import { reportRequiresPrivateUseMarking } from "@pv-access/core";
 import { METHODOLOGY_PRINCIPLES } from "@pv-methodology/registry";
@@ -17,7 +17,12 @@ import {
   type CalculationHistoryRow,
 } from "@/lib/historicalSpeicherReport";
 import type { ReportEvCitation, ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
-import { getReportMethodologySources } from "@/lib/reportMethodologySources";
+import { cite, citationNumbersOf } from "@/lib/reportCitations";
+import {
+  getCitedReportSources,
+  REPORT_SIZING_SOURCE_IDS,
+  REPORT_SOURCE_GROUP_LABEL,
+} from "@/lib/reportMethodologySources";
 import {
   BDEW_STANDARDPROFIL_HINT,
   HOUSEHOLD_ROBUSTNESS_QUESTION,
@@ -35,12 +40,47 @@ import {
   robustnessStabilityNote,
   technicalSizeRangeLead,
 } from "@/lib/robustnessReportCopy";
+import { robustnessEnergyMatchesCapacity } from "@/lib/robustnessSimHelpers";
+import { DEFAULT_WEATHER_DATABASE } from "../../../../packages/pv-core";
 import {
   afterBoundaryEigenverbrauch,
+  DC_ABOVE_RECOMMENDATION_NOTE,
+  eigenverbrauchBetweenSizes,
   formatAfterBoundaryEigenverbrauch,
+  formatBoundaryChartLabel,
+  formatPlanningChartLabel,
+  formatRecommendedCapacityStep,
+  formatSimulatedRangeComparison,
   formatTechnicalBoundaryLabel,
 } from "@/lib/speicherChartCaption";
-import { PLANNING_REMAINING_CAPACITY_FRACTION } from "@/lib/speicherRecommendation";
+import {
+  analysisIntro,
+  dcAgeingParagraph,
+  DC_UNMET_CYCLE_CRITERION_LABEL,
+  dcHouseholdSpanSentence,
+  dcTechnicalLimitLead,
+  formatDcTechnicalRange,
+  dcMeasuredProfileSentence,
+  dcReportedEnergySentence,
+  dcEnergyUnavailableSentence,
+  dcIncompleteSentence,
+  dcNoneSentence,
+  dcOverviewNote,
+  dcPlanningFormula,
+  dcRemainingCapacitySentence,
+  dcRobustnessCapacityNote,
+  dcRobustnessEnergyPendingNote,
+  dcSimulationNote,
+  dcTechnicalLead,
+  dcTechnicalReason,
+  dcWeatherSourceSentence,
+  legacyAgeingParagraph,
+  legacyCaveat,
+  legacyTechnicalLead,
+  planningCapacityCaption,
+  technicalBoundaryCaption,
+} from "@/lib/speicherSizingCopy";
+import { LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION } from "@/lib/speicherRecommendation";
 import { buildSpeicherBenefitComparison } from "@/lib/speicherBenefitComparison";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 
@@ -58,6 +98,11 @@ import {
 
 import { PDF_HOUSE_IMAGE } from "./pdfAssets";
 import type { PdfModel } from "./reportDocument";
+import {
+  appendixPagesFor,
+  buildPdfYearPages,
+  type PdfYearPageSources,
+} from "./yearAnalysisModel";
 
 const PLACEHOLDER = "—";
 const Y_TICK_STEP_KWH = 500;
@@ -240,6 +285,7 @@ function robustnessModel(
       question: HOUSEHOLD_ROBUSTNESS_QUESTION,
       hint: BDEW_STANDARDPROFIL_HINT,
       explanation: [],
+      capacityNote: null,
       appendixCount: null,
       stability: PLACEHOLDER,
       compare: {
@@ -320,6 +366,7 @@ function robustnessModel(
     question: HOUSEHOLD_ROBUSTNESS_QUESTION,
     hint: BDEW_STANDARDPROFIL_HINT,
     explanation: householdRobustnessExplanation(robustness.cohortSize),
+    capacityNote: null,
     appendixCount: profileCount,
     stability: robustnessStabilityNote(robustness, "Profile"),
     compare: {
@@ -360,7 +407,10 @@ function robustnessModel(
   };
 }
 
-export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
+export function buildSpeicherPdfModel(
+  row: CalculationHistoryRow,
+  yearSources?: PdfYearPageSources | null,
+): PdfModel {
   const outcome = resolveHistoricalSpeicherReport({
     requestedId: row.id,
     row,
@@ -412,6 +462,7 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
     backupReserveKwh,
     totalKwPConfigured: totalKwP ?? 0,
     presentationOverride: report.presentationOverride,
+    sizingMethodology: report.sizingMethodology,
   });
 
   const {
@@ -419,6 +470,10 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
     recommendedPlanningSize,
     physicalKpiLookupSize,
     planningExceedsSimulatedRange,
+    sizingMethodology,
+    sizingStatus,
+    remainingUsableKwh,
+    energyKpiAvailable,
     eigenverbrauchOhneSpeicher,
     eigenverbrauchMitSpeicher,
     autarkieOhneUnroundedPct,
@@ -470,13 +525,49 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
   );
 
   const planningQuotient =
-    recommendedTechnicalSize / PLANNING_REMAINING_CAPACITY_FRACTION;
+    recommendedTechnicalSize / LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION;
   const planningQuotientIsInteger =
     Math.abs(planningQuotient - Math.round(planningQuotient)) < 1e-9;
-  const fractionLabel = formatQuantityDe(PLANNING_REMAINING_CAPACITY_FRACTION, 2);
-  const formulaExpression = planningQuotientIsInteger
+  const fractionLabel = formatQuantityDe(LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION, 2);
+  const legacyFormulaExpression = planningQuotientIsInteger
     ? `${formatQuantityWithUnit(recommendedTechnicalSize, "kWh")} / ${fractionLabel} = ${formatQuantityWithUnit(recommendedPlanningSize, "kWh")}`
     : `${formatQuantityWithUnit(recommendedTechnicalSize, "kWh")} / ${fractionLabel} = ${formatQuantityWithUnit(planningQuotient, "kWh", 2)} → ${formatQuantityWithUnit(recommendedPlanningSize, "kWh")}`;
+
+  const dcCopy = sizingMethodology === "dc-full-cycles";
+  const heatPump = heatPumpCitation(snapshot);
+  const sources = getCitedReportSources(
+    sizingMethodology,
+    heatPump,
+    evCitation(snapshot),
+    report.householdLoadPipeline,
+    {
+      includeBoundary:
+        recommendedTechnicalSize > 0 || sizingStatus !== "incomplete",
+      includePlanning: recommendedTechnicalSize > 0,
+    },
+  );
+  const citationNumbers = citationNumbersOf(sources);
+  const householdSourceId =
+    sources.find((source) => source.id.startsWith("bdew-h25"))?.id ??
+    "bdew-h25-undynamized";
+  const planningIndex = visible.findIndex(
+    (point) => point.size === recommendedPlanningSize,
+  );
+  const showPlanningMark =
+    dcCopy &&
+    recommendedPlanningSize > 0 &&
+    recommendedPlanningSize !== recommendedTechnicalSize &&
+    planningIndex >= 0;
+  const planningStep = showPlanningMark
+    ? eigenverbrauchBetweenSizes(
+        metrics.chart.data,
+        recommendedTechnicalSize,
+        recommendedPlanningSize,
+      )
+    : null;
+  const formulaExpression = dcCopy
+    ? dcPlanningFormula(recommendedTechnicalSize, recommendedPlanningSize)
+    : legacyFormulaExpression;
 
   const lookup = physicalKpiLookupSize;
   const speicherGrenz = report.speicherGrenz as unknown as Record<string, Record<string, number>>;
@@ -503,43 +594,151 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
     evAnnualKm,
   };
 
-  const robustness = robustnessModel(
-    report.robustness,
+  const robustnessPayload = report.robustness;
+  const profileEnergyAtPlanning =
+    robustnessPayload != null &&
+    robustnessEnergyMatchesCapacity(
+      robustnessPayload.energyCapacityKwh,
+      recommendedPlanningSize,
+    );
+  const robustnessBase = robustnessModel(
+    robustnessPayload,
     recommendedTechnicalSize,
     eigenverbrauchsquoteMitSpeicherPct,
     autarkieMitPct,
   );
-  const sources = getReportMethodologySources(
-    heatPumpCitation(snapshot),
-    evCitation(snapshot),
-    report.householdLoadPipeline,
-  );
+  const robustnessCompared =
+    !dcCopy || !robustnessPayload || profileEnergyAtPlanning
+    ? robustnessBase
+    : {
+        ...robustnessBase,
+        profileRows: robustnessBase.profileRows.map((row) =>
+          dcCopy
+            ? { ...row, eigenverbrauch: "—", autarkie: "—" }
+            : row,
+        ),
+        compare: {
+          ...robustnessBase.compare,
+          rows: robustnessBase.compare.rows.map((row) =>
+            dcCopy && row.label !== "Technische Speichergrenze"
+              ? { ...row, range: "—" }
+              : row,
+          ),
+        },
+      };
+  const technicalMin = robustnessPayload?.ranges.technicalSpeichergrenzeKwh.min;
+  const technicalMax = robustnessPayload?.ranges.technicalSpeichergrenzeKwh.max;
+  const unmetLead =
+    dcCopy &&
+    robustnessPayload &&
+    typeof technicalMin === "number" &&
+    typeof technicalMax === "number"
+      ? dcTechnicalLimitLead(technicalMin, technicalMax, "Haushaltsprofile")
+      : null;
+  const labelUnmetSize = (label: string) => {
+    const normalized = label.replaceAll("\u00A0", " ").trim();
+    return normalized === "0 kWh" ? DC_UNMET_CYCLE_CRITERION_LABEL : label;
+  };
+  const robustness = {
+    ...robustnessCompared,
+    lead: unmetLead ?? robustnessCompared.lead,
+    profileRows: dcCopy
+      ? robustnessCompared.profileRows.map((row) => ({
+          ...row,
+          size: labelUnmetSize(row.size),
+        }))
+      : robustnessCompared.profileRows,
+    distribution: dcCopy
+      ? robustnessCompared.distribution.map((item) => ({
+          ...item,
+          label: labelUnmetSize(item.label),
+        }))
+      : robustnessCompared.distribution,
+    compare: unmetLead
+      ? {
+          ...robustnessCompared.compare,
+          rows: robustnessCompared.compare.rows.map((row) =>
+            row.label === "Technische Speichergrenze" &&
+            typeof technicalMin === "number" &&
+            typeof technicalMax === "number"
+              ? { ...row, range: formatDcTechnicalRange(technicalMin, technicalMax) }
+              : row,
+          ),
+        }
+      : robustnessCompared.compare,
+    explanation: dcCopy
+      ? robustnessCompared.explanation.map((paragraph, index) =>
+          index === 1 && robustnessPayload
+            ? dcMeasuredProfileSentence(robustnessPayload.cohortSize)
+            : paragraph,
+        )
+      : robustnessCompared.explanation,
+    capacityNote:
+      dcCopy && recommendedPlanningSize > 0
+        ? profileEnergyAtPlanning
+          ? dcRobustnessCapacityNote(recommendedPlanningSize)
+          : dcRobustnessEnergyPendingNote(recommendedPlanningSize)
+        : null,
+    profileTitle:
+      dcCopy && robustnessPayload
+        ? profileEnergyAtPlanning
+          ? `Technische Speichergrenze und Energie bei ${formatQuantityWithUnit(recommendedPlanningSize, "kWh")}`
+          : "Technische Speichergrenze je Profil"
+        : robustnessCompared.profileTitle,
+  };
   const sceneConfig = buildSceneConfig(inputFacts);
 
   const attribution = reportAttributionFromStoredInput(input);
+  const yearPages = yearSources
+    ? buildPdfYearPages({
+        document: yearSources.document,
+        solar: yearSources.solar,
+        citationNumbers,
+        heatPumpMethodologySourceId: heatPump?.methodologySourceId ?? null,
+        hasRecommendation: recommendedTechnicalSize > 0,
+        recommendedPlanningSize,
+        recommendedTechnicalSize,
+      })
+    : null;
   return {
     savedAt: savedAtLabel(row.created_at),
     batteryModelVersion: row.battery_model_version,
     privateUse: reportRequiresPrivateUseMarking(row.access_tier ?? null),
     address: displayAddress || PLACEHOLDER,
+    intro: analysisIntro(sizingMethodology),
     attribution: attribution
       ? {
           companyName: attribution.companyName,
           clientName: reportClientLabel(attribution),
         }
       : null,
+    hasRecommendation: recommendedTechnicalSize > 0,
     technical: {
       value: formatQuantityDe(recommendedTechnicalSize),
       unit: "kWh",
-      caption: "Nutzbare Kapazität heute.",
+      caption: technicalBoundaryCaption(sizingMethodology),
     },
     planning: {
       value: formatQuantityDe(recommendedPlanningSize),
       unit: "kWh",
-      caption: "Für die Kaufplanung bei angenommenen 75 % Restkapazität",
+      caption: planningCapacityCaption(sizingMethodology),
+      title: dcCopy
+        ? "Empfohlene Anfangskapazität"
+        : "Planerische Anfangskapazität",
     },
     robustnessOverviewTitle: ROBUSTNESS_OVERVIEW_TITLE,
-    householdSummary: robustness.householdSummary,
+    householdSummary:
+      dcCopy && robustnessPayload
+        ? dcHouseholdSpanSentence(
+            robustnessPayload.ranges.technicalSpeichergrenzeKwh.min,
+            robustnessPayload.ranges.technicalSpeichergrenzeKwh.max,
+            robustnessPayload.cohortSize,
+          )
+        : robustness.householdSummary,
+    simulationNote: dcCopy ? dcSimulationNote() : null,
+    weatherSources: dcCopy
+      ? dcWeatherSourceSentence(DEFAULT_WEATHER_DATABASE)
+      : null,
     benefit: {
       scaleEnd:
         benefit.scaleMaxKwh === null
@@ -568,9 +767,18 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
     },
     overviewNote:
       recommendedTechnicalSize > 0
-        ? "Eigenverbrauch und Autarkie beziehen sich auf die technische Speichergrenze."
+        ? dcCopy
+          ? energyKpiAvailable
+            ? dcOverviewNote(recommendedPlanningSize)
+            : dcEnergyUnavailableSentence(recommendedPlanningSize)
+          : "Eigenverbrauch und Autarkie beziehen sich auf die technische Speichergrenze."
         : null,
-    basisNote: "Berechnungsgrundlage: BDEW H25",
+    basisNote: dcCopy
+      ? `Berechnungsgrundlage: BDEW H25 ${cite([householdSourceId])}.`
+      : "Berechnungsgrundlage: BDEW H25",
+    dataBasis: null,
+    plausibilityOverview: null,
+    citationNumbers,
     scene: {
       src: PDF_HOUSE_IMAGE,
       caption: "Schematische Darstellung, nicht die Geometrie Ihres Gebäudes.",
@@ -596,10 +804,23 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
       markerIndex,
       markerCaption:
         recommendedTechnicalSize > 0
-          ? formatTechnicalBoundaryLabel(recommendedTechnicalSize)
+          ? showPlanningMark
+            ? formatBoundaryChartLabel(recommendedTechnicalSize)
+            : formatTechnicalBoundaryLabel(recommendedTechnicalSize)
           : null,
+      planningSize: showPlanningMark ? recommendedPlanningSize : null,
+      planningIndex: showPlanningMark ? planningIndex : -1,
+      planningCaption: showPlanningMark
+        ? formatPlanningChartLabel(recommendedPlanningSize)
+        : null,
+      planningStep: planningStep
+        ? formatRecommendedCapacityStep(planningStep)
+        : null,
+      aboveRecommendation: showPlanningMark ? DC_ABOVE_RECOMMENDATION_NOTE : null,
       afterBoundary: afterBoundary
-        ? formatAfterBoundaryEigenverbrauch(afterBoundary)
+        ? dcCopy
+          ? formatSimulatedRangeComparison(afterBoundary)
+          : formatAfterBoundaryEigenverbrauch(afterBoundary)
         : null,
       markerAnchor:
         markerIndex <= 0
@@ -609,20 +830,64 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
             : markerIndex < visible.length * 0.28
               ? "start"
               : "middle",
-      lead: `Die technische Speichergrenze liegt bei ${formatQuantityWithUnit(recommendedTechnicalSize, "kWh")}. Oberhalb dieses Punktes nimmt der zusätzliche Eigenverbrauch nur noch gering zu.`,
-      ageing:
-        "Für die Kaufplanung wird zusätzlich eine pauschale Alterungsreserve berücksichtigt. Dabei wird angenommen, dass nach einem Planungszeitraum von etwa 10 Jahren noch 75 % der anfänglichen nutzbaren Kapazität verfügbar sind.",
-      formulaLabel: "Planerische Anfangskapazität",
-      formulaExpression,
-      formulaRounding: "Auf volle kWh aufgerundet.",
+      lead: dcCopy
+        ? sizingStatus === "incomplete"
+          ? dcIncompleteSentence()
+          : sizingStatus === "none" || recommendedTechnicalSize <= 0
+            ? dcNoneSentence()
+            : dcTechnicalLead(recommendedTechnicalSize)
+        : legacyTechnicalLead(recommendedTechnicalSize),
+      plausibilityDetail: null,
+      reason: dcCopy
+        ? recommendedTechnicalSize > 0
+          ? `Sie ist die größte untersuchte nutzbare Kapazität mit mindestens 250 äquivalenten DC-Vollzyklen im Mittel der 15 Wetterjahre ${cite([
+              REPORT_SIZING_SOURCE_IDS.cycles,
+              REPORT_SIZING_SOURCE_IDS.definition,
+            ])}.`
+          : sizingStatus === "incomplete"
+            ? dcIncompleteSentence()
+            : dcNoneSentence()
+        : "Oberhalb dieser Kapazität nimmt der zusätzliche Eigenverbrauch nur noch langsam zu.",
+      ageing: dcCopy
+        ? [
+            dcAgeingParagraph(),
+            remainingUsableKwh !== null
+              ? dcRemainingCapacitySentence(
+                  recommendedPlanningSize,
+                  remainingUsableKwh
+                )
+              : null,
+          ]
+            .filter((line): line is string => line !== null)
+            .join(" ")
+        : legacyAgeingParagraph(),
+      formulaLabel: dcCopy ? "Empfohlene Anfangskapazität" : "Planerische Anfangskapazität",
+      formulaExpression: recommendedTechnicalSize > 0 ? formulaExpression : "",
+      formulaRounding: dcCopy
+        ? "Auf volle kWh aufgerundet. Kein weiterer Sicherheitsaufschlag."
+        : "Auf volle kWh aufgerundet.",
       xAxisLabel: "Speicherkapazität (kWh)",
       yAxisLabel: "Eigenverbrauch (kWh/Jahr)",
-      caveat: `Die 75-%-Annahme ist keine Prognose für einen bestimmten Batteriespeicher und keine Herstellergarantie. Sie beeinflusst ausschließlich die planerische Kaufempfehlung. Die technische Simulation und sämtliche technischen Kennzahlen werden weiterhin mit der technischen Speichergrenze von ${recommendedTechnicalSize} kWh berechnet.`,
+      caveat: dcCopy
+        ? dcReportedEnergySentence(
+            recommendedTechnicalSize,
+            recommendedPlanningSize,
+            energyKpiAvailable,
+            sizingStatus === "incomplete",
+          )
+        : legacyCaveat(recommendedTechnicalSize),
       planningExceedsSimulatedRange,
     },
     robustness,
     balance: {
-      helper: `Alle technischen Kennzahlen beziehen sich auf die technische Speichergrenze von ${recommendedTechnicalSize} kWh und nicht auf die planerische Kaufempfehlung.`,
+      helper: dcCopy
+        ? dcReportedEnergySentence(
+            recommendedTechnicalSize,
+            recommendedPlanningSize,
+            energyKpiAvailable,
+            sizingStatus === "incomplete",
+          )
+        : `Alle technischen Kennzahlen beziehen sich auf die technische Speichergrenze von ${recommendedTechnicalSize} kWh und nicht auf die planerische Kaufempfehlung.`,
       rowsLeft: [
         {
           label: "Jahresertrag PV",
@@ -718,29 +983,62 @@ export function buildSpeicherPdfModel(row: CalculationHistoryRow): PdfModel {
     },
     methodik: {
       principles: [...METHODOLOGY_PRINCIPLES],
-      assessment: [
-        "Die technische Speichergrenze wird ausschließlich anhand der physikalischen Simulation berechnet.",
-        "Die planerische Kaufempfehlung berücksichtigt zusätzlich eine einheitliche Alterungsreserve. Sie ist keine Prognose der tatsächlichen Batteriealterung und keine Herstellergarantie.",
-        `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 75-%-Planungsannahme beeinflusst die Simulation nicht, sondern ausschließlich die planerische Kaufempfehlung.`,
-      ],
+      assessment: dcCopy
+        ? recommendedTechnicalSize > 0
+          ? [
+              dcTechnicalReason(),
+              dcAgeingParagraph(),
+              `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 15 Wetterjahre sind ein Klimamittel und kein zehnjähriger Alterungsverlauf.`,
+            ]
+          : [
+              sizingStatus === "incomplete"
+                ? dcIncompleteSentence()
+                : dcNoneSentence(),
+            ]
+        : [
+            "Die technische Speichergrenze wird ausschließlich anhand der physikalischen Simulation berechnet.",
+            "Die planerische Kaufempfehlung berücksichtigt zusätzlich eine einheitliche Alterungsreserve. Sie ist keine Prognose der tatsächlichen Batteriealterung und keine Herstellergarantie.",
+            `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 75-%-Planungsannahme beeinflusst die Simulation nicht, sondern ausschließlich die planerische Kaufempfehlung.`,
+          ],
       quellenIntro:
         "Die ausführliche Dokumentation steht unter Methodik. Hier nur die Quellen, die dieser Bericht verwendet.",
       methodikUrl: "https://speicher.pvnavigator.de/methodik",
-      sources: sources.map((source) => ({
-        title: source.title,
-        detail: source.detail,
-        organization: source.organization,
-        linkLabel: source.linkLabel,
-        url: source.url,
-      })),
+      sources: sources.map((source, index) => {
+        const previous = sources[index - 1];
+        return {
+          id: source.id,
+          number: index + 1,
+          title: source.title,
+          groupLabel:
+            dcCopy && source.group !== previous?.group
+              ? REPORT_SOURCE_GROUP_LABEL[source.group]
+              : null,
+          year: dcCopy ? source.year : null,
+          locator: dcCopy ? source.locator : null,
+          detail: source.detail,
+          author: dcCopy ? source.author : null,
+          organization: source.organization,
+          linkLabel: source.linkLabel,
+          url: source.url,
+        };
+      }),
       disclaimer:
         "Dies ist eine vereinfachte Ersteinschätzung auf Basis Ihrer Angaben. Die tatsächliche Wirtschaftlichkeit hängt von vielen weiteren Faktoren ab (Lastprofil, Stromtarif, Fördermittel, etc.). Für eine detaillierte Analyse empfehlen wir eine individuelle Beratung.",
     },
     profiles: {
       title: robustness.profileTitle,
-      headers: ["Profil", "Speichergröße", "Eigenverbrauch", "Autarkie"],
+      headers: dcCopy
+        ? ["Profil", "Technische Speichergrenze", "Eigenverbrauch", "Autarkie"]
+        : ["Profil", "Speichergröße", "Eigenverbrauch", "Autarkie"],
       rows: robustness.profileRows,
     },
     storageSteps,
+    yearPages: yearPages
+      ? {
+          ...yearPages,
+          monthTablePage: appendixPagesFor(yearPages.pageCount, true).monthFlowsPage,
+        }
+      : null,
+    appendix: appendixPagesFor(yearPages?.pageCount ?? 0, yearPages !== null),
   };
 }

@@ -43,6 +43,11 @@ describe("frozen DEFAULT_BATTERY_SPEC production model 1.0.0", () => {
     expect(DEFAULT_BATTERY_SPEC.depthOfDischarge).toBe(1.0);
   });
 
+  it("keeps 3 and 4 kWh on the existing 2.5 kW cap", () => {
+    expect(resolveHybridBatteryPowerLimitKw(3)).toBe(2.5);
+    expect(resolveHybridBatteryPowerLimitKw(4)).toBe(2.5);
+  });
+
   it("locks the complete hybrid power curve 5–30 kWh", () => {
     expect(resolveHybridBatteryPowerLimitKw(5)).toBe(2.5);
     for (let c = 6; c <= 9; c++) {

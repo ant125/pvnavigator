@@ -1,6 +1,7 @@
 import type { ReportAccessKind } from "@pv-access/core";
 
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
+import type { SizingMethodology } from "@/lib/speicherRecommendation";
 import type { ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
@@ -59,6 +60,7 @@ export type SavedCalculationView = {
   ev: HouseholdCalculationPayload["ev"];
   heatPumpCitation: ReportHeatPumpCitation;
   presentationOverride: FrozenSpeicherPresentation | null;
+  sizingMethodology: SizingMethodology;
   dayProfiles?: TechnicalDayProfiles | null;
   householdLoadPipeline?: HouseholdLoadPipeline | null;
   hydrated: HydratedSavedInputs;

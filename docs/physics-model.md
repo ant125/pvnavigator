@@ -168,7 +168,7 @@ Die methodische Dokumentation und die offizielle Quelle stehen unter Methodik & 
 
 ### Mehrjährige Mittelung
 
-PV-Ertrag, Eigenverbrauch ohne Speicher und die Batteriesimulationen für Speichergrößen von 5 bis 30 kWh werden für dieselben Wetterjahre 2006 bis 2020 berechnet. Die ausgewiesenen Jahresenergiewerte sind arithmetische Mittelwerte dieser fünfzehn Jahre.
+PV-Ertrag, Eigenverbrauch ohne Speicher und die Batteriesimulationen für Speichergrößen von 3 bis 30 kWh werden für dieselben Wetterjahre 2006 bis 2020 berechnet. Die ausgewiesenen Jahresenergiewerte sind arithmetische Mittelwerte dieser fünfzehn Jahre.
 
 Autarkiegrad und Eigenverbrauchsquote sind Quotienten aus diesen Mittelwerten der Energiegrößen — **nicht** Mittelwerte von jährlichen Prozentwerten.
 
@@ -358,7 +358,7 @@ PV-Energie, die im selben Stundenintervall unmittelbar den Haushaltsverbrauch ei
 
 ### Eigenverbrauch mit Speicher
 
-Energie zur Deckung des Haushaltsverbrauchs aus direkter PV-Erzeugung und aus der Batterie. Maßgeblich ist die technische Speichergrenze, nicht die größere planerische Anfangskapazität.
+Energie zur Deckung des Haushaltsverbrauchs aus direkter PV-Erzeugung und aus der Batterie. In einem neuen Bericht ist die empfohlene Anfangskapazität maßgeblich.
 
 `Eigenverbrauch mit Speicher = Direktverbrauch + Batterie → Haushalt (AC)`
 
@@ -534,40 +534,24 @@ Das bedeutet:
 Die Analyse unterscheidet drei Begriffe:
 
 1. **Technische Speichergrenze (Simulationsergebnis)**  
-   Ergebnis der physikalischen Mehrjahressimulation: die heute technisch sinnvolle
-   **nutzbare Kapazität** unter den aktuellen Simulationsannahmen (ohne
-   Kapazitätsalterung im Modell). Sie wird über die feste Schwelle von
-   **50 kWh zusätzlichem Eigenverbrauch pro Jahr** ermittelt (siehe unten). Das
-   ist **kein** wirtschaftlicher Rentabilitätsschwellenwert.
+   Die größte untersuchte nutzbare Kapazität, die im Mittel der 15 Wetterjahre mindestens 250 äquivalente DC-Vollzyklen erreicht. Die DC-Entladung ist die AC-Abgabe zuzüglich des Verlusts der Stufe Speicher zu AC. 250 Zyklen sind eine Orientierung für eine gute Auslastung, keine gesetzliche Grenze. Die Batteriephysik selbst bleibt unverändert.
 
-2. **Planerische Kaufempfehlung / Planerische Anfangskapazität**
-   Eine **planerische** Größe für den Speicherkauf. Die physikalische Simulation
-   liefert die technische Speichergrenze; die angezeigte Kaufplanungs-Kapazität
-   wird daraus abgeleitet:
+2. **Empfohlene Anfangskapazität**
+   Die nutzbare Kaufkapazität. Sie wird so aufgerundet, dass bei einer Planungsannahme von 80 % Restkapazität nach 10 Jahren die technische Speichergrenze noch getragen wird:
 
-   `Planerische Anfangskapazität = ⌈ technische Speichergrenze ÷ 0,75 ⌉`
+   `Empfohlene Anfangskapazität = ⌈ technische Speichergrenze ÷ 0,80 ⌉`
 
-   Dabei bedeutet 0,75 eine Planungsannahme von **75 % verbleibender nutzbarer
-   Kapazität** (gleichbedeutend mit einer **25 %-Alterungsreserve**). Der
-   Planungshorizont beträgt etwa **10 Jahre**. Das ist eine allgemeine
-   Planungsannahme, **keine** Prognose der tatsächlichen Batteriedegradation,
-   **kein** Ergebnis der 15-Minuten- oder mehrjährigen physikalischen Simulation
-   und **keine** Garantie für ein bestimmtes Speichersystem. Alle technischen
-   Kennzahlen werden weiterhin mit der technischen Speichergrenze berechnet.
+   Beide Werte sind nutzbare Kapazitäten. Das ist eine Planungsannahme aus Herstellergarantien und Alterungsforschung, keine individuelle Degradationsprognose und keine Garantie für ein bestimmtes Gerät. Eigenverbrauch, Netzbezug, Autarkie und die Speicherflüsse werden für diese Anfangskapazität ausgewiesen, sofern sie im simulierten Bereich liegt. Die 15 Wetterjahre sind ein Klimamittel und kein Alterungsverlauf.
 
 3. **Wirtschaftlich optimale Speichergröße**  
    Wird in SpeicherGrenze **nicht** berechnet. Dafür wären unter anderem
    Anschaffungskosten, Strompreis, Einspeisevergütung und mögliche Förderungen
    erforderlich.
 
-**Beispiel:** Technische Speichergrenze 9 kWh → planerische Anfangskapazität
-12 kWh, weil ⌈ 9 ÷ 0,75 ⌉ = 12.
+**Beispiel:** Technische Speichergrenze 6 kWh → empfohlene Anfangskapazität
+8 kWh, weil ⌈ 6 ÷ 0,80 ⌉ = 8. Nach 10 Jahren verbleiben planerisch 6,4 kWh.
 
-Das entspricht etwa **33 % mehr Anfangskapazität** gegenüber der technischen
-Speichergrenze — **nicht** einfach „Speichergrenze + 25 %“.
-
-👉 **Wichtig:** Die 75-%-Anpassung liegt außerhalb der Jahres- und
-Mehrjahressimulation. Die tatsächliche Alterung hängt unter anderem von
+👉 **Wichtig:** Die 80-%-Annahme liegt außerhalb der Batteriesimulation. Die tatsächliche Alterung hängt unter anderem von
 Hersteller, Batteriechemie, Temperatur, Betriebsstrategie, Zyklenzahl,
 Entladetiefe und Garantiebedingungen ab.
 
@@ -591,7 +575,7 @@ Quellenstand: siehe Methodik & Quellen (`@pv-methodology/registry`)
 
 ### Ermittlung der technischen Speichergrenze
 
-Als Vergleichspunkt wird zunächst der Betrieb ohne Batteriespeicher mit 0 kWh betrachtet. Anschließend werden nutzbare Speicherkapazitäten von 5 bis 30 kWh simuliert. Zwischen 5 und 30 kWh beträgt die Schrittweite 1 kWh.
+Als Vergleichspunkt wird zunächst der Betrieb ohne Batteriespeicher mit 0 kWh betrachtet. Anschließend werden nutzbare Speicherkapazitäten von 3 bis 30 kWh simuliert. Zwischen 3 und 30 kWh beträgt die Schrittweite 1 kWh. Neue Berechnungen tragen die Kennung usable-kwh-3-30-v1. Gespeicherte Berichte behalten die Kapazitäten ihrer Berechnung.
 
 Für jede Kapazitätsstufe wird der zusätzliche jährliche Eigenverbrauch gegenüber der vorherigen simulierten Stufe bestimmt:
 

@@ -36,9 +36,13 @@ type LoadState =
 export function YearEnergyAnalysis({
   calculationId,
   headingClassName,
+  note = null,
+  missingMessage = null,
 }: {
   calculationId: string;
   headingClassName: string;
+  note?: string | null;
+  missingMessage?: string | null;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const generation = useRef(0);
@@ -68,6 +72,9 @@ export function YearEnergyAnalysis({
       <p className="mt-2 max-w-reading text-sm leading-relaxed text-ink-secondary">
         Erzeugung, Verbrauch und Energieflüsse im simulierten Jahresverlauf.
       </p>
+      {note ? (
+        <p className="mt-2 text-xs leading-relaxed text-ink-muted">{note}</p>
+      ) : null}
       {state.status === "loading" ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">
           Jahresanalyse wird geladen.
@@ -75,8 +82,8 @@ export function YearEnergyAnalysis({
       ) : null}
       {state.status === "missing" ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-          Für diese ältere Berechnung wurde keine vollständige Jahresanalyse
-          gespeichert.
+          {missingMessage ??
+            "Für diese ältere Berechnung wurde keine vollständige Jahresanalyse gespeichert."}
         </p>
       ) : null}
       {state.status === "error" ? (

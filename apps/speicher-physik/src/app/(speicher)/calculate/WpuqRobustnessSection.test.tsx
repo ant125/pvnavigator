@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 
+import { DC_UNMET_CYCLE_CRITERION_LABEL } from "@/lib/speicherSizingCopy";
+
 import { WpuqRobustnessSection } from "./WpuqRobustnessSection";
 
 const range = {
@@ -136,6 +138,41 @@ describe("WpuqRobustnessSection mobile overflow containment", () => {
     expect(html).toContain("Wasser/Wasser-Wärmepumpenprofile");
     expect(html).not.toContain("Verteilung der technischen Speichergrenze");
     expect(html).toContain("Details anzeigen");
+  });
+
+  it("shows an unmet cycle criterion instead of a 0 kWh recommendation", () => {
+    const unmet: WpuqRobustnessPayload = {
+      ...robustness,
+      sizeFrequency: [
+        { sizeKwh: 0, householdCount: 1 },
+        { sizeKwh: 7, householdCount: 1 },
+      ],
+      ranges: {
+        ...robustness.ranges,
+        technicalSpeichergrenzeKwh: { min: 0, max: 7, median: 6, p25: 6, p75: 7 },
+      },
+      houses: [
+        { ...robustness.houses[0], technicalSpeichergrenzeKwh: 0 },
+        { ...robustness.houses[1], technicalSpeichergrenzeKwh: 7 },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <WpuqRobustnessSection
+        robustness={unmet}
+        bdew={{
+          technicalSpeichergrenzeKwh: 6,
+          eigenverbrauchsquotePct: 40,
+          autarkiePct: 50,
+        }}
+        capacityNote="Energie bei 8 kWh"
+        profileEnergyAvailable
+      />,
+    );
+
+    expect(html).toContain(DC_UNMET_CYCLE_CRITERION_LABEL);
+    expect(html).toContain("keine Speicherempfehlung");
+    expect(html).not.toContain(">0 kWh<");
+    expect(html).not.toContain("zwischen 0 und 7");
   });
 
   it("lets comparison tables shrink and scroll locally", () => {

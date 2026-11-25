@@ -16,8 +16,10 @@ import {
 } from "@/lib/storedYearDay";
 import { formatStoredDayHeading } from "@/lib/yearDayCalendar";
 
+import { CitedText } from "./CitedText";
 import { SolarConditions } from "./SolarConditions";
 import { YearDayCalendar } from "./YearDayCalendar";
+import { dcWeatherSourceSentence } from "@/lib/speicherSizingCopy";
 
 const STORED_DAY_NOTE =
   "Ein Kalendertag aus der gespeicherten Jahressimulation. Kein Mittel über die Wetterjahre 2006–2020.";
@@ -32,10 +34,14 @@ export function StoredYearDay({
   calculationId,
   headingClassName,
   fallback,
+  capacityLabel = "technische Speichergrenze",
+  citationNumbers = null,
 }: {
   calculationId: string;
   headingClassName: string;
   fallback: ReactNode;
+  capacityLabel?: string;
+  citationNumbers?: Readonly<Record<string, number>> | null;
 }) {
   const [phase, setPhase] = useState<ContextPhase>({ status: "pending" });
   const [visibleMonth, setVisibleMonth] = useState(6);
@@ -136,17 +142,11 @@ export function StoredYearDay({
   return (
     <div className="sg-result-anchor min-w-0">
       <h2 className={headingClassName}>So arbeitet Ihre PV-Anlage im Tagesverlauf</h2>
-      <p className="mt-2 max-w-reading text-sm leading-relaxed text-ink-secondary">
-        Sehen Sie, wie Ihre PV-Anlage, Ihr Stromverbrauch und Ihr
-        Batteriespeicher im 15-Minuten-Takt zusammenwirken.
+      <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+        Speicherkapazität {formatQuantityDe(phase.context.technicalCapacityKwh)} kWh
+        ({capacityLabel}). Wetterjahr {phase.context.weatherYear}.
       </p>
-      <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-        Historisches Wetterjahr {phase.context.weatherYear} · {phase.context.weatherDatabase}.
-        Dargestellte Speicherkapazität:{" "}
-        {formatQuantityDe(phase.context.technicalCapacityKwh)} kWh (technische
-        Speichergrenze). Ein Tag aus der gespeicherten Jahressimulation.
-      </p>
-      <div className="mt-5 min-w-0 border border-line bg-surface p-3 sm:p-4">
+      <div className="mt-3 min-w-0">
         <YearDayCalendar
           year={phase.context.weatherYear}
           month={visibleMonth}
@@ -157,15 +157,9 @@ export function StoredYearDay({
             setVisibleMonth(month);
             setSelected({ month, day: dayOfMonth });
           }}
-          />
-        </div>
-        <SolarConditions
-          calculationId={calculationId}
-          weatherYear={phase.context.weatherYear}
-          month={selected.month}
-          day={selected.day}
         />
-        {dayLoading && !shown ? (
+      </div>
+      {dayLoading && !shown ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">Tag wird geladen.</p>
       ) : null}
       {dayError ? (
@@ -175,25 +169,15 @@ export function StoredYearDay({
       ) : null}
       {shown && totals ? (
         <>
-          <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-            <Fact label="Datum" value={formatStoredDayHeading(shown.weatherYear, shown.month, shown.day)} />
-            <Fact label="PV-Erzeugung" value={formatQuantityWithUnit(totals.pvKwh, "kWh", 1)} />
-            <Fact label="Gesamtverbrauch" value={formatQuantityWithUnit(totals.loadKwh, "kWh", 1)} />
-            <Fact label="Speicherladung" value={formatQuantityWithUnit(totals.batteryChargeKwh, "kWh", 1)} />
-            <Fact label="Speicherentladung" value={formatQuantityWithUnit(totals.batteryDischargeKwh, "kWh", 1)} />
-            <Fact label="Netzbezug" value={formatQuantityWithUnit(totals.gridImportKwh, "kWh", 1)} />
-            <Fact label="Einspeisung" value={formatQuantityWithUnit(totals.gridExportKwh, "kWh", 1)} />
-            <Fact
-              label="SOC Tagesanfang"
-              value={socLabel(shown.socStartFraction, shown.technicalCapacityKwh)}
-            />
-            <Fact
-              label="SOC Tagesende"
-              value={socLabel(shown.socEndFraction, shown.technicalCapacityKwh)}
-            />
+          <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+            <Fact stack label="PV-Erzeugung" value={formatQuantityWithUnit(totals.pvKwh, "kWh", 1)} />
+            <Fact stack label="Gesamtverbrauch" value={formatQuantityWithUnit(totals.loadKwh, "kWh", 1)} />
+            <Fact stack label="Speicherladung" value={formatQuantityWithUnit(totals.batteryChargeKwh, "kWh", 1)} />
           </dl>
-          <div className="mt-5 min-w-0 border border-line-strong bg-surface">
+          <div className="mt-3 min-w-0 border border-line-strong bg-surface">
             <EnergyDemo
+              capacityLabel={capacityLabel}
+              hideMethodNotes
               storedDay={{
                 weatherYear: shown.weatherYear,
                 weatherDatabase: shown.weatherDatabase,
@@ -207,8 +191,53 @@ export function StoredYearDay({
               }}
             />
           </div>
+          <h3 className="mt-6 text-sm font-semibold text-ink">Tagesenergiebilanz</h3>
+          <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+            <Fact label="Datum" value={formatStoredDayHeading(shown.weatherYear, shown.month, shown.day)} />
+            <Fact label="Speicherentladung" value={formatQuantityWithUnit(totals.batteryDischargeKwh, "kWh", 1)} />
+            <Fact label="Netzbezug" value={formatQuantityWithUnit(totals.gridImportKwh, "kWh", 1)} />
+            <Fact label="Einspeisung" value={formatQuantityWithUnit(totals.gridExportKwh, "kWh", 1)} />
+            <Fact
+              label="SOC Tagesanfang"
+              value={socLabel(shown.socStartFraction, shown.technicalCapacityKwh)}
+            />
+            <Fact
+              label="SOC Tagesende"
+              value={socLabel(shown.socEndFraction, shown.technicalCapacityKwh)}
+            />
+          </dl>
         </>
       ) : null}
+      <SolarConditions
+        calculationId={calculationId}
+        weatherYear={phase.context.weatherYear}
+        month={selected.month}
+        day={selected.day}
+      />
+      <div className="mt-4 max-w-reading space-y-2 text-xs leading-relaxed text-ink-muted">
+        <p>
+          Simulierter Tag aus dem repräsentativen Wetterjahr {phase.context.weatherYear},
+          keine Messung und kein Batterie-Betriebsjahr. Speicherkapazität{" "}
+          {formatQuantityDe(phase.context.technicalCapacityKwh)} kWh ({capacityLabel}).{" "}
+          {STORED_DAY_NOTE}
+          {citationNumbers ? (
+            <>
+              {" "}
+              <CitedText
+                text={dcWeatherSourceSentence(phase.context.weatherDatabase)}
+                numbers={citationNumbers}
+              />
+            </>
+          ) : (
+            ` Wetterdaten: ${phase.context.weatherDatabase}.`
+          )}
+        </p>
+        <p>
+          Die PVGIS-Stundenwerte werden energieerhaltend auf vier 15-Minuten-Intervalle
+          verteilt. Verbrauch enthält Wärmepumpe und Heimladung, sofern sie aktiv sind.
+          Die 15-W-Hilfsleistung des Speichers ist nicht in der Verbrauchslinie enthalten.
+        </p>
+      </div>
     </div>
   );
 }
@@ -217,11 +246,25 @@ function socLabel(fraction: number, capacityKwh: number): string {
   return `${formatQuantityDe(fraction * 100, 1)} % · ${formatQuantityWithUnit(fraction * capacityKwh, "kWh", 1)}`;
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({
+  label,
+  value,
+  stack = false,
+}: {
+  label: string;
+  value: string;
+  stack?: boolean;
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-line-soft py-1">
-      <dt className="text-ink-secondary">{label}</dt>
-      <dd className="text-right font-mono tabular-nums text-ink">{value}</dd>
+    <div
+      className={
+        stack
+          ? "min-w-0 border-b border-line-soft py-1"
+          : "flex items-baseline justify-between gap-3 border-b border-line-soft py-1"
+      }
+    >
+      <dt className="text-xs text-ink-secondary">{label}</dt>
+      <dd className={`${stack ? "" : "text-right"} font-mono tabular-nums text-ink`}>{value}</dd>
     </div>
   );
 }

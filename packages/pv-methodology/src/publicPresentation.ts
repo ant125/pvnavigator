@@ -225,8 +225,11 @@ export function getPublicMethodologySections(): PublicMethodologySection[] {
             "35.040 Zeitschritte je Nichtschaltjahr",
             "Keine monatliche Mittelwertbildung",
             "Unabhängige Auswertung der Wetterjahre 2006–2020",
+            "Neue Berechnungen: nutzbare Kapazitäten 3 bis 30 kWh, Schrittweite 1 kWh",
           ],
-          links: [],
+          links: linksFrom(["sim-usable-capacity-3-30"], {
+            "sim-usable-capacity-3-30": "Untersuchte Kapazitäten 3–30 kWh",
+          }),
         },
       ],
     },

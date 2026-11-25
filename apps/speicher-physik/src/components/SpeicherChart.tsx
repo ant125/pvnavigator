@@ -3,8 +3,11 @@
 import { formatQuantityDe, formatQuantityWithUnit } from "@/lib/formatQuantityDe";
 import {
   estimateBoundaryLabelWidth,
+  formatBoundaryChartLabel,
+  formatPlanningChartLabel,
   formatTechnicalBoundaryLabel,
   placeBoundaryLabel,
+  type BoundaryLabelAnchor,
 } from "@/lib/speicherChartCaption";
 import {
   LineChart,
@@ -77,7 +80,13 @@ const CHART_MARGIN = { top: 32, right: 24, left: 8, bottom: 12 } as const;
 function TechnicalBoundaryLabel({
   viewBox,
   caption,
-}: LabelProps & { caption: string }) {
+  anchor,
+  fill = CHART.marker,
+}: LabelProps & {
+  caption: string;
+  anchor?: BoundaryLabelAnchor;
+  fill?: string;
+}) {
   const plot = usePlotArea();
   const chartWidth = useChartWidth();
   if (
@@ -100,12 +109,14 @@ function TechnicalBoundaryLabel({
   const verticalSign = vh >= 0 ? 1 : -1;
   const labelY = vy - verticalSign * 10;
   const labelWidth = estimateBoundaryLabelWidth(caption, BOUNDARY_LABEL_FONT_PX);
-  const placement = placeBoundaryLabel({
-    markerX,
-    labelWidth,
-    boundsLeft: plot.x,
-    boundsRight: Math.max(plot.x + 1, chartWidth - 4),
-  });
+  const placement = anchor
+    ? { x: markerX, textAnchor: anchor }
+    : placeBoundaryLabel({
+        markerX,
+        labelWidth,
+        boundsLeft: plot.x,
+        boundsRight: Math.max(plot.x + 1, chartWidth - 4),
+      });
 
   return (
     <text
@@ -113,7 +124,7 @@ function TechnicalBoundaryLabel({
       y={labelY}
       textAnchor={placement.textAnchor}
       className="recharts-text recharts-label"
-      fill={CHART.marker}
+      fill={fill}
       fontSize={BOUNDARY_LABEL_FONT_PX}
     >
       {caption}
@@ -128,11 +139,14 @@ type Props = {
     deltaEigenverbrauch: number;
   }[];
   recommendedTechnicalSize: number;
+  /** Second mark for the V3 purchase size. Omitted for legacy reports. */
+  recommendedPlanningSize?: number | null;
 };
 
 export default function SpeicherChart({
   data,
   recommendedTechnicalSize,
+  recommendedPlanningSize = null,
 }: Props) {
   /*
     Display-only view of the model data. The simulation keeps its 0 kWh
@@ -149,10 +163,19 @@ export default function SpeicherChart({
     visibleData.map((point) => point.eigenverbrauch)
   );
 
+  const showPlanning =
+    typeof recommendedPlanningSize === "number" &&
+    recommendedPlanningSize > 0 &&
+    recommendedPlanningSize !== recommendedTechnicalSize;
   const boundaryCaption =
     recommendedTechnicalSize > 0
-      ? formatTechnicalBoundaryLabel(recommendedTechnicalSize)
+      ? showPlanning
+        ? formatBoundaryChartLabel(recommendedTechnicalSize)
+        : formatTechnicalBoundaryLabel(recommendedTechnicalSize)
       : null;
+  const planningCaption = showPlanning
+    ? formatPlanningChartLabel(recommendedPlanningSize)
+    : null;
 
   return (
     <div className="w-full min-w-0 max-w-full">
@@ -196,13 +219,41 @@ export default function SpeicherChart({
                       fontSize={BOUNDARY_LABEL_FONT_PX}
                       offset={10}
                       content={
-                        <TechnicalBoundaryLabel caption={boundaryCaption} />
+                        <TechnicalBoundaryLabel
+                          caption={boundaryCaption}
+                          anchor={showPlanning ? "end" : undefined}
+                        />
                       }
                     />
                   ) : undefined
                 }
               />
             )}
+
+            {showPlanning && recommendedPlanningSize ? (
+              <ReferenceLine
+                x={recommendedPlanningSize}
+                stroke="var(--color-accent)"
+                strokeWidth={2}
+                label={
+                  planningCaption ? (
+                    <Label
+                      position="top"
+                      fill="var(--color-accent)"
+                      fontSize={BOUNDARY_LABEL_FONT_PX}
+                      offset={10}
+                      content={
+                        <TechnicalBoundaryLabel
+                          caption={planningCaption}
+                          anchor="start"
+                          fill="var(--color-accent)"
+                        />
+                      }
+                    />
+                  ) : undefined
+                }
+              />
+            ) : null}
 
             <Tooltip
               content={({ active, payload, label }) => {
@@ -234,17 +285,24 @@ export default function SpeicherChart({
               strokeWidth={3}
               dot={(props) => {
                 const { cx, cy, payload } = props;
-                const isRecommended =
-                  payload.size === recommendedTechnicalSize;
+                const isBoundary = payload.size === recommendedTechnicalSize;
+                const isPlanning =
+                  showPlanning && payload.size === recommendedPlanningSize;
 
                 return (
                   <circle
                     cx={cx}
                     cy={cy}
-                    r={isRecommended ? 6 : 3}
-                    fill={isRecommended ? CHART.marker : CHART.line}
-                    stroke={isRecommended ? CHART.surface : "none"}
-                    strokeWidth={isRecommended ? 2 : 0}
+                    r={isBoundary || isPlanning ? 6 : 3}
+                    fill={
+                      isBoundary
+                        ? CHART.marker
+                        : isPlanning
+                          ? "var(--color-accent)"
+                          : CHART.line
+                    }
+                    stroke={isBoundary || isPlanning ? CHART.surface : "none"}
+                    strokeWidth={isBoundary || isPlanning ? 2 : 0}
                   />
                 );
               }}

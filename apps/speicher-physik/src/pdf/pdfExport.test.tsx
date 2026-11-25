@@ -16,6 +16,7 @@ import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHo
 import type { HouseholdCalculationPayload } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import { PdfDownloadButton } from "@/app/(speicher)/components/PdfDownloadButton";
 import { HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED } from "@/lib/householdLoadPipeline";
+import { decodeYearSeries, encodeYearSeries } from "@/lib/yearSeriesArtifact";
 import { mapCompletedCalculation } from "@/lib/persistCompletedCalculation";
 import type { CalculationHistoryRow } from "@/lib/historicalSpeicherReport";
 
@@ -71,7 +72,7 @@ const payload: HouseholdCalculationPayload = {
     batterySizes: [5, 6, 7],
     average: { 5: 2100, 6: 2200, 7: 2280 },
     averageBatteryChargedKwh: { 5: 400, 6: 450, 7: 500 },
-    averageBatteryDischargedKwh: { 5: 380, 6: 430, 7: 480 },
+    averageBatteryDischargedKwh: { 5: 1240, 6: 1490, 7: 1740 },
     averageDirectPvToHouseholdKwh: { 5: 1700, 6: 1700, 7: 1700 },
     averageDirectPvToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0 },
     averageBatteryToHouseholdKwh: { 5: 380, 6: 430, 7: 480 },
@@ -237,14 +238,28 @@ describe("buildSpeicherPdfModel", () => {
     );
     expect(model.chart.markerCaption).toMatch(/Technische Speichergrenze · \d/);
     expect(model.chart.afterBoundary).toBeNull();
-    expect(model.chart.lead).toContain("nur noch gering zu");
+    expect(model.chart.lead).toContain("250");
+    expect(model.chart.lead).toContain("DC");
+    expect(model.chart.reason).toContain("250");
+    expect(model.methodik.assessment.join(" ")).toContain("keine gesetzliche Grenze");
+    expect(
+      model.methodik.sources.map((source) => `${source.title} ${source.detail ?? ""}`).join("\n"),
+    ).toContain("Gleichung 4.9");
     expect(model.balance.rowsLeft.find((row) => row.label === "Jahresertrag PV")?.value).toContain(
       "9",
     );
-    expect(model.profiles.rows[0]?.eigenverbrauch).toContain("2");
-    expect(model.profiles.rows[0]?.eigenverbrauch).toContain("200");
+    expect(model.profiles.rows[0]?.size).toContain("6");
+    expect(model.profiles.rows[0]?.eigenverbrauch).toBe("—");
+    expect(model.profiles.rows[0]?.autarkie).toBe("—");
+    expect(model.robustness.compare.rows.find((row) => row.label === "Autarkie")?.range).toBe(
+      "—",
+    );
+    expect(model.robustness.capacityNote).toContain(
+      "nicht für diese Kapazität vor",
+    );
     expect(model.robustness.appendixCount).toBe(2);
-    expect(model.profiles.title).toBe("Einzelergebnisse der 2 Haushaltsprofile");
+    expect(model.profiles.title).toBe("Technische Speichergrenze je Profil");
+    expect(model.profiles.headers[1]).toBe("Technische Speichergrenze");
     expect(model.robustness.explanation.join("\n")).not.toContain("Anhang 1");
     expect(model.scene.heatPump).toBeNull();
     expect(model.scene.ev).toBe(false);
@@ -329,6 +344,7 @@ describe("buildSpeicherPdfModel", () => {
       recommendedTechnicalSize: 6,
       recommendedPlanningSize: 8,
     };
+    row.result_schema_version = "speicher-grenze-result/v2";
 
     const model = buildSpeicherPdfModel(row);
     expect(model.chart.points.map((point) => point.eigenverbrauch)).toEqual([
@@ -349,6 +365,11 @@ describe("buildSpeicherPdfModel", () => {
     ]);
     expect(model.storageSteps.map((step) => step.additionalLabel)).toEqual(["—", "100", "31"]);
     expect(model.storageSteps.find((step) => step.boundary)?.size).toBe(6);
+    expect(model.robustness.capacityNote).toBeNull();
+    expect(model.profiles.title).toBe("Einzelergebnisse der 2 Haushaltsprofile");
+    expect(model.profiles.headers[1]).toBe("Speichergröße");
+    expect(model.profiles.rows[0]?.eigenverbrauch).toContain("200");
+    expect(model.planning.title).toBe("Planerische Anfangskapazität");
   });
 
   it("does not invent missing optional fields or loss components", () => {
@@ -556,11 +577,11 @@ describe("renderSpeicherPdf", () => {
     expect(decoded).toContain("speicher.pvnavigator.de");
     expect(decoded).toContain("https://speicher.pvnavigator.de/methodik");
     expect(decoded).toMatch(/\/Subtype\s*\/Image|\/Subtype\/Image/);
-    expect(document.getPageCount()).toBe(8);
+    expect(document.getPageCount()).toBe(9);
     expect(internalLinkTargets(document)).toEqual(
       expect.arrayContaining([
-        { page: 3, target: 7 },
-        { page: 4, target: 8 },
+        { page: 3, target: 8 },
+        { page: 4, target: 9 },
       ]),
     );
   }, 30000);
@@ -607,8 +628,8 @@ describe("renderSpeicherPdf", () => {
     const complexModel = buildSpeicherPdfModel(complexRow);
     const complexPdf = await renderSpeicherPdf(complexModel);
 
-    expect((await PDFDocument.load(heatPumpPdf)).getPageCount()).toBe(8);
-    expect((await PDFDocument.load(complexPdf)).getPageCount()).toBe(8);
+    expect((await PDFDocument.load(heatPumpPdf)).getPageCount()).toBe(9);
+    expect((await PDFDocument.load(complexPdf)).getPageCount()).toBe(9);
     expect(complexModel.attribution).toBeNull();
 
     const companyComplex = historyRow();
@@ -625,7 +646,7 @@ describe("renderSpeicherPdf", () => {
     expect(coverLines(companyComplexModel)).toContain("Erstellt von: Analytical Engines GmbH");
     expect(coverLines(companyComplexModel)).toContain("Erstellt für: Grace Hopper");
     const companyComplexPdf = await renderSpeicherPdf(companyComplexModel);
-    expect((await PDFDocument.load(companyComplexPdf)).getPageCount()).toBe(8);
+    expect((await PDFDocument.load(companyComplexPdf)).getPageCount()).toBe(9);
   }, 30000);
 
   it("prints the frozen company lines on an eight-page report and omits them otherwise", async () => {
@@ -806,7 +827,7 @@ describe("cover roof layout", () => {
       const pdf = await renderSpeicherPdf(model);
       const name = `roofs-${item.count}${item.heatPump ? "-wp" : ""}${item.ev ? "-ev" : ""}${item.backup ? "-backup" : ""}.pdf`;
       writeFileSync(new URL(name, REVIEW_DIR), pdf);
-      expect((await PDFDocument.load(pdf)).getPageCount(), name).toBe(8);
+      expect((await PDFDocument.load(pdf)).getPageCount(), name).toBe(9);
     }
 
     const sweep = rowWithRoofs(1, { heatPump: false });
@@ -824,8 +845,22 @@ describe("cover roof layout", () => {
     }
     speicherGrenz.batterySizes = batterySizes;
     speicherGrenz.average = average;
+    const discharged: Record<number, number> = {};
+    const inverterLoss: Record<number, number> = {};
+    for (const size of batterySizes) {
+      discharged[size] = size <= 15 ? 250 * size : 200 * size;
+      inverterLoss[size] = 0;
+    }
+    speicherGrenz.averageBatteryDischargedKwh = discharged;
+    speicherGrenz.averageDischargeLossBatteryToAcKwh = inverterLoss;
     snapshot.speicherGrenz = speicherGrenz;
-    delete snapshot.presentation;
+    snapshot.presentation = {
+      recommendedTechnicalSize: 15,
+      recommendedPlanningSize: 19,
+      energyKpiCapacityKwh: 19,
+      planningRemainingFraction: 0.8,
+      sizingRule: "dc-full-cycles-v1",
+    };
     const sweepModel = buildSpeicherPdfModel(sweep);
     expect(sweepModel.storageSteps).toHaveLength(26);
     expect(sweepModel.storageSteps.map((step) => step.size)).toEqual(
@@ -843,7 +878,7 @@ describe("cover roof layout", () => {
     expect(sweepModel.storageSteps[11]?.additional).toBe(20);
     const sweepPdf = await renderSpeicherPdf(sweepModel);
     writeFileSync(new URL("sizes-5-30.pdf", REVIEW_DIR), sweepPdf);
-    expect((await PDFDocument.load(sweepPdf)).getPageCount()).toBe(8);
+    expect((await PDFDocument.load(sweepPdf)).getPageCount()).toBe(9);
   }, 180000);
 });
 
@@ -886,5 +921,56 @@ describe("private-use marking", () => {
     expect(inflatePdfStreams(paid)).not.toMatch(marked);
     expect(inflatePdfStreams(legacy)).not.toMatch(marked);
     expect(freeDoc.getPageCount()).toBe((await PDFDocument.load(paid)).getPageCount());
+  }, 60000);
+
+  it("keeps a report without stored series on nine pages", async () => {
+    const model = buildSpeicherPdfModel(historyRow());
+    expect(model.yearPages).toBeNull();
+    expect(model.appendix).toEqual({
+      monthFlowsPage: null,
+      eigenverbrauchPage: 8,
+      profilesPage: 9,
+    });
+    const pdf = await renderSpeicherPdf(model);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(9);
+  });
+
+  it("inserts the four year pages before the methodology and shifts the appendix", async () => {
+    const steps = 35040;
+    const flat = (value: number) => new Array<number>(steps).fill(value);
+    const encoded = encodeYearSeries({
+      weatherYear: 2006,
+      weatherDatabase: "PVGIS-SARAH2",
+      householdLoadPipeline: "h25-dynamized-v1",
+      batteryModelVersion: "1.1.0",
+      technicalCapacityKwh: 9,
+      timeStepHours: 0.25,
+      socStartFraction: 0.2,
+      householdKwh: flat(0.2),
+      heatPumpKwh: null,
+      evKwh: null,
+      loadKwh: flat(0.2),
+      pvKwh: flat(0.4),
+      batteryChargeKwh: flat(0.05),
+      batteryDischargeKwh: flat(0.04),
+      soc: flat(0.5),
+      gridImportKwh: flat(0.1),
+      gridExportKwh: flat(0.15),
+    });
+    const document = decodeYearSeries(encoded.bytes, {
+      expectedSha256: encoded.sha256,
+    }).document;
+    const model = buildSpeicherPdfModel(historyRow(), { document, solar: null });
+    expect(model.yearPages?.pageCount).toBe(4);
+    expect(model.yearPages?.monthTablePage).toBe(12);
+    expect(model.appendix).toEqual({
+      monthFlowsPage: 12,
+      eigenverbrauchPage: 13,
+      profilesPage: 14,
+    });
+    const pdf = await renderSpeicherPdf(model);
+    mkdirSync(REVIEW_DIR, { recursive: true });
+    writeFileSync(new URL("year-pages.pdf", REVIEW_DIR), pdf);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(14);
   }, 60000);
 });

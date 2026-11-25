@@ -13,6 +13,7 @@ import {
 import {
   kpisAtTechnicalSize,
   mapPool,
+  robustnessMetricsAtEnergyCapacity,
 } from "@/lib/robustnessSimHelpers";
 import {
   loadWpuqWwRobustnessCohort,
@@ -79,6 +80,8 @@ export type RunWpuqWasserWasserRobustnessParams = {
   getEvForYear?: (year: number) => LoadComponent | null;
   getPvForYear: (year: number) => number[] | Promise<number[]>;
   productionTechnicalSizeKwh: number;
+  /** Recommended initial capacity. Energy KPIs use this exact sweep point. */
+  energyCapacityKwh?: number | null;
   years?: readonly number[];
   batterySizes?: readonly number[];
   backupReserveKwh?: number;
@@ -150,7 +153,10 @@ export async function runWpuqWasserWasserRobustness(
         weatherDatabase: DEFAULT_WEATHER_DATABASE,
       });
 
-      const metrics = kpisAtTechnicalSize(kernel);
+      const metrics =
+        params.energyCapacityKwh != null
+          ? robustnessMetricsAtEnergyCapacity(kernel, params.energyCapacityKwh)
+          : kpisAtTechnicalSize(kernel);
       const kpis: WwRobustnessProfileKpis = {
         profileId: entry.profileId,
         houseId: entry.houseId,
@@ -168,5 +174,6 @@ export async function runWpuqWasserWasserRobustness(
     profiles,
     heatPumpAnnualKwh: hpTarget,
     productionTechnicalSizeKwh: params.productionTechnicalSizeKwh,
+    energyCapacityKwh: params.energyCapacityKwh ?? null,
   });
 }

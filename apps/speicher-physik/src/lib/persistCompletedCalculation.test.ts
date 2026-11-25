@@ -6,6 +6,7 @@ import {
   HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
   HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
 } from "./householdLoadPipeline";
+import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH } from "../../../../packages/pv-core";
 import {
   mapCompletedCalculation,
   SPEICHER_GRENZE_INPUT_SCHEMA_VERSION,
@@ -155,9 +156,29 @@ describe("mapCompletedCalculation", () => {
     expect(containsKey(row.input, "getPvForYear")).toBe(false);
   });
 
+  it("versions the production capacity sweep and leaves a shorter sweep unmarked", () => {
+    const presentation = row.result_snapshot.presentation as Record<string, unknown>;
+    expect(presentation).not.toHaveProperty("capacitySweepId");
+    const production = mapCompletedCalculation({
+      userId: USER_ID,
+      input,
+      payload: {
+        ...payload,
+        speicherGrenz: {
+          ...payload.speicherGrenz,
+          batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
+        },
+      },
+    });
+    expect(production.result_snapshot.presentation).toMatchObject({
+      capacitySweepId: "usable-kwh-3-30-v1",
+    });
+    expect(production.result_schema_version).toBe("speicher-grenze-result/v3");
+  });
+
   it("leaves the snapshot free of day profiles when the payload has none", () => {
     expect(row.result_snapshot).not.toHaveProperty("dayProfiles");
-    expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
+    expect(row.result_schema_version).toBe("speicher-grenze-result/v3");
   });
 
   it("stores an optional day-profile package without a full-year series", () => {
@@ -196,14 +217,17 @@ describe("mapCompletedCalculation", () => {
     );
   });
 
-  it("stores v2 snapshot fields including frozen presentation", () => {
-    expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
+  it("stores v3 snapshot fields including the energy capacity", () => {
+    expect(row.result_schema_version).toBe("speicher-grenze-result/v3");
     expect(row.result_snapshot.displayAddress).toBe(
       "Musterstraße 1, 80331 München",
     );
     expect(row.result_snapshot.presentation).toEqual({
       recommendedTechnicalSize: expect.any(Number),
       recommendedPlanningSize: expect.any(Number),
+      energyKpiCapacityKwh: expect.any(Number),
+      sizingRule: "dc-full-cycles-v1",
+      planningRemainingFraction: 0.8,
     });
     const presentation = row.result_snapshot.presentation as {
       recommendedTechnicalSize: number;
@@ -238,7 +262,7 @@ describe("mapCompletedCalculation", () => {
   });
 
   it("stores the H25 variant that the calculation actually used", () => {
-    expect(row.result_schema_version).toBe("speicher-grenze-result/v2");
+    expect(row.result_schema_version).toBe("speicher-grenze-result/v3");
     expect(row.result_snapshot.householdLoadPipeline).toBe(
       HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
     );

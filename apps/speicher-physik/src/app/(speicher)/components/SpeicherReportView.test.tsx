@@ -37,7 +37,10 @@ vi.mock("@/app/home-demo/EnergyDemo", () => ({
   ),
 }));
 
-import { SpeicherReportView } from "./SpeicherReportView";
+import {
+  SpeicherReportView,
+  type SpeicherReportViewProps,
+} from "./SpeicherReportView";
 import { RESULT_SECTION_IDS } from "../calculate/resultNav";
 import type { SpeicherGrenzPayload } from "@/lib/calculateSpeicherResult";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
@@ -51,24 +54,24 @@ const range = {
 };
 
 const speicherGrenz: SpeicherGrenzPayload = {
-  batterySizes: [5, 6, 7],
-  average: { 5: 2100, 6: 2200, 7: 2280 },
-  averageBatteryChargedKwh: { 5: 400, 6: 450, 7: 500 },
-  averageBatteryDischargedKwh: { 5: 380, 6: 430, 7: 480 },
-  averageDirectPvToHouseholdKwh: { 5: 1700, 6: 1700, 7: 1700 },
-  averageDirectPvToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0 },
-  averageBatteryToHouseholdKwh: { 5: 380, 6: 430, 7: 480 },
-  averageBatteryToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0 },
-  averageGridToHouseholdKwh: { 5: 1900, 6: 1850, 7: 1800 },
-  averageGridToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0 },
-  averageGridExportKwh: { 5: 7400, 6: 7300, 7: 7200 },
-  averageAuxiliaryConsumptionKwh: { 5: 0, 6: 0, 7: 0 },
-  averageChargeLossKwh: { 5: 20, 6: 20, 7: 20 },
-  averageDischargeLossKwh: { 5: 20, 6: 20, 7: 20 },
-  averageChargeLossPvToBatteryKwh: { 5: 10, 6: 10, 7: 10 },
-  averageChargeLossChemicalKwh: { 5: 10, 6: 10, 7: 10 },
-  averageDischargeLossChemicalKwh: { 5: 10, 6: 10, 7: 10 },
-  averageDischargeLossBatteryToAcKwh: { 5: 10, 6: 10, 7: 10 },
+  batterySizes: [5, 6, 7, 8],
+  average: { 5: 2100, 6: 2200, 7: 2280, 8: 2400 },
+  averageBatteryChargedKwh: { 5: 400, 6: 450, 7: 500, 8: 540 },
+  averageBatteryDischargedKwh: { 5: 1240, 6: 1490, 7: 1700, 8: 1760 },
+  averageDirectPvToHouseholdKwh: { 5: 1700, 6: 1700, 7: 1700, 8: 1700 },
+  averageDirectPvToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0, 8: 0 },
+  averageBatteryToHouseholdKwh: { 5: 380, 6: 430, 7: 480, 8: 520 },
+  averageBatteryToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0, 8: 0 },
+  averageGridToHouseholdKwh: { 5: 1900, 6: 1850, 7: 1800, 8: 1600 },
+  averageGridToAuxiliaryKwh: { 5: 0, 6: 0, 7: 0, 8: 0 },
+  averageGridExportKwh: { 5: 7400, 6: 7300, 7: 7200, 8: 7100 },
+  averageAuxiliaryConsumptionKwh: { 5: 0, 6: 0, 7: 0, 8: 0 },
+  averageChargeLossKwh: { 5: 20, 6: 20, 7: 20, 8: 20 },
+  averageDischargeLossKwh: { 5: 20, 6: 20, 7: 20, 8: 20 },
+  averageChargeLossPvToBatteryKwh: { 5: 10, 6: 10, 7: 10, 8: 10 },
+  averageChargeLossChemicalKwh: { 5: 10, 6: 10, 7: 10, 8: 10 },
+  averageDischargeLossChemicalKwh: { 5: 10, 6: 10, 7: 10, 8: 10 },
+  averageDischargeLossBatteryToAcKwh: { 5: 10, 6: 20, 7: 20, 8: 20 },
   averageSocStartKwh: { 5: 0, 6: 0, 7: 0 },
   averageSocEndKwh: { 5: 0, 6: 0, 7: 0 },
   averageSocEndPct: { 5: 0, 6: 0, 7: 0 },
@@ -94,6 +97,7 @@ const robustness: WpuqRobustnessPayload = {
     einspeisungKwh: range,
     technicalSpeichergrenzeKwh: range,
   },
+  energyCapacityKwh: 8,
   conclusionParagraphs: ["Die empfohlene Größe bleibt robust."],
   houses: [
     {
@@ -217,7 +221,7 @@ describe("SpeicherReportView day diagram", () => {
     expect(overview).toContain(
       "Sehen Sie, wie Ihre PV-Anlage, Ihr Stromverbrauch und Ihr Batteriespeicher im 15-Minuten-Takt zusammenwirken."
     );
-    expect(overview).toContain("technische Speichergrenze");
+    expect(overview).toContain("empfohlene Anfangskapazität");
     expect(overview).toContain("PVGIS-Wetterjahr");
     expect(overview).toContain("2014");
     expect(overview).toContain("energy-demo year-2014 capacity-6");
@@ -338,11 +342,12 @@ describe("SpeicherReportView workspace layout", () => {
     expect(overviewHtml).toContain("sg-result-planning");
     expect(overviewHtml).not.toContain("justify-between gap-4");
     expect(overviewHtml).toContain("Technische Speichergrenze");
-    expect(overviewHtml).toContain("Planerische Anfangskapazität");
+    expect(overviewHtml).toContain("Empfohlene Anfangskapazität");
     expect(overviewHtml).toContain(
-      "Für die Kaufplanung bei angenommenen 75"
+      "Nutzbare Kapazität beim Kauf. Planungsannahme: 80"
     );
-    expect(overviewHtml).toContain("Restkapazität");
+    expect(overviewHtml).toContain("80 % nach 10 Jahren");
+    expect(html).toContain("6,4");
     expect(overviewHtml).not.toContain("Alterungsreserve");
     expect(html).toContain(
       'class="sg-speicher-bar mt-2 h-2.5 w-full overflow-hidden rounded-[2px] bg-transparent"'
@@ -350,21 +355,25 @@ describe("SpeicherReportView workspace layout", () => {
     expect(html).toContain("bg-chart-grid");
     expect(overviewHtml).toContain("Robustheit der technischen Speichergrenze");
     expect(overviewHtml).toContain(
-      "Bei 2 realen Haushaltsprofilen liegt sie zwischen 5 und 7 kWh."
+      "Bei 2 gemessenen WPuQ-Haushaltsprofilen liegt die simulierte technische Speichergrenze zwischen 5 und 7 kWh"
     );
+    expect(overviewHtml).toContain("Das sind keine gemessenen Speichergrößen.");
+    expect(overviewHtml).toContain("15 historische Wetterjahre");
+    expect(overviewHtml).not.toContain("Datengrundlage:");
+    expect(overviewHtml).not.toContain("Orth, Weniger");
     expect(overviewHtml).not.toContain("Stärker lastabhängig");
     expect(overviewHtml).toContain("Haushaltsprofile");
     expect(overviewHtml).not.toContain("Planerische Anfangskapazität =");
     expect(overviewHtml).not.toContain("75-%-Annahme");
     expect(overviewHtml.match(/Technische Speichergrenze/g)).toHaveLength(1);
-    expect(overviewHtml.match(/Planerische Anfangskapazität/g)).toHaveLength(1);
+    expect(overviewHtml.match(/Empfohlene Anfangskapazität/g)).toHaveLength(1);
     expect(overviewHtml).toContain("Was bringt Ihnen der Speicher?");
     expect(overviewHtml).toContain("Mehr Solarstrom selbst nutzen");
     expect(overviewHtml).toContain("Weniger Strom aus dem Netz");
     expect(overviewHtml).toContain("1 800");
-    expect(overviewHtml).toContain("2 280");
+    expect(overviewHtml).toContain("2 400");
     expect(overviewHtml).toContain("45");
-    expect(overviewHtml).toContain("57");
+    expect(overviewHtml).toContain("60");
     expect(overviewHtml).not.toContain("Eigenverbrauch ohne Speicher (jährlich)");
     expect(overviewHtml).not.toContain("Autarkie ohne Speicher:");
     expect(overviewHtml).not.toContain("Autarkie mit Speicher:");
@@ -373,18 +382,33 @@ describe("SpeicherReportView workspace layout", () => {
     expect(overviewHtml).not.toContain("6508");
     expect(overviewHtml.match(/Eigener Solarstrom/g)).toHaveLength(1);
     expect(html).toContain(
-      "Eigenverbrauch und Autarkie beziehen sich auf die technische"
+      "15-Jahres-Mittel bei der empfohlenen Anfangskapazität"
+    );
+    const balanceHtml = html.slice(balance, sources);
+    expect(balanceHtml).toContain(
+      "bei der empfohlenen Anfangskapazität von"
+    );
+    expect(balanceHtml).not.toContain(
+      "nicht auf die planerische Kaufempfehlung"
     );
     expect(html).toContain("Berechnungsgrundlage: BDEW H25");
     expect(storageHtml).toContain(
       "Die technische Speichergrenze liegt bei"
     );
-    expect(storageHtml).toContain("nur noch gering zu");
-    expect(storageHtml).not.toContain(
-      "Solarstrom pro Jahr selbst genutzt"
+    expect(storageHtml).toContain("250");
+    expect(storageHtml).toContain("DC-Vollzyklen");
+    expect(storageHtml).not.toContain("nur noch gering zu");
+    expect(storageHtml).toContain(
+      "Von der technischen Speichergrenze 6\u00A0kWh zur empfohlenen Anfangskapazität 8\u00A0kWh"
     );
-    expect(storageHtml).toContain("Planerische Anfangskapazität =");
-    expect(storageHtml).toContain("75-%-Annahme");
+    expect(storageHtml).toContain("zusätzlich 200\u00A0kWh");
+    expect(storageHtml).toContain(
+      "Kapazitäten oberhalb der empfohlenen Anfangskapazität sind Vergleichswerte"
+    );
+    expect(storageHtml).toContain("Das ist keine Kaufempfehlung.");
+    expect(storageHtml).toContain("Empfohlene Anfangskapazität =");
+    expect(storageHtml).toContain("0,80");
+    expect(storageHtml).not.toContain("75-%-Annahme");
     expect(html).not.toContain("einschließlich Wärmepumpe");
 
     expect(indexOf(html, "Eigenverbrauch vs Speichergröße")).toBeLessThan(
@@ -404,6 +428,38 @@ describe("SpeicherReportView workspace layout", () => {
       indexOf(html, "PDF herunterladen"),
     );
     expect(indexOf(html, "Hinweis:")).toBeLessThan(indexOf(html, "PDF herunterladen"));
+
+    const profilesHtml = html.slice(profiles, balance);
+    expect(profilesHtml).toContain(
+      "Eigenverbrauch, Eigenverbrauchsquote und Autarkie gelten bei der empfohlenen Anfangskapazität von 8",
+    );
+    expect(profilesHtml).not.toContain("jeweiligen technischen Speichergrenze");
+    const autarkieRow = profilesHtml.slice(profilesHtml.indexOf(">Autarkie<"), profilesHtml.indexOf(">Autarkie<") + 500);
+    expect(autarkieRow).toContain("60");
+    expect(autarkieRow).not.toContain("55");
+    expect(overviewHtml).toContain("60");
+  });
+
+  it("does not present technical-limit profile energy as the recommended capacity", () => {
+    const html = renderToStaticMarkup(
+      <SpeicherReportView
+        mode="live"
+        variant="workspace"
+        {...sharedProps}
+        robustness={{ ...robustness, energyCapacityKwh: null }}
+      />
+    );
+    const profiles = indexOf(html, `id="${RESULT_SECTION_IDS.profiles}"`);
+    const balance = indexOf(html, `id="${RESULT_SECTION_IDS.balance}"`);
+    const profilesHtml = html.slice(profiles, balance);
+    expect(profilesHtml).toContain("nicht aus der technischen Speichergrenze übernommen");
+    const autarkieRow = profilesHtml.slice(
+      profilesHtml.indexOf(">Autarkie<"),
+      profilesHtml.indexOf(">Autarkie<") + 500,
+    );
+    expect(autarkieRow).toContain("60");
+    expect(autarkieRow).toContain("—");
+    expect(autarkieRow).not.toContain("55");
   });
 });
 
@@ -415,6 +471,7 @@ describe("SpeicherReportView saved report variant", () => {
         variant="page"
         savedAt="2026-09-01T10:00:00.000Z"
         batteryModelVersion="1.1.0"
+        sizingMethodology="legacy-plateau"
         {...sharedProps}
       />
     );
@@ -425,6 +482,9 @@ describe("SpeicherReportView saved report variant", () => {
     expect(html).toContain("Berechnungsgrundlage: BDEW H25");
     expect(html).toContain("Was bringt Ihnen der Speicher?");
     expect(html).toContain("Für die Kaufplanung bei angenommenen 75");
+    expect(html).toContain("Nutzbare Kapazität heute.");
+    expect(html).not.toContain("gelten bei der empfohlenen Anfangskapazität");
+    expect(html).not.toContain("nicht aus der technischen Speichergrenze übernommen");
     expect(html).toContain("Restkapazität");
     expect(html).not.toContain("Für die Kaufplanung mit 25");
     expect(html).toContain(
@@ -436,6 +496,7 @@ describe("SpeicherReportView saved report variant", () => {
     expect(html).toContain("03 / Ihre Eingabedaten");
     expect(html).toContain("Musterstraße");
     expect(html).toContain("04 / Technische Kennzahlen");
+    expect(html).toContain("nicht auf die planerische Kaufempfehlung");
     expect(html).toContain("05 / Eigenverbrauch vs Speichergröße");
     expect(html).toContain("06 / Unsere Einschätzung");
     expect(html).not.toContain("Grundlage der Berechnung");
@@ -528,7 +589,7 @@ describe("collapsible calculation basis", () => {
 
   function basisHtml(
     count: number,
-    input: (typeof sharedProps)["input"] = sharedProps.input,
+    input: SpeicherReportViewProps["input"] = sharedProps.input,
   ) {
     const surfaces = roofSurfaces(count);
     return renderToStaticMarkup(

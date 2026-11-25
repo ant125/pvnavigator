@@ -25,6 +25,7 @@ export type WwRobustnessPayload = {
   heatPumpAnnualKwh: number;
   /** Production SFH38 technical size from the primary WW calculation. */
   productionTechnicalSizeKwh: number;
+  energyCapacityKwh?: number | null;
   sizeUnchangedCount: number;
   aggregates: {
     eigenverbrauchKwh: WwMetricAggregate;
@@ -58,6 +59,7 @@ export function buildWwRobustnessPayload(params: {
   profiles: readonly WwRobustnessProfileKpis[];
   heatPumpAnnualKwh: number;
   productionTechnicalSizeKwh: number;
+  energyCapacityKwh?: number | null;
 }): WwRobustnessPayload {
   const { profiles, heatPumpAnnualKwh, productionTechnicalSizeKwh } = params;
   if (profiles.length === 0) {
@@ -72,6 +74,7 @@ export function buildWwRobustnessPayload(params: {
     cohortSize: profiles.length,
     heatPumpAnnualKwh,
     productionTechnicalSizeKwh,
+    energyCapacityKwh: params.energyCapacityKwh ?? null,
     sizeUnchangedCount,
     aggregates: {
       eigenverbrauchKwh: metricAggregate(

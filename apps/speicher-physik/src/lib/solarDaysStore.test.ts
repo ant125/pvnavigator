@@ -26,7 +26,7 @@ describe("storeRecordedSolarDays", () => {
       reconstructedPresent: false,
       hours: Array.from({ length: 8760 }, hour),
     });
-    const rpc = vi.fn(async () => ({
+    const rpc = vi.fn<AccessRpcClient["rpc"]>(async () => ({
       data: { sha256: encoded.sha256, compressed_bytes: encoded.gzipBytes },
       error: null,
     }));
@@ -48,7 +48,9 @@ describe("storeRecordedSolarDays", () => {
     expect(stored.status).toBe("stored");
     expect(stored.sha256).toBe(encoded.sha256);
     expect(rpc).toHaveBeenCalledTimes(1);
-    const args = rpc.mock.calls[0]?.[1] as { p_payload_base64: string };
+    const args = rpc.mock.calls[0]?.[1] as unknown as {
+      p_payload_base64: string;
+    };
     expect(args.p_payload_base64).toBe(
       Buffer.from(encoded.bytes).toString("base64"),
     );

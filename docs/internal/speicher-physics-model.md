@@ -784,7 +784,7 @@ EV v1 intentionally does not model:
 
 ### Mehrjährige Mittelung
 
-PV-Ertrag, Eigenverbrauch ohne Speicher und die Batteriesimulationen für Speichergrößen von 5 bis 30 kWh werden für dieselben Wetterjahre 2006 bis 2020 berechnet. Die ausgewiesenen Jahresenergiewerte sind arithmetische Mittelwerte dieser fünfzehn Jahre.
+PV-Ertrag, Eigenverbrauch ohne Speicher und die Batteriesimulationen für Speichergrößen von 3 bis 30 kWh werden für dieselben Wetterjahre 2006 bis 2020 berechnet. Die ausgewiesenen Jahresenergiewerte sind arithmetische Mittelwerte dieser fünfzehn Jahre.
 
 Autarkiegrad und Eigenverbrauchsquote sind Quotienten aus diesen Mittelwerten der Energiegrößen — **nicht** Mittelwerte von jährlichen Prozentwerten.
 
@@ -1280,62 +1280,28 @@ Das bedeutet:
 Die Analyse unterscheidet drei Begriffe:
 
 1. **Technische Speichergrenze (Simulationsergebnis)**  
-   Ergebnis der physikalischen Mehrjahressimulation: die heute technisch sinnvolle
-   **nutzbare Kapazität** unter den aktuellen Simulationsannahmen (ohne
-   Kapazitätsalterung im Modell). Sie wird über die feste Schwelle von
-   **50 kWh zusätzlichem Eigenverbrauch pro Jahr** ermittelt (siehe unten). Das
-   ist **kein** wirtschaftlicher Rentabilitätsschwellenwert.
+   Die größte untersuchte nutzbare Kapazität mit mindestens 250 äquivalenten DC-Vollzyklen im Mittel der 15 Wetterjahre. DC-Entladung = `totalDischargedKwh + dischargeLossBatteryToAcKwh`. Nicht verwendet wird `totalDischargedFromSocKwh`. 250 Zyklen sind eine Orientierung, keine gesetzliche Grenze. Gespeicherte Berichte der Schemaversionen v1 und v2 behalten die frühere 50-kWh-Eigenverbrauchsregel.
 
-2. **Planerische Kaufempfehlung / Planerische Anfangskapazität**
-   Eine **planerische** Größe für den Speicherkauf. Die physikalische Simulation
-   liefert die technische Speichergrenze; die angezeigte Kaufplanungs-Kapazität
-   wird daraus abgeleitet.
+2. **Empfohlene Anfangskapazität**
+   Nutzbare Kaufkapazität:
 
-   **Formel (Kaufplanung):**
+   `Empfohlene Anfangskapazität = Math.ceil(technische Speichergrenze / PLANNING_REMAINING_CAPACITY_FRACTION)`
 
-   `Planerische Anfangskapazität = Math.ceil(technische Speichergrenze / PLANNING_REMAINING_CAPACITY_FRACTION)`
+   mit `PLANNING_REMAINING_CAPACITY_FRACTION = 0.80` in
+   `apps/speicher-physik/src/lib/speicherRecommendation.ts`.
 
-   mit der kanonischen Konstante in
-   `apps/speicher-physik/src/lib/speicherRecommendation.ts`:
-
-   `PLANNING_REMAINING_CAPACITY_FRACTION = 0.75`
-
-   Aufrundung erfolgt mit `Math.ceil`. Bei technischer Größe 0 wird die
-   planerische Größe ebenfalls 0 (keine Division).
-
-   Dabei bedeutet 0,75 eine Planungsannahme von **75 % verbleibender nutzbarer
-   Kapazität** (gleichbedeutend mit einer **25 %-Alterungsreserve** /
-   Kapazitätsreserve). Der Planungshorizont beträgt etwa **10 Jahre**.
-
-   Wichtige Abgrenzungen:
-
-   - Es wird **keine** Alterungstrajektorie simuliert.
-   - Die Simulation modelliert **keine** zehn Kalenderjahre Batteriealterung.
-   - Die 75-%-Anpassung liegt **außerhalb** der Jahres- und Mehrjahressimulation.
-   - Die planerische Anfangskapazität wird **nicht** zurück in die physikalische
-     KPI-Lookup oder die Batteriesimulation geführt (`getPhysicalKpiLookupSize`
-     verwendet ausschließlich die technische Speichergrenze).
-   - Das ist eine allgemeine Planungsannahme, **keine** Prognose der
-     tatsächlichen Batteriedegradation und **keine** Garantie für ein bestimmtes
-     Speichersystem.
+   Aufrundung erfolgt mit `Math.ceil` in ganzen kWh. Bei technischer Größe 0 bleibt die empfohlene Anfangskapazität 0. 80 % von der Anfangskapazität ist die planerische Restkapazität nach 10 Jahren. Das ist keine simulierte Alterung. Die Energiekennzahlen eines neuen Berichts (`speicher-grenze-result/v3`) werden für die Anfangskapazität gelesen, wenn diese Kapazität im Sweep liegt. Liegt sie außerhalb, werden die Kennzahlen nicht durch eine andere Größe ersetzt. Gespeicherte v2-Berichte lesen die Kennzahlen weiter an der eingefrorenen technischen Speichergrenze. `BATTERY_MODEL_VERSION` bleibt 1.1.0.
 
 3. **Wirtschaftlich optimale Speichergröße**
    Wird in SpeicherGrenze **nicht** berechnet. Dafür wären unter anderem
    Anschaffungskosten, Strompreis, Einspeisevergütung und mögliche Förderungen
    erforderlich.
 
-**Beispiel:** Technische Speichergrenze 9 kWh → planerische Anfangskapazität
-12 kWh, weil `Math.ceil(9 / 0.75) = 12`.
+**Beispiel:** Technische Speichergrenze 6 kWh → empfohlene Anfangskapazität
+8 kWh, weil `Math.ceil(6 / 0.80) = 8`. Nach 10 Jahren verbleiben planerisch
+6,4 kWh nutzbare Kapazität.
 
-Das entspricht etwa **33 % mehr Anfangskapazität** gegenüber der technischen
-Speichergrenze — **nicht** einfach „Speichergrenze + 25 %“.
-
-👉 **Wichtig:** Alle physikalischen Kennzahlen (Eigenverbrauch, Autarkie,
-Netzbezug, Batterieflüsse, Verluste) beziehen sich weiterhin auf die
-**technische Speichergrenze**, nicht auf die planerische Anfangskapazität. Die
-tatsächliche Alterung hängt unter anderem von Hersteller, Batteriechemie,
-Temperatur, Betriebsstrategie, Zyklenzahl, Entladetiefe und Garantiebedingungen
-ab.
+👉 **Wichtig:** Eigenverbrauch, Autarkie, Netzbezug und die Speicherflüsse eines neuen Berichts beziehen sich auf die empfohlene Anfangskapazität. Die technische Speichergrenze bleibt das Auslastungsergebnis. Die 15 Wetterjahre sind kein Alterungsverlauf. Die tatsächliche Alterung hängt unter anderem von Hersteller, Batteriechemie, Temperatur, Betriebsstrategie, Zyklenzahl, Entladetiefe und Garantiebedingungen ab.
 
 #### Herstellerkontext (Beispiele, keine Empfehlung)
 
@@ -1358,7 +1324,7 @@ Quellenstand: siehe Methodik & Quellen (`@pv-methodology/registry`)
 
 ### Ermittlung der technischen Speichergrenze
 
-Als Vergleichspunkt wird zunächst der Betrieb ohne Batteriespeicher mit 0 kWh betrachtet. Anschließend werden nutzbare Speicherkapazitäten von 5 bis 30 kWh simuliert. Zwischen 5 und 30 kWh beträgt die Schrittweite 1 kWh.
+Als Vergleichspunkt wird zunächst der Betrieb ohne Batteriespeicher mit 0 kWh betrachtet. Anschließend werden nutzbare Speicherkapazitäten von 3 bis 30 kWh simuliert. Zwischen 3 und 30 kWh beträgt die Schrittweite 1 kWh. Neue Berechnungen tragen die Kennung usable-kwh-3-30-v1. Gespeicherte Berichte behalten die Kapazitäten ihrer Berechnung.
 
 Für jede Kapazitätsstufe wird der zusätzliche jährliche Eigenverbrauch gegenüber der vorherigen simulierten Stufe bestimmt:
 
@@ -1473,7 +1439,7 @@ Implementiertes Verhalten:
 
 - Jedes Wetterjahr wird **separat** simuliert.
 - Jedes Jahr enthält genau **35040** Viertelstundenintervalle (Δt = 0,25 h).
-- Für jedes Jahr werden alle Speicherkapazitäten von **5 bis 30 kWh** (Schrittweite 1 kWh) simuliert.
+- Für jedes Jahr werden alle Speicherkapazitäten von **3 bis 30 kWh** (Schrittweite 1 kWh) simuliert. Neue Berechnungen tragen die Kennung `usable-kwh-3-30-v1`.
 - Die Jahre werden **nicht** zu einer durchgehenden Timeline von N × 35040 Schritten zusammengefügt.
 - Jede Kombination aus Speicherkapazität und Wetterjahr startet eine **neue** Batteriesimulation.
 - Es gibt **keinen** SoC-Übertrag vom 31. Dezember auf den 1. Januar.
@@ -1496,14 +1462,15 @@ Der marginale Eigenverbrauchszuwachs zwischen aufeinanderfolgenden simulierten K
 ΔEV(C_i) = EV_mean(C_i) − EV_mean(C_(i−1))
 ```
 
-Auswahl der technischen Speichergrenze:
+Auswahl der technischen Speichergrenze für neue Berechnungen:
 
-- Die Speichergrenze wird auf der **bereits gemittelten** Eigenverbrauchskurve `EV_mean(C)` ermittelt.
-- Der erste marginale Schritt, der **streng unter** 50 kWh/Jahr liegt (`ΔEV < 50`), löst das Plateau aus.
-- Zurückgegeben wird die **vorherige** simulierte Kapazität.
-- Genau **50 kWh/Jahr** löst die Grenze **nicht** aus (`<`, nicht `≤`).
-- Jahreswerte aus dem Ledger (Flüsse, Verluste, diagnostische SoC-Werte) sind **arithmetische Mittel** der N Jahresergebnisse.
-- Autarkiegrad und Eigenverbrauchsquote sind Quotienten der gemittelten Energiewerte — **nicht** Mittelwerte von jährlichen Prozentwerten.
+- Für jede untersuchte nutzbare Kapazität wird die DC-Entladung über die 15 Wetterjahre gemittelt.
+- Vollzyklen = mittlere DC-Entladung / nutzbare Kapazität.
+- Die technische Speichergrenze ist die größte untersuchte Kapazität mit mindestens 250 Vollzyklen.
+- Exakt 250 zählt. Fehlt die DC-Entladung, gibt es keine Ersatzgrenze. Liegt keine Kapazität bei mindestens 250, wird keine Ersatzgröße empfohlen.
+- Die frühere Regel `ΔEV < 50 kWh/Jahr` gilt nur noch für gespeicherte Berichte ohne die neue Schemaversion.
+- Jahreswerte aus dem Ledger sind arithmetische Mittel der N Jahresergebnisse.
+- Autarkiegrad und Eigenverbrauchsquote der ausgewiesenen Anfangskapazität sind Quotienten der gemittelten Energiewerte.
 
 ### Anfangs-SoC
 
@@ -1678,7 +1645,7 @@ Registrierung und Datenbank sind nicht Teil von Phase 3. `PhysicalKernelResult` 
 | Parameter | Produktionswert | Einheit | Bedeutung |
 |---|---:|---|---|
 | Zeitauflösung | 0,25 | Stunde | 35040 Intervalle pro modelliertem Jahr |
-| Nutzbare Kapazität | 5–30 | kWh | Simulierter Bereich, Schrittweite 1 kWh |
+| Nutzbare Kapazität | 3–30 | kWh | Simulierter Bereich neuer Berechnungen, Schrittweite 1 kWh, Kennung usable-kwh-3-30-v1 |
 | Nominale Rohkapazität | nicht modelliert | – | Eingabe ist die nutzbare Kapazität |
 | Depth of Discharge | 1.0 | Anteil | 100 % der angegebenen nutzbaren Kapazität |
 | PV → Speicher Wirkungsgrad | 0.98 | – | Erste Stufe des Ladepfads |
@@ -1742,7 +1709,7 @@ Das Modell verwendet den Monatsmittelwert:
 
 Im Produktions-Sweep bedeutet das:
 
-- 5 kWh → 2.5 kW
+- 3–5 kWh → 2.5 kW
 - 6–9 kWh → 3.5 kW
 - 10–15 kWh → 5.0 kW
 - 16–30 kWh → 6.0 kW
@@ -1880,7 +1847,7 @@ Reine Dokumentations-Formulierungsänderungen erfordern **keinen** Modellversion
    - eingefrorene `DEFAULT_BATTERY_SPEC`
    - exaktes Roundtrip-Produkt
    - energieerhaltende Backup-Reserve-Initialisierung
-   - vollständige Leistungs-Tabelle 5–30 kWh
+   - vollständige Leistungs-Tabelle 3–30 kWh; 3 und 4 kWh bleiben bei der bestehenden Grenze von 2,5 kW
    - `BATTERY_MODEL_VERSION` in Einzel- und Mehrjahresresultaten
    - Beibehaltung der Jahresledger im Physical Kernel
    - optionale Stundenreihen (`includeHourly` / `hourlyBatterySizes`)

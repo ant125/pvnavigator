@@ -166,14 +166,15 @@ export const METHODOLOGY_CHAPTERS: readonly MethodologyChapter[] = [
     number: 5,
     title: "Batteriespeicher",
     paragraphs: [
-      "Die Simulation rechnet mit der nutzbaren Speicherkapazität, also mit dem vom Hersteller ausgewiesenen nutzbaren Energieinhalt.",
-      "Die Berechnung setzt eine neue Batterie bei Inbetriebnahme voraus. Innerhalb eines Simulationsjahres wird keine Kapazitätsalterung modelliert. Die physikalischen Kennzahlen beziehen sich daher auf den Zustand bei Inbetriebnahme.",
-      "Batteriespeicher verlieren über die Betriebsjahre nutzbare Kapazität. Für die langfristige Planung ist daher eine Reserve gegenüber der heute technisch sinnvollen Größe zu berücksichtigen.",
+      "Die Simulation rechnet mit der nutzbaren Speicherkapazität, also mit dem vom Hersteller ausgewiesenen nutzbaren Energieinhalt. Nominale Herstellerkapazität und nutzbare Kapazität werden nicht ineinander umgerechnet.",
+      "Die technische Speichergrenze ist die größte untersuchte nutzbare Kapazität, die im Mittel der 15 Wetterjahre mindestens 250 äquivalente DC-Vollzyklen erreicht. Die DC-Entladung ist die AC-Abgabe zuzüglich des Verlusts der Stufe Speicher zu AC. 250 Zyklen sind eine Orientierung für eine gute Auslastung, keine gesetzliche Grenze.",
+      "Die empfohlene Anfangskapazität ist die nutzbare Kaufkapazität. Sie wird so aufgerundet, dass bei einer Planungsannahme von 80 % Restkapazität nach 10 Jahren die technische Speichergrenze noch getragen wird. Das ist keine individuelle Degradationsprognose und keine Herstellergarantie.",
+      "Eigenverbrauch, Netzbezug, Autarkie und die Speicherflüsse beschreiben den neuen Speicher mit dieser Anfangskapazität. Sie sind das Mittel der 15 Wetterjahre. Ein einzelnes Wetterjahr im Tages- oder Jahresprofil ist das repräsentative Klimajahr und kein Batterie-Betriebsjahr.",
     ],
     callouts: [
       {
         title: "Planungshinweis",
-        body: "Die technische Speichergröße beschreibt die heute physikalisch sinnvolle nutzbare Kapazität. Für eine Auslegung über viele Betriebsjahre sollte zusätzlich eine Alterungsreserve eingeplant werden.",
+        body: "Die technische Speichergrenze und die empfohlene Anfangskapazität sind zwei nutzbare Kapazitäten. Die erste folgt dem Auslastungskriterium, die zweite der Planungsannahme von 80 % nach 10 Jahren.",
       },
     ],
   },

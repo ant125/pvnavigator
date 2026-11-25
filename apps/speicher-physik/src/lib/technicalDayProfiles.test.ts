@@ -249,7 +249,7 @@ describe("extractTechnicalDayProfiles", () => {
     expect(refused).toMatchObject({
       status: "unavailable",
       reason: "technical-capacity-not-in-simulation",
-      technicalCapacityKwh: 14,
+      technicalCapacityKwh: deriveRecommendedPlanningSize(10),
       simulatedBatterySizesKwh: [5, 10, 15],
     });
 
@@ -422,7 +422,7 @@ describe("calculateSpeicherResult day profiles", () => {
   it(
     "keeps the multi-year result and attaches one technical-capacity year",
     async () => {
-      const pv = syntheticPv(1);
+      const pv = syntheticPv(4);
       const result = await calculateSpeicherResult({
         annualConsumptionKWh: 4000,
         pvSystemKwP: 8,
@@ -438,7 +438,7 @@ describe("calculateSpeicherResult day profiles", () => {
         backupReserveKwh: 0,
         getPvForYear: () => pv,
         years: [2014, 2016],
-        batterySizes: [5, 10],
+        batterySizes: Array.from({ length: 12 }, (_, index) => index + 5),
       });
 
       const profiles = readyOf(result.dayProfiles);
@@ -446,12 +446,11 @@ describe("calculateSpeicherResult day profiles", () => {
       expect(profiles.days.summer.date.startsWith("2014-")).toBe(true);
       expect(profiles.days.winter.date.startsWith("2014-")).toBe(true);
       expect(profiles.technicalCapacityKwh).toBe(
-        result.robustness.bdewTechnicalSizeKwh
+        deriveRecommendedPlanningSize(result.robustness.bdewTechnicalSizeKwh)
       );
-      expect(profiles.technicalCapacityKwh).not.toBe(
-        deriveRecommendedPlanningSize(profiles.technicalCapacityKwh)
+      expect(result.speicherGrenz.batterySizes).toContain(
+        profiles.technicalCapacityKwh
       );
-      expect(result.speicherGrenz.batterySizes).toEqual([5, 10]);
       expect(result.speicherGrenz).not.toHaveProperty("dayProfiles");
       expect(result.speicherGrenz.averagePvYieldKwhAnnual).toBeCloseTo(
         sum(pv),
@@ -507,7 +506,7 @@ describe("calculateSpeicherResult day profiles", () => {
         }
       }
     },
-    120_000
+    180_000
   );
 });
 

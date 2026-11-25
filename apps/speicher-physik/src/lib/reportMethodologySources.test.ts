@@ -328,6 +328,10 @@ describe("Methodik Wärmepumpe", () => {
       "pvgis-sarah2",
       "bdew-h25-undynamized",
       "wpuq-scientific-data",
+      "verbraucherzentrale-rlp-speichergroesse-2024",
+      "weniger-2013-dimensionierung-pv-speicher",
+      "htw-berlin-stromspeicher-inspektion-2026",
+      "figgener-2024-nature-energy-home-storage",
       "thermbuild-fordatis-486",
       PUBLIC_EV_REPORT_SOURCE_ID,
     ]);
@@ -336,6 +340,10 @@ describe("Methodik Wärmepumpe", () => {
       "pvgis-sarah2",
       "bdew-h25-undynamized",
       "wpuq-scientific-data",
+      "verbraucherzentrale-rlp-speichergroesse-2024",
+      "weniger-2013-dimensionierung-pv-speicher",
+      "htw-berlin-stromspeicher-inspektion-2026",
+      "figgener-2024-nature-energy-home-storage",
       "wpuq-wasserwasser-heatpump",
       PUBLIC_EV_REPORT_SOURCE_ID,
     ]);

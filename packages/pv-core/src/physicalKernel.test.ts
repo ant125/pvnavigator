@@ -7,6 +7,8 @@ import {
   STEPS_PER_NON_LEAP_YEAR_15,
 } from "./index";
 import {
+  CAPACITY_SWEEP_ID,
+  DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
   DEFAULT_MULTI_YEAR_YEARS,
   DEFAULT_WEATHER_DATABASE,
   PHYSICAL_KERNEL_SCHEMA_VERSION,
@@ -16,6 +18,15 @@ import {
 } from "./physicalKernel";
 
 const HOURS = 8760;
+
+describe("production capacity sweep", () => {
+  it("investigates every integer usable capacity from 3 to 30 kWh", () => {
+    expect(CAPACITY_SWEEP_ID).toBe("usable-kwh-3-30-v1");
+    expect(DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH).toEqual(
+      Array.from({ length: 28 }, (_, index) => index + 3),
+    );
+  });
+});
 
 function loadForYear(year: number): number[] {
   void year;

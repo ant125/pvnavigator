@@ -303,7 +303,7 @@ describe("year series artifact", () => {
         rssMb: Number((heapAfter.rss / 1048576).toFixed(1)),
       })
     );
-  });
+  }, 60_000);
 
   it("rejects a non-finite simulation value instead of replacing it", async () => {
     const { series } = await capture();
@@ -330,7 +330,7 @@ describe("year series artifact", () => {
         gridExportKwh: series.gridExportKwh,
       })
     ).toThrow(/not a finite number/);
-  });
+  }, 60_000);
 
   it("rejects a damaged gzip payload, a wrong checksum, and an incomplete series", () => {
     const valid = gzipSync(Buffer.from('{"formatVersion":"speicher-grenze-year-series/v1"}'));

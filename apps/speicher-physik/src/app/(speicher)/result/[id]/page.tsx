@@ -142,6 +142,7 @@ export default async function HistoricalSpeicherResultPage({
         ev: report.ev,
         heatPumpCitation: report.heatPumpCitation,
         presentationOverride: report.presentationOverride,
+        sizingMethodology: report.sizingMethodology,
         dayProfiles: report.dayProfiles ?? null,
         householdLoadPipeline: report.householdLoadPipeline,
         hydrated: hydrateSavedCalculationInput(

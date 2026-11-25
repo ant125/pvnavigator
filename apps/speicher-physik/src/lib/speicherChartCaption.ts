@@ -127,6 +127,64 @@ export function afterBoundaryEigenverbrauch(
   };
 }
 
+export function formatBoundaryChartLabel(sizeKwh: number): string {
+  return `Grenze ${formatQuantityWithUnit(sizeKwh, "kWh")}`;
+}
+
+export function formatPlanningChartLabel(sizeKwh: number): string {
+  return `Empfehlung ${formatQuantityWithUnit(sizeKwh, "kWh")}`;
+}
+
+/**
+ * Difference between two capacities that both exist in the stored sweep.
+ * Returns null when either point is missing. No interpolation.
+ */
+export function eigenverbrauchBetweenSizes(
+  points: ReadonlyArray<{ size: number; eigenverbrauch: number }>,
+  fromKwh: number,
+  toKwh: number,
+): EigenverbrauchStep | null {
+  if (!Number.isFinite(fromKwh) || !Number.isFinite(toKwh) || !(toKwh > fromKwh)) {
+    return null;
+  }
+  const finite = points.filter(
+    (point) =>
+      point.size > 0 &&
+      Number.isFinite(point.size) &&
+      Number.isFinite(point.eigenverbrauch),
+  );
+  const from = finite.find((point) => Math.abs(point.size - fromKwh) <= SIZE_MATCH_KWH);
+  const to = finite.find((point) => Math.abs(point.size - toKwh) <= SIZE_MATCH_KWH);
+  if (!from || !to) return null;
+  const additionalEigenverbrauchKwh = to.eigenverbrauch - from.eigenverbrauch;
+  if (!Number.isFinite(additionalEigenverbrauchKwh)) return null;
+  return {
+    fromKwh: from.size,
+    toKwh: to.size,
+    additionalEigenverbrauchKwh,
+  };
+}
+
+export type EigenverbrauchStep = {
+  fromKwh: number;
+  toKwh: number;
+  additionalEigenverbrauchKwh: number;
+};
+
+/** Rounds only the displayed difference. Sizes stay as simulated. */
+export function formatRecommendedCapacityStep(step: EigenverbrauchStep): string {
+  return `Von der technischen Speichergrenze ${formatQuantityWithUnit(step.fromKwh, "kWh")} zur empfohlenen Anfangskapazität ${formatQuantityWithUnit(step.toKwh, "kWh")}: zusätzlich ${formatQuantityWithUnit(Math.round(step.additionalEigenverbrauchKwh), "kWh")} Solarstrom pro Jahr selbst genutzt.`;
+}
+
+export function formatSimulatedRangeComparison(
+  gain: AfterBoundaryEigenverbrauch,
+): string {
+  return `Simulierter Vergleich bis ${formatQuantityWithUnit(gain.lastSizeKwh, "kWh")}: gegenüber der technischen Speichergrenze zusätzlich ${formatQuantityWithUnit(Math.round(gain.additionalEigenverbrauchKwh), "kWh")}. Das ist keine Kaufempfehlung.`;
+}
+
+export const DC_ABOVE_RECOMMENDATION_NOTE =
+  "Kapazitäten oberhalb der empfohlenen Anfangskapazität sind Vergleichswerte aus dem simulierten Bereich.";
+
 /** Rounds only the displayed difference. Sizes stay as simulated. */
 export function formatAfterBoundaryEigenverbrauch(
   gain: AfterBoundaryEigenverbrauch,

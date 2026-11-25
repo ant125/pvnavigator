@@ -12,9 +12,48 @@ import {
   type WwRobustnessPayload,
 } from "../calculate/actions";
 import { deriveSpeicherBusinessMetrics } from "@/lib/deriveSpeicherBusinessMetrics";
+import type { SizingMethodology } from "@/lib/speicherRecommendation";
 import {
+  dcAgeingParagraph,
+  dcDayCapacityLabel,
+  dcEnergyBasisSentence,
+  dcEnergyUnavailableSentence,
+  dcHouseholdSpanSentence,
+  dcMeasuredProfileSentence,
+  dcReportedEnergySentence,
+  dcIncompleteSentence,
+  dcLargestInvestigatedSentence,
+  dcNoneSentence,
+  dcOverviewNote,
+  dcPlanningFormula,
+  dcRemainingCapacitySentence,
+  dcRobustnessCapacityNote,
+  dcRobustnessEnergyPendingNote,
+  dcSimulationNote,
+  dcTechnicalLead,
+  dcTechnicalReason,
+  legacyAgeingParagraph,
+  legacyCaveat,
+  legacyPlanningFormula,
+  legacyTechnicalLead,
+  planningCapacityCaption,
+  technicalBoundaryCaption,
+} from "@/lib/speicherSizingCopy";
+import { citationNumbersOf, cite } from "@/lib/reportCitations";
+import { robustnessEnergyMatchesCapacity } from "@/lib/robustnessSimHelpers";
+import {
+  getCitedReportSources,
+  getReportDurationInclusions,
+  type ReportHeatPumpCitation,
+} from "@/lib/reportMethodologySources";
+import { CitedText } from "./CitedText";
+import {
+  DC_ABOVE_RECOMMENDATION_NOTE,
   afterBoundaryEigenverbrauch,
+  eigenverbrauchBetweenSizes,
   formatAfterBoundaryEigenverbrauch,
+  formatRecommendedCapacityStep,
+  formatSimulatedRangeComparison,
 } from "@/lib/speicherChartCaption";
 import SpeicherChart from "@/components/SpeicherChart";
 import {
@@ -25,10 +64,6 @@ import {
   SMART_METER_HOUSEHOLD_COUNT,
   formatCalculationDurationDe,
 } from "@/lib/calculationProgress";
-import {
-  getReportDurationInclusions,
-  type ReportHeatPumpCitation,
-} from "@/lib/reportMethodologySources";
 import { EvResultSection } from "../calculate/EvResultSection";
 import { RESULT_SECTION_IDS } from "../calculate/resultNav";
 import { EV_REPORT_COPY, formatEvKwh } from "@/lib/evReportPresentation";
@@ -227,6 +262,12 @@ export type SpeicherReportViewProps = {
   };
   totalKwPConfigured: number;
   presentationOverride?: FrozenSpeicherPresentation | null;
+  /**
+   * Stored v1/v2 reports pass the legacy plateau.
+   * A live calculation omits this and uses the DC full-cycle rule.
+   * An override without a stored energy capacity is also read as legacy.
+   */
+  sizingMethodology?: SizingMethodology;
   calculationDurationMs?: number | null;
   savedAt?: string | null;
   batteryModelVersion?: string | null;
@@ -274,6 +315,7 @@ export function SpeicherReportView({
   input,
   totalKwPConfigured,
   presentationOverride = null,
+  sizingMethodology: sizingMethodologyProp,
   calculationDurationMs = null,
   savedAt = null,
   batteryModelVersion = null,
@@ -287,6 +329,17 @@ export function SpeicherReportView({
   dayProfiles = null,
   householdLoadPipeline = null,
 }: SpeicherReportViewProps) {
+  const sizingMethodology: SizingMethodology =
+    sizingMethodologyProp ??
+    (presentationOverride &&
+    presentationOverride.sizingRule !== "dc-full-cycles-v1" &&
+    typeof presentationOverride.energyKpiCapacityKwh !== "number"
+      ? "legacy-plateau"
+      : "dc-full-cycles");
+  const dayCapacityLabel =
+    sizingMethodology === "dc-full-cycles"
+      ? dcDayCapacityLabel()
+      : "technische Speichergrenze";
   const metrics = deriveSpeicherBusinessMetrics({
     verifiedResult,
     speicherGrenz,
@@ -298,6 +351,7 @@ export function SpeicherReportView({
     backupReserveKwh: input.backupReserveKwh,
     totalKwPConfigured,
     presentationOverride,
+    sizingMethodology,
   });
 
   const {
@@ -306,6 +360,11 @@ export function SpeicherReportView({
     recommendedPlanningSize,
     physicalKpiLookupSize,
     planningExceedsSimulatedRange,
+    sizingStatus,
+    remainingUsableKwh,
+    energyKpiAvailable,
+    boundaryAutarkiePct,
+    boundaryEigenverbrauchsquotePct,
     batteryGeladenAvgKwh,
     batteryAnVerbrauchAvgKwh,
     batterieverlusteModellGesamtKwh,
@@ -323,6 +382,30 @@ export function SpeicherReportView({
     einspeisungRechnerischKwhYear,
     eigenverbrauchsquoteMitSpeicherPct,
   } = metrics;
+  const dcCopy = sizingMethodology === "dc-full-cycles";
+  const reportSources = getCitedReportSources(
+    sizingMethodology,
+    heatPumpCitation,
+    ev ? { methodologySourceIds: ev.methodologySourceIds } : null,
+    householdLoadPipeline,
+    {
+      includeBoundary:
+        recommendedTechnicalSize > 0 || sizingStatus !== "incomplete",
+      includePlanning: recommendedTechnicalSize > 0,
+    },
+  );
+  const citationNumbers = citationNumbersOf(reportSources);
+  const householdSourceId =
+    reportSources.find((source) => source.id.startsWith("bdew-h25"))?.id ??
+    "bdew-h25-undynamized";
+  const planningStep =
+    dcCopy && recommendedTechnicalSize > 0
+      ? eigenverbrauchBetweenSizes(
+          chart.data,
+          recommendedTechnicalSize,
+          recommendedPlanningSize,
+        )
+      : null;
 
   const hybridChargeBreakdownAvgKwh =
     speicherGrenz && physicalKpiLookupSize > 0
@@ -404,11 +487,17 @@ export function SpeicherReportView({
   );
 
   const householdSummary = robustness
-    ? householdOverviewSentence({
-        cohortSize: robustness.cohortSize,
-        technicalSizeMinKwh: robustness.ranges.technicalSpeichergrenzeKwh.min,
-        technicalSizeMaxKwh: robustness.ranges.technicalSpeichergrenzeKwh.max,
-      })
+    ? dcCopy
+      ? dcHouseholdSpanSentence(
+          robustness.ranges.technicalSpeichergrenzeKwh.min,
+          robustness.ranges.technicalSpeichergrenzeKwh.max,
+          robustness.cohortSize,
+        )
+      : householdOverviewSentence({
+          cohortSize: robustness.cohortSize,
+          technicalSizeMinKwh: robustness.ranges.technicalSpeichergrenzeKwh.min,
+          technicalSizeMaxKwh: robustness.ranges.technicalSpeichergrenzeKwh.max,
+        })
     : null;
   const wwSummary =
     wasserWasserRobustness != null
@@ -423,7 +512,14 @@ export function SpeicherReportView({
 
   const calculationBasisNote = (
     <p className="text-xs leading-relaxed text-ink-muted">
-      Berechnungsgrundlage: BDEW H25
+      {dcCopy ? (
+        <CitedText
+          text={`Berechnungsgrundlage: BDEW H25 ${cite([householdSourceId])}.`}
+          numbers={citationNumbers}
+        />
+      ) : (
+        "Berechnungsgrundlage: BDEW H25"
+      )}
     </p>
   );
 
@@ -443,7 +539,14 @@ export function SpeicherReportView({
                       </p>
                       <p className="sg-result-title">Technische Speichergrenze</p>
                       <p className="sg-result-caption">
-                        Nutzbare Kapazität heute.
+                        {dcCopy ? (
+                          <CitedText
+                            text={technicalBoundaryCaption(sizingMethodology)}
+                            numbers={citationNumbers}
+                          />
+                        ) : (
+                          technicalBoundaryCaption(sizingMethodology)
+                        )}
                       </p>
                     </div>
                     <div className="sg-result-col sg-result-planning">
@@ -456,14 +559,28 @@ export function SpeicherReportView({
                         </span>
                       </p>
                       <p className="sg-result-title">
-                        Planerische Anfangskapazität
+                        {sizingMethodology === "dc-full-cycles"
+                          ? "Empfohlene Anfangskapazität"
+                          : "Planerische Anfangskapazität"}
                       </p>
                       <p className="sg-result-caption">
-                        Für die Kaufplanung bei angenommenen 75&nbsp;%
-                        Restkapazität
+                        {dcCopy ? (
+                          <CitedText
+                            text={planningCapacityCaption(sizingMethodology)}
+                            numbers={citationNumbers}
+                          />
+                        ) : (
+                          planningCapacityCaption(sizingMethodology)
+                        )}
                       </p>
                     </div>
                   </div>
+
+                  {dcCopy ? (
+                    <p className="mt-4 max-w-reading text-xs leading-relaxed text-ink-muted">
+                      {dcSimulationNote()}
+                    </p>
+                  ) : null}
 
                   {householdSummary ? (
                     <div className="mt-5 border-t border-line-soft pt-4">
@@ -475,7 +592,7 @@ export function SpeicherReportView({
                           <span className="block text-xs font-medium text-ink">
                             Haushaltsprofile
                           </span>
-                          {householdSummary}
+                          <CitedText text={householdSummary} numbers={citationNumbers} />
                         </p>
                         {wwSummary ? (
                           <p>
@@ -493,9 +610,24 @@ export function SpeicherReportView({
                 <div className="max-w-reading">
                   <p className={REPORT_SECTION_TITLE}>Speicherempfehlung</p>
                   <p className="mt-2 text-lg font-semibold leading-relaxed text-ink">
-                    Unter den aktuellen Annahmen ist kein Batteriespeicher
-                    technisch erforderlich.
+                    {dcCopy ? (
+                      <CitedText
+                        text={
+                          sizingStatus === "incomplete"
+                            ? dcIncompleteSentence()
+                            : dcNoneSentence()
+                        }
+                        numbers={citationNumbers}
+                      />
+                    ) : (
+                      "Unter den aktuellen Annahmen ist kein Batteriespeicher technisch erforderlich."
+                    )}
                   </p>
+                  {dcCopy ? (
+                    <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+                      {dcSimulationNote()}
+                    </p>
+                  ) : null}
                 </div>
               )}
     </>
@@ -529,11 +661,11 @@ export function SpeicherReportView({
       <p className="mt-3 text-xs leading-relaxed text-ink-muted">
         Dargestellte Speicherkapazität:{" "}
         {formatQuantityDe(readyDayProfiles.technicalCapacityKwh)} kWh
-        (technische Speichergrenze) · PVGIS-Wetterjahr:{" "}
+        ({dayCapacityLabel}) · PVGIS-Wetterjahr:{" "}
         {readyDayProfiles.weatherYear} · {readyDayProfiles.note}
       </p>
       <div className="mt-5 min-w-0 border border-line-strong bg-surface">
-        <EnergyDemo dayProfiles={readyDayProfiles} />
+        <EnergyDemo capacityLabel={dayCapacityLabel} dayProfiles={readyDayProfiles} />
       </div>
     </div>
   ) : null;
@@ -541,6 +673,8 @@ export function SpeicherReportView({
   const daySection = pdfCalculationId ? (
     <StoredYearDay
       calculationId={pdfCalculationId}
+      capacityLabel={dayCapacityLabel}
+      citationNumbers={dcCopy ? citationNumbers : null}
       headingClassName={
         isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE
       }
@@ -553,6 +687,18 @@ export function SpeicherReportView({
   const yearAnalysis = pdfCalculationId ? (
     <YearEnergyAnalysis
       calculationId={pdfCalculationId}
+      note={
+        dcCopy && recommendedTechnicalSize > 0 && energyKpiAvailable
+          ? "Das Wetterjahr ist das repräsentative Klimajahr bei der empfohlenen Anfangskapazität, kein Batterie-Betriebsjahr."
+          : null
+      }
+      missingMessage={
+        dcCopy && !(recommendedTechnicalSize > 0 && energyKpiAvailable)
+          ? recommendedTechnicalSize > 0
+            ? dcEnergyUnavailableSentence(recommendedPlanningSize)
+            : "Es wurde keine Jahresansicht gespeichert, weil keine untersuchte Kapazität empfohlen wird."
+          : null
+      }
       headingClassName={
         isWorkspace ? WORKSPACE_CHAPTER_TITLE : REPORT_SECTION_TITLE
       }
@@ -948,12 +1094,14 @@ export function SpeicherReportView({
 
   const kennzahlenHelper = (
                       <p className="mt-2 max-w-reading text-xs leading-relaxed text-ink-muted">
-                        Alle technischen Kennzahlen beziehen sich auf die
-                        technische Speichergrenze von{" "}
-                        <strong className="font-semibold text-ink-secondary">
-                          {recommendedTechnicalSize} kWh
-                        </strong>{" "}
-                        und nicht auf die planerische Kaufempfehlung.
+                        {dcCopy
+                          ? dcReportedEnergySentence(
+                              recommendedTechnicalSize,
+                              recommendedPlanningSize,
+                              energyKpiAvailable,
+                              sizingStatus === "incomplete",
+                            )
+                          : `Alle technischen Kennzahlen beziehen sich auf die technische Speichergrenze von ${recommendedTechnicalSize} kWh und nicht auf die planerische Kaufempfehlung.`}
                       </p>
   );
 
@@ -1263,50 +1411,106 @@ export function SpeicherReportView({
   const afterBoundaryText = afterBoundaryGain
     ? formatAfterBoundaryEigenverbrauch(afterBoundaryGain)
     : null;
-
+  const largestInvestigated =
+    dcCopy &&
+    sizingStatus === "selected" &&
+    recommendedTechnicalSize > 0 &&
+    speicherGrenz !== null &&
+    recommendedTechnicalSize === Math.max(...speicherGrenz.batterySizes, 0);
   const chartInner = (
     <>
                   <SpeicherChart
                     data={chart.data}
                     recommendedTechnicalSize={recommendedTechnicalSize}
+                    recommendedPlanningSize={
+                      dcCopy ? recommendedPlanningSize : null
+                    }
                   />
 
                   {recommendedTechnicalSize > 0 ? (
                     <div className="mt-4 max-w-reading space-y-4 text-sm leading-relaxed text-ink-secondary">
-                      {afterBoundaryText ? (
-                        <p className="text-ink">{afterBoundaryText}</p>
+                      {dcCopy && planningStep ? (
+                        <p className="text-ink">
+                          {formatRecommendedCapacityStep(planningStep)}
+                        </p>
+                      ) : null}
+                      {dcCopy ? (
+                        <p className="text-xs leading-relaxed text-ink-muted">
+                          {DC_ABOVE_RECOMMENDATION_NOTE}
+                        </p>
+                      ) : null}
+                      {afterBoundaryGain ? (
+                        <p className={dcCopy ? "text-xs leading-relaxed text-ink-muted" : "text-ink"}>
+                          {dcCopy
+                            ? formatSimulatedRangeComparison(afterBoundaryGain)
+                            : afterBoundaryText}
+                        </p>
                       ) : null}
                       <p className="text-ink">
-                        Die technische Speichergrenze liegt bei{" "}
-                        {formatQuantityWithUnit(recommendedTechnicalSize, "kWh")}.
-                        Oberhalb dieses Punktes nimmt der zusätzliche
-                        Eigenverbrauch nur noch gering zu.
+                        {dcCopy ? (
+                          <CitedText
+                            text={dcTechnicalLead(recommendedTechnicalSize)}
+                            numbers={citationNumbers}
+                          />
+                        ) : (
+                          legacyTechnicalLead(recommendedTechnicalSize)
+                        )}
                       </p>
+                      {dcCopy ? (
+                        <p>
+                          <CitedText
+                            text={dcTechnicalReason()}
+                            numbers={citationNumbers}
+                          />
+                        </p>
+                      ) : null}
+                      {largestInvestigated ? (
+                        <p>{dcLargestInvestigatedSentence(recommendedTechnicalSize)}</p>
+                      ) : null}
                       <p>
-                        Für die Kaufplanung wird zusätzlich eine pauschale
-                        Alterungsreserve berücksichtigt. Dabei wird angenommen,
-                        dass nach einem Planungszeitraum von etwa 10 Jahren noch
-                        75&nbsp;% der anfänglichen nutzbaren Kapazität verfügbar
-                        sind.
+                        {dcCopy ? (
+                          <CitedText
+                            text={dcAgeingParagraph()}
+                            numbers={citationNumbers}
+                          />
+                        ) : (
+                          legacyAgeingParagraph()
+                        )}
                       </p>
                       <p className="rounded-sm border border-line-soft bg-surface-muted px-4 py-3 font-mono font-medium tabular-nums text-ink">
-                        Planerische Anfangskapazität = ⌈{" "}
-                        {formatQuantityWithUnit(recommendedTechnicalSize, "kWh")} / 0,75 ⌉ ={" "}
-                        {formatQuantityWithUnit(recommendedPlanningSize, "kWh")}
+                        {dcCopy
+                          ? dcPlanningFormula(
+                              recommendedTechnicalSize,
+                              recommendedPlanningSize,
+                            )
+                          : legacyPlanningFormula(
+                              recommendedTechnicalSize,
+                              recommendedPlanningSize,
+                            )}
                       </p>
+                      {dcCopy && remainingUsableKwh !== null ? (
+                        <p>
+                          {dcRemainingCapacitySentence(
+                            recommendedPlanningSize,
+                            remainingUsableKwh,
+                          )}
+                        </p>
+                      ) : null}
                       <p className="text-xs italic leading-relaxed text-ink-muted">
-                        Die 75-%-Annahme ist keine Prognose für einen bestimmten
-                        Batteriespeicher und keine Herstellergarantie. Sie
-                        beeinflusst ausschließlich die planerische
-                        Kaufempfehlung. Die technische Simulation und sämtliche
-                        technischen Kennzahlen werden weiterhin mit der
-                        technischen Speichergrenze von {recommendedTechnicalSize}{" "}
-                        kWh berechnet.
+                        {dcCopy
+                          ? energyKpiAvailable
+                            ? dcEnergyBasisSentence(
+                                recommendedPlanningSize,
+                                recommendedTechnicalSize,
+                              )
+                            : dcEnergyUnavailableSentence(recommendedPlanningSize)
+                          : legacyCaveat(recommendedTechnicalSize)}
                       </p>
                       {planningExceedsSimulatedRange && (
                         <p className="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm leading-relaxed text-warning">
-                          Die planerische Anfangskapazität liegt außerhalb des
-                          simulierten Speicherbereichs von 5–30 kWh.
+                          {dcCopy
+                            ? dcEnergyUnavailableSentence(recommendedPlanningSize)
+                            : "Die planerische Anfangskapazität liegt außerhalb des simulierten Speicherbereichs von 5–30 kWh."}
                         </p>
                       )}
                       {hasActiveBackupReserve && (
@@ -1321,9 +1525,18 @@ export function SpeicherReportView({
                     </div>
                   ) : (
                     <div className="mt-4 max-w-reading text-sm leading-relaxed text-ink-secondary">
-                      Der zusätzliche Eigenverbrauch nimmt mit wachsender
-                      Speichergröße deutlich ab. Ab einem bestimmten Punkt bringt
-                      mehr Speicher nur noch geringen Mehrwert.
+                      {dcCopy ? (
+                        <CitedText
+                          text={
+                            sizingStatus === "incomplete"
+                              ? dcIncompleteSentence()
+                              : dcNoneSentence()
+                          }
+                          numbers={citationNumbers}
+                        />
+                      ) : (
+                        "Der zusätzliche Eigenverbrauch nimmt mit wachsender Speichergröße deutlich ab. Ab einem bestimmten Punkt bringt mehr Speicher nur noch geringen Mehrwert."
+                      )}
                     </div>
                   )}
     </>
@@ -1333,26 +1546,53 @@ export function SpeicherReportView({
     <div className="mt-6 max-w-reading space-y-2">
       {recommendedTechnicalSize > 0 ? (
         <p className="text-sm leading-relaxed text-ink-secondary">
-          Eigenverbrauch und Autarkie beziehen sich auf die technische
-          Speichergrenze
-          {hasActiveBackupReserve ? (
-            <>
-              {" "}
-              und berücksichtigen eine Notstromreserve von{" "}
-              {formatQuantityWithUnit(resolvedBackupReserveKwh, "kWh")}
-            </>
-          ) : null}
-          .
+          {dcCopy
+            ? energyKpiAvailable
+              ? dcOverviewNote(recommendedPlanningSize)
+              : dcEnergyUnavailableSentence(recommendedPlanningSize)
+            : `Eigenverbrauch und Autarkie beziehen sich auf die technische Speichergrenze${
+                hasActiveBackupReserve
+                  ? ` und berücksichtigen eine Notstromreserve von ${formatQuantityWithUnit(resolvedBackupReserveKwh, "kWh")}`
+                  : ""
+              }.`}
+          {dcCopy && hasActiveBackupReserve
+            ? ` Die Notstromreserve von ${formatQuantityWithUnit(resolvedBackupReserveKwh, "kWh")} bleibt in der Simulation berücksichtigt.`
+            : null}
         </p>
       ) : null}
       {calculationBasisNote}
     </div>
   );
 
+  const profileEnergyAtPlanning =
+    robustness != null &&
+    robustnessEnergyMatchesCapacity(
+      robustness.energyCapacityKwh,
+      recommendedPlanningSize,
+    );
+  const wwEnergyAtPlanning =
+    wasserWasserRobustness != null &&
+    robustnessEnergyMatchesCapacity(
+      wasserWasserRobustness.energyCapacityKwh,
+      recommendedPlanningSize,
+    );
   const robustnessBlock = robustness ? (
               <WpuqRobustnessSection
                 robustness={robustness}
                 wasserWasserRobustness={wasserWasserRobustness}
+                measuredProfileCitation={
+                  dcCopy ? dcMeasuredProfileSentence(robustness.cohortSize) : null
+                }
+                citationNumbers={dcCopy ? citationNumbers : null}
+                capacityNote={
+                  dcCopy && recommendedPlanningSize > 0
+                    ? profileEnergyAtPlanning
+                      ? dcRobustnessCapacityNote(recommendedPlanningSize)
+                      : dcRobustnessEnergyPendingNote(recommendedPlanningSize)
+                    : null
+                }
+                profileEnergyAvailable={!dcCopy || profileEnergyAtPlanning}
+                wwEnergyAvailable={!dcCopy || wwEnergyAtPlanning}
                 bdew={{
                   technicalSpeichergrenzeKwh: recommendedTechnicalSize,
                   eigenverbrauchsquotePct: eigenverbrauchsquoteMitSpeicherPct,
@@ -1366,29 +1606,45 @@ export function SpeicherReportView({
               {recommendedTechnicalSize > 0 ? (
                 <div className="max-w-reading space-y-2.5">
                   <p className={REPORT_NOTE}>
-                    Die technische Speichergrenze wird ausschließlich anhand
-                    der physikalischen Simulation berechnet.
+                    {dcCopy ? (
+                      <CitedText
+                        text={dcTechnicalReason()}
+                        numbers={citationNumbers}
+                      />
+                    ) : (
+                      "Die technische Speichergrenze wird ausschließlich anhand der physikalischen Simulation berechnet."
+                    )}
                   </p>
                   <p className={REPORT_NOTE}>
-                    Die planerische Kaufempfehlung berücksichtigt zusätzlich
-                    eine einheitliche Alterungsreserve. Sie ist keine Prognose
-                    der tatsächlichen Batteriealterung und keine
-                    Herstellergarantie.
+                    {dcCopy ? (
+                      <CitedText
+                        text={dcAgeingParagraph()}
+                        numbers={citationNumbers}
+                      />
+                    ) : (
+                      "Die planerische Kaufempfehlung berücksichtigt zusätzlich eine einheitliche Alterungsreserve. Sie ist keine Prognose der tatsächlichen Batteriealterung und keine Herstellergarantie."
+                    )}
                   </p>
                   <p className={REPORT_NOTE}>
-                    Die Berechnung basiert auf einer Simulation in
-                    15-Minuten-Schritten ({formatQuantityDe(35040)} Zeitschritte pro Jahr). Die
-                    75-%-Planungsannahme
-                    beeinflusst die Simulation nicht, sondern ausschließlich
-                    die planerische Kaufempfehlung.
+                    {dcCopy
+                      ? `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 15 Wetterjahre sind ein Klimamittel und kein zehnjähriger Alterungsverlauf.`
+                      : `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 75-%-Planungsannahme beeinflusst die Simulation nicht, sondern ausschließlich die planerische Kaufempfehlung.`}
                   </p>
                 </div>
               ) : (
                 <p className="max-w-reading text-sm leading-relaxed text-ink">
-                  Unter den aktuellen Annahmen ist kein Batteriespeicher
-                  technisch erforderlich. Die Simulation zeigt, dass ein
-                  zusätzlicher Speicher den Eigenverbrauch unter diesen
-                  Bedingungen kaum erhöht.
+                  {dcCopy ? (
+                    <CitedText
+                      text={
+                        sizingStatus === "incomplete"
+                          ? dcIncompleteSentence()
+                          : dcNoneSentence()
+                      }
+                      numbers={citationNumbers}
+                    />
+                  ) : (
+                    "Unter den aktuellen Annahmen ist kein Batteriespeicher technisch erforderlich. Die Simulation zeigt, dass ein zusätzlicher Speicher den Eigenverbrauch unter diesen Bedingungen kaum erhöht."
+                  )}
                 </p>
               )}
     </>
@@ -1396,6 +1652,8 @@ export function SpeicherReportView({
 
   const quellen = (
             <ReportQuellenSection
+              sources={reportSources}
+              cited={dcCopy}
               heatPump={heatPumpCitation}
               householdLoadPipeline={householdLoadPipeline}
               ev={
@@ -1417,6 +1675,8 @@ export function SpeicherReportView({
       <ReportQuellenSection
         hideHeading
         framed={false}
+        sources={reportSources}
+        cited={dcCopy}
         heatPump={heatPumpCitation}
         householdLoadPipeline={householdLoadPipeline}
         ev={

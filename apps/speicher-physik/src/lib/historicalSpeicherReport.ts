@@ -19,7 +19,9 @@ import {
   SPEICHER_GRENZE_PRODUCT_KEY,
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1,
+  SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V2,
 } from "@/lib/persistCompletedCalculation";
+import type { SizingMethodology } from "@/lib/speicherRecommendation";
 
 export type HistoricalSpeicherReportInput = {
   surfaces: PvSurfaceInput[];
@@ -49,6 +51,7 @@ export type HistoricalSpeicherReport = {
   heatPumpCitation: ReportHeatPumpCitation;
   input: HistoricalSpeicherReportInput;
   presentationOverride: FrozenSpeicherPresentation | null;
+  sizingMethodology: SizingMethodology;
   /**
    * Present only when the stored snapshot contains the two-day slices.
    * Older snapshots omit it and stay readable.
@@ -213,6 +216,7 @@ function parseDayProfiles(value: unknown): TechnicalDayProfiles | null {
 
 function parsePresentation(
   snapshot: Record<string, unknown>,
+  version: string,
 ): FrozenSpeicherPresentation | null {
   if (!isRecord(snapshot.presentation)) return null;
   const recommendedTechnicalSize = asFiniteNumber(
@@ -226,6 +230,31 @@ function parsePresentation(
     recommendedPlanningSize === undefined
   ) {
     return null;
+  }
+  if (version === SPEICHER_GRENZE_RESULT_SCHEMA_VERSION) {
+    const energyKpiCapacityKwh = asFiniteNumber(
+      snapshot.presentation.energyKpiCapacityKwh,
+    );
+    const planningRemainingFraction = asFiniteNumber(
+      snapshot.presentation.planningRemainingFraction,
+    );
+    const sizingRule = snapshot.presentation.sizingRule;
+    if (
+      energyKpiCapacityKwh === undefined ||
+      planningRemainingFraction === undefined ||
+      sizingRule !== "dc-full-cycles-v1"
+    ) {
+      return null;
+    }
+    const capacitySweepId = asString(snapshot.presentation.capacitySweepId);
+    return {
+      recommendedTechnicalSize,
+      recommendedPlanningSize,
+      energyKpiCapacityKwh,
+      planningRemainingFraction,
+      sizingRule,
+      ...(capacitySweepId ? { capacitySweepId } : {}),
+    };
   }
   return { recommendedTechnicalSize, recommendedPlanningSize };
 }
@@ -277,6 +306,7 @@ export function parseHistoricalSpeicherReport(
   const version = row.result_schema_version?.trim() ?? "";
   if (
     version !== SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1 &&
+    version !== SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V2 &&
     version !== SPEICHER_GRENZE_RESULT_SCHEMA_VERSION
   ) {
     return incompatibleFromRow(row);
@@ -310,9 +340,19 @@ export function parseHistoricalSpeicherReport(
     isRecord(row.input.ev) && row.input.ev.enabled === true;
 
   const presentationOverride =
+    version === SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1
+      ? null
+      : parsePresentation(row.result_snapshot, version);
+  if (
+    version === SPEICHER_GRENZE_RESULT_SCHEMA_VERSION &&
+    presentationOverride === null
+  ) {
+    return incompatibleFromRow(row);
+  }
+  const sizingMethodology: SizingMethodology =
     version === SPEICHER_GRENZE_RESULT_SCHEMA_VERSION
-      ? parsePresentation(row.result_snapshot)
-      : null;
+      ? "dc-full-cycles"
+      : "legacy-plateau";
   const dayProfiles = parseDayProfiles(row.result_snapshot.dayProfiles);
 
   const heatPump = isRecord(row.result_snapshot.heatPump)
@@ -364,6 +404,7 @@ export function parseHistoricalSpeicherReport(
         totalKwPConfigured,
       },
       presentationOverride,
+      sizingMethodology,
       accessKind: reportAccessKind(row.access_tier ?? null),
       ...(dayProfiles ? { dayProfiles } : {}),
       householdLoadPipeline: readHouseholdLoadPipeline(

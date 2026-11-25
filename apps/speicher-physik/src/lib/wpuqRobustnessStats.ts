@@ -25,6 +25,11 @@ export type WpuqRobustnessPayload = {
   cohortSize: number;
   householdAnnualKwh: number;
   bdewTechnicalSizeKwh: number;
+  /**
+   * Capacity used for eigenverbrauch, quote, autarky, grid import and export.
+   * Null on reports whose energy KPIs were stored at each technical limit.
+   */
+  energyCapacityKwh?: number | null;
   sizeUnchangedCount: number;
   sizeFrequency: SizeFrequencyRow[];
   ranges: {
@@ -120,6 +125,7 @@ export function buildWpuqRobustnessPayload(params: {
   houses: readonly WpuqHouseKpis[];
   householdAnnualKwh: number;
   bdewTechnicalSizeKwh: number;
+  energyCapacityKwh?: number | null;
 }): WpuqRobustnessPayload {
   const { houses, householdAnnualKwh, bdewTechnicalSizeKwh } = params;
   if (houses.length === 0) {
@@ -134,6 +140,7 @@ export function buildWpuqRobustnessPayload(params: {
     cohortSize: houses.length,
     householdAnnualKwh,
     bdewTechnicalSizeKwh,
+    energyCapacityKwh: params.energyCapacityKwh ?? null,
     sizeUnchangedCount,
     sizeFrequency: sizeFrequency(houses.map((h) => h.technicalSpeichergrenzeKwh)),
     ranges: {

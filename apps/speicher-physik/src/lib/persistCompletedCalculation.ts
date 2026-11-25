@@ -8,16 +8,36 @@ import {
 import { deriveSpeicherBusinessMetrics } from "@/lib/deriveSpeicherBusinessMetrics";
 import type { FrozenReportAttribution } from "@/lib/reportAttribution";
 import { requireHouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import {
+  PLANNING_REMAINING_CAPACITY_FRACTION,
+  SIZING_RULE_DC_FULL_CYCLES,
+  type SizingRuleId,
+} from "@/lib/speicherRecommendation";
+import {
+  CAPACITY_SWEEP_ID,
+  DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+} from "../../../../packages/pv-core";
 
 export const SPEICHER_GRENZE_PRODUCT_KEY = "speicher_grenze";
 export const SPEICHER_GRENZE_INPUT_SCHEMA_VERSION = "speicher-grenze-input/v1";
 export const SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1 =
   "speicher-grenze-result/v1";
-export const SPEICHER_GRENZE_RESULT_SCHEMA_VERSION = "speicher-grenze-result/v2";
+export const SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V2 =
+  "speicher-grenze-result/v2";
+export const SPEICHER_GRENZE_RESULT_SCHEMA_VERSION = "speicher-grenze-result/v3";
 
 export type FrozenSpeicherPresentation = {
   recommendedTechnicalSize: number;
   recommendedPlanningSize: number;
+  /** Usable capacity whose stored energy figures were read. Absent on v2. */
+  energyKpiCapacityKwh?: number;
+  sizingRule?: SizingRuleId;
+  planningRemainingFraction?: number;
+  /**
+   * Investigated usable-capacity sweep of a new calculation.
+   * Absent on stored reports calculated before usable-kwh-3-30-v1.
+   */
+  capacitySweepId?: string;
 };
 
 export type CompletedCalculationInsert = {
@@ -62,10 +82,28 @@ export function freezeSpeicherPresentation(args: {
     backupReserveKwh: args.input.backupReserveKwh,
     totalKwPConfigured: args.input.pvSystemKwP,
   });
+  const capacitySweepId = sameCapacitySweep(
+    args.payload.speicherGrenz?.batterySizes,
+  )
+    ? CAPACITY_SWEEP_ID
+    : undefined;
   return {
     recommendedTechnicalSize: metrics.recommendedTechnicalSize,
     recommendedPlanningSize: metrics.recommendedPlanningSize,
+    energyKpiCapacityKwh: metrics.energyKpiCapacityKwh,
+    sizingRule: SIZING_RULE_DC_FULL_CYCLES,
+    planningRemainingFraction: PLANNING_REMAINING_CAPACITY_FRACTION,
+    ...(capacitySweepId ? { capacitySweepId } : {}),
   };
+}
+
+function sameCapacitySweep(sizes: readonly number[] | undefined): boolean {
+  if (!sizes || sizes.length !== DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH.length) {
+    return false;
+  }
+  return DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH.every(
+    (size, index) => sizes[index] === size,
+  );
 }
 
 /**

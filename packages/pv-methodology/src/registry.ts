@@ -322,6 +322,20 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     addedAt: "2026-08-29",
     updatedAt: "2026-08-29",
   },
+  {
+    id: "sim-usable-capacity-3-30",
+    category: "battery_simulation",
+    title: "Untersuchte nutzbare Kapazitäten 3–30 kWh",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Neue SPEICHERGRENZE-Berechnungen untersuchen die nutzbaren Kapazitäten 3 bis 30 kWh in Schritten von 1 kWh. Kennung usable-kwh-3-30-v1. Gespeicherte Berichte behalten die Kapazitäten, mit denen sie berechnet wurden. Die Lade- und Entladeleistungsgrenze bleibt die bestehende Kurve: bis einschließlich 5 kWh 2,5 kW. Das 250-Zyklen-Kriterium und die 80-%-Planungsannahme bleiben unverändert.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "usable-kwh-3-30-v1",
+    addedAt: "2026-11-24",
+    updatedAt: "2026-11-24",
+  },
 
   // ── Battery manufacturers ────────────────────────────────────────────────
   {
@@ -410,6 +424,76 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
   },
 
   // ── Research ─────────────────────────────────────────────────────────────
+  {
+    id: "verbraucherzentrale-rlp-speichergroesse-2024",
+    category: "research",
+    title: "Faktencheck „Die richtige Speichergröße“",
+    organization: "Verbraucherzentrale Rheinland-Pfalz",
+    description:
+      "Orientierung für eine gute Speicherauslastung: mindestens 250 vollständige Lade- und Entladezyklen pro Jahr. SPEICHERGRENZE verwendet diese Zahl als Auslastungskriterium der technischen Speichergrenze. Sie ist keine gesetzliche Grenze und keine physikalische Obergrenze.",
+    url: "https://www.verbraucherzentrale-rlp.de/faktencheck-nr-2-die-richtige-speichergroesse-fuer-ihre-photovoltaikanlage-98381",
+    official: true,
+    sourceType: "research",
+    version: "2024",
+    addedAt: "2026-11-22",
+    updatedAt: "2026-11-23",
+  },
+  {
+    id: "weniger-2013-dimensionierung-pv-speicher",
+    category: "research",
+    title: "Dimensionierung und Netzintegration von PV-Speichersystemen",
+    organization: "Johannes Weniger, HTW Berlin",
+    description:
+      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand.",
+    url: "https://solar.htw-berlin.de/publikationen/dimensionierung-und-netzintegration-von-pv-speichersystemen/",
+    official: true,
+    sourceType: "research",
+    version: "2013, Gleichung 4.9",
+    addedAt: "2026-11-22",
+    updatedAt: "2026-11-23",
+  },
+  {
+    id: "htw-berlin-stromspeicher-inspektion-2026",
+    category: "research",
+    title: "Stromspeicher-Inspektion 2026",
+    organization: "HTW Berlin und aquu",
+    description:
+      "Seite 49: Herstellergarantien sichern in vielen Fällen eine Restkapazität von 80 % nach 10 Jahren zu. Garantiewert, Bezugsgröße und Nebenbedingungen unterscheiden sich. Die 80-%-Annahme von SPEICHERGRENZE gilt für die nutzbare Kapazität und ist keine Garantie für ein bestimmtes Gerät.",
+    url: "https://solar.htw-berlin.de/studien/stromspeicher-inspektion-2026/",
+    official: true,
+    sourceType: "research",
+    version: "2026, Seite 49",
+    addedAt: "2026-11-22",
+    updatedAt: "2026-11-23",
+  },
+  {
+    id: "figgener-2024-nature-energy-home-storage",
+    category: "research",
+    title: "Multi-year field measurements of home storage systems",
+    organization: "Figgener et al., Nature Energy (2024)",
+    description:
+      "Feldmessungen an 21 privaten Heimspeichern in Deutschland über bis zu acht Jahre. Die nutzbare Kapazität nahm im Mittel etwa zwei bis drei Prozentpunkte pro Jahr ab. Einzelne Systeme weichen davon ab. SPEICHERGRENZE leitet daraus keine garantierte Alterungsrate ab.",
+    url: "https://www.nature.com/articles/s41560-024-01620-9",
+    official: true,
+    sourceType: "research",
+    version: "Nature Energy, 2024",
+    addedAt: "2026-11-22",
+    updatedAt: "2026-11-22",
+  },
+  {
+    id: "orth-2022-auslegung-solarstromspeicher",
+    category: "research",
+    title: "Empfehlungen zur Auslegung von Solarstromspeichern",
+    organization: "Orth, N.; Weniger, J.; Meissner, L.",
+    description:
+      "Sonnenenergie 02/2022, Seiten 16–17. Veröffentlichte Obergrenze der nutzbaren Speicherkapazität: das Minimum aus 1,5 kWh je kW PV-Leistung und 1,5 kWh je 1.000 kWh/a Stromverbrauch, sofern die PV-Leistung mindestens 0,5 kW je 1.000 kWh/a beträgt. Für 10 kW und 4.000 kWh/a nennen die Autoren 6 kWh. SPEICHERGRENZE verwendet diese Faustformel nicht. Die technische Speichergrenze bleibt das Ergebnis der individuellen Simulation.",
+    url: "https://solar.htw-berlin.de/publikationen/auslegung-von-solarstromspeichern/",
+    official: true,
+    sourceType: "research",
+    version: "2022, S. 16–17",
+    addedAt: "2026-11-23",
+    updatedAt: "2026-11-23",
+  },
   {
     id: "htw-berlin-unabhaengigkeitsrechner",
     category: "research",

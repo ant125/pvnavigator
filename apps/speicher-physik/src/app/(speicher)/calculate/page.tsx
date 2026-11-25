@@ -78,6 +78,7 @@ import {
 } from "./savedCalculationForm";
 import { useStoredAccountKind } from "../accountKind";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
+import type { SizingMethodology } from "@/lib/speicherRecommendation";
 
 type Step = "input" | "calculating" | "results";
 
@@ -142,6 +143,10 @@ export default function SpeicherCalculatePage({
   const [presentationOverride, setPresentationOverride] =
     useState<FrozenSpeicherPresentation | null>(
       saved?.presentationOverride ?? null
+    );
+  const [sizingMethodology, setSizingMethodology] =
+    useState<SizingMethodology>(
+      saved?.sizingMethodology ?? "dc-full-cycles"
     );
   const [dayProfiles, setDayProfiles] = useState<
     TechnicalDayProfiles | null
@@ -401,6 +406,7 @@ export default function SpeicherCalculatePage({
       setDayProfiles(completed.dayProfiles ?? null);
       setHouseholdLoadPipeline(completed.householdLoadPipeline);
       setPresentationOverride(null);
+      setSizingMethodology("dc-full-cycles");
       setResultPresentation({
         surfaces: surfacesOrDefault(formData),
         annualConsumptionKwh: formData.annualConsumptionKwh,
@@ -470,6 +476,7 @@ export default function SpeicherCalculatePage({
     setCompletedCalculationId(null);
     setCompletedAccessTier(null);
     setPresentationOverride(null);
+    setSizingMethodology("dc-full-cycles");
     setResultPresentation(null);
     setRunPreview(null);
     setRunSceneOpen(false);
@@ -552,6 +559,7 @@ export default function SpeicherCalculatePage({
           }}
           totalKwPConfigured={resultPresentation.totalKwPConfigured}
           presentationOverride={presentationOverride}
+          sizingMethodology={sizingMethodology}
           dayProfiles={dayProfiles}
           householdLoadPipeline={householdLoadPipeline}
           calculationDurationMs={calculationDurationMs}

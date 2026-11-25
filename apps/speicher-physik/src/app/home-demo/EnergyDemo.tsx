@@ -37,6 +37,11 @@ export type EnergyDemoStoredDay = {
 
 export type EnergyDemoProps = {
   /**
+   * Phrase after the capacity, for example the technical boundary or the
+   * recommended initial capacity.
+   */
+  capacityLabel?: string;
+  /**
    * Omit or pass null for the homepage demonstration curves.
    * Pass a ready dayProfiles package for the personal result page.
    */
@@ -46,6 +51,8 @@ export type EnergyDemoProps = {
    * The 15-minute and hourly switch stays inside this chart.
    */
   storedDay?: EnergyDemoStoredDay | null;
+  /** Parent renders the method notes after the chart when the day layout is reordered. */
+  hideMethodNotes?: boolean;
 };
 
 const TOP_BASE_Y = 230;
@@ -57,8 +64,10 @@ const TRANSPARENCY_NOTE =
   "Die Darstellung basiert auf modellierten Verbrauchsprofilen und PVGIS-Wetterdaten. Die PVGIS-Stundenwerte werden für die Simulation auf vier 15-Minuten-Intervalle verteilt. Es handelt sich nicht um gemessene Verbrauchsdaten.";
 
 export default function EnergyDemo({
+  capacityLabel = "technische Speichergrenze",
   dayProfiles = null,
   storedDay = null,
+  hideMethodNotes = false,
 }: EnergyDemoProps) {
   const source: EnergyDayChartSource = storedDay
     ? { kind: "stored", day: storedDay.day }
@@ -393,12 +402,12 @@ export default function EnergyDemo({
           {formatChartKw(row.exported)} kW. PV versorgt zuerst den Haushalt.
           Überschuss lädt den Speicher; bei Defizit entlädt er sich.
         </p>
-        {storedDay ? (
+        {hideMethodNotes ? null : storedDay ? (
           <>
             <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
               Dargestellte Speicherkapazität{" "}
               {formatQuantityDe(storedDay.technicalCapacityKwh)} kWh
-              (technische Speichergrenze). Wetterjahr {storedDay.weatherYear} (
+              ({capacityLabel}). Wetterjahr {storedDay.weatherYear} (
               {storedDay.weatherDatabase}). {storedDay.note} Verbrauch enthält
               Wärmepumpe und Heimladung des Elektroautos, sofern sie in der
               Berechnung aktiv sind. Die 15-W-Hilfsleistung des Speichers gehört
@@ -413,7 +422,7 @@ export default function EnergyDemo({
             <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
               Dargestellte Speicherkapazität{" "}
               {formatQuantityDe(source.profiles.technicalCapacityKwh)} kWh
-              (technische Speichergrenze). Wetterjahr{" "}
+              ({capacityLabel}). Wetterjahr{" "}
               {source.profiles.weatherYear} ({source.profiles.weatherDatabase}).{" "}
               {source.profiles.note} Verbrauch enthält Wärmepumpe und Heimladung
               des Elektroautos, sofern sie in der Berechnung aktiv sind. Die

@@ -16,12 +16,16 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
+import type { Style } from "@react-pdf/types";
 
 import {
   boundaryLabelLeft,
   placeBoundaryLabel,
 } from "@/lib/speicherChartCaption";
 
+import { reportSourceAnchor, splitCitations } from "@/lib/reportCitations";
+import type { PdfYearPages } from "./yearAnalysisModel";
+import { YearAnalysisPdfPages } from "./yearAnalysisPages";
 import { pdfAsset } from "./pdfAssets";
 import type { PlantFact } from "./inputFacts";
 import {
@@ -747,6 +751,10 @@ const styles = StyleSheet.create({
     color: accent,
     textDecoration: "none",
   },
+  citeLink: {
+    color: accent,
+    textDecoration: "none",
+  },
 });
 
 type InputRow = { label: string; value: string; help?: string };
@@ -761,12 +769,16 @@ export type PdfModel = {
    */
   privateUse: boolean;
   address: string;
+  intro: readonly string[];
   /** Frozen at save time. Absent for private accounts and older calculations. */
   attribution: { companyName: string; clientName: string } | null;
+  hasRecommendation: boolean;
   technical: { value: string; unit: string; caption: string };
-  planning: { value: string; unit: string; caption: string };
+  planning: { value: string; unit: string; caption: string; title: string };
   robustnessOverviewTitle: string;
   householdSummary: string;
+  simulationNote: string | null;
+  weatherSources: string | null;
   benefit: {
     scaleEnd: string;
     ohneLabel: string;
@@ -783,7 +795,10 @@ export type PdfModel = {
     fullPct: string;
   };
   overviewNote: string | null;
-  basisNote: string;
+    basisNote: string;
+    dataBasis: string | null;
+    plausibilityOverview: string | null;
+    citationNumbers: Record<string, number>;
   scene: {
     src: string;
     caption: string;
@@ -810,9 +825,15 @@ export type PdfModel = {
     markerSize: number;
     markerIndex: number;
     markerCaption: string | null;
+    planningSize: number | null;
+    planningIndex: number;
+    planningCaption: string | null;
+    planningStep: string | null;
+    aboveRecommendation: string | null;
     afterBoundary: string | null;
     markerAnchor: "start" | "end" | "middle";
     lead: string;
+    reason: string;
     ageing: string;
     formulaLabel: string;
     formulaExpression: string;
@@ -820,6 +841,7 @@ export type PdfModel = {
     xAxisLabel: string;
     yAxisLabel: string;
     caveat: string;
+    plausibilityDetail: string | null;
     planningExceedsSimulatedRange: boolean;
   };
   robustness: {
@@ -828,6 +850,7 @@ export type PdfModel = {
     question: string;
     hint: string;
     explanation: string[];
+    capacityNote: string | null;
     appendixCount: number | null;
     stability: string;
     compare: {
@@ -853,8 +876,14 @@ export type PdfModel = {
     quellenIntro: string;
     methodikUrl: string;
     sources: {
+      id: string;
+      number: number;
       title: string;
+      groupLabel: string | null;
+      year: string | null;
+      locator: string | null;
       detail: string | null;
+      author: string | null;
       organization: string | null;
       linkLabel: string | null;
       url: string | null;
@@ -879,6 +908,16 @@ export type PdfModel = {
     eigenverbrauchLabel: string;
     additionalLabel: string;
   }[];
+  /**
+   * Stored year and day pages. Null when the calculation has no year series:
+   * the PDF stays on the previous page sequence.
+   */
+  yearPages: PdfYearPages | null;
+  appendix: {
+    monthFlowsPage: number | null;
+    eigenverbrauchPage: number;
+    profilesPage: number;
+  };
 };
 
 function t(value: string): string {
@@ -1040,8 +1079,7 @@ function CompareTable({
 
 const PROFILE_WIDTHS = ["22%", "26%", "28%", "24%"];
 
-function ProfileHeader() {
-  const headers = ["Profil", "Speichergröße", "Eigenverbrauch", "Autarkie"];
+function ProfileHeader({ headers }: { headers: string[] }) {
   // `fixed` repeats the header row on every page the table spans.
   return (
     <View style={styles.tr} fixed>
@@ -1128,23 +1166,51 @@ function Chart({ chart }: { chart: PdfModel["chart"] }) {
     .map((point, index) => `${xOf(index)},${yOf(point.eigenverbrauch)}`)
     .join(" ");
   const markerX = chart.markerIndex >= 0 ? xOf(chart.markerIndex) : null;
-  const markerCaption = markerX !== null ? chart.markerCaption : null;
-  const markerLabelWidth = markerCaption
-    ? textWidth(interRegular, t(markerCaption), CHART_LABEL_FONT)
-    : 0;
-  const markerLabelLeft =
-    markerX !== null && markerCaption
-      ? boundaryLabelLeft(
-          placeBoundaryLabel({
-            markerX,
-            labelWidth: markerLabelWidth,
-            boundsLeft: left,
-            boundsRight: width - right,
-            gap: 4,
-          }),
-          markerLabelWidth,
-        )
+  const planningX =
+    chart.planningIndex >= 0 && chart.planningIndex !== chart.markerIndex
+      ? xOf(chart.planningIndex)
       : null;
+  const boundsLeft = left;
+  const boundsRight = width - right;
+  const placedLabel = (
+    caption: string | null,
+    x: number | null,
+    anchor: "start" | "end" | "auto",
+  ) => {
+    if (x === null || !caption) return null;
+    const labelWidth = textWidth(interRegular, t(caption), CHART_LABEL_FONT);
+    const raw =
+      anchor === "end"
+        ? x - 4 - labelWidth
+        : anchor === "start"
+          ? x + 4
+          : boundaryLabelLeft(
+              placeBoundaryLabel({
+                markerX: x,
+                labelWidth,
+                boundsLeft,
+                boundsRight,
+                gap: 4,
+              }),
+              labelWidth,
+            );
+    return {
+      left: Math.min(Math.max(raw, boundsLeft), Math.max(boundsLeft, boundsRight - labelWidth)),
+      width: labelWidth,
+    };
+  };
+  const markerCaption = markerX !== null ? chart.markerCaption : null;
+  const markerLabel = placedLabel(
+    markerCaption,
+    markerX,
+    planningX !== null ? "end" : "auto",
+  );
+  const planningLabel = placedLabel(chart.planningCaption, planningX, "start");
+  const labelsOverlap =
+    markerLabel !== null &&
+    planningLabel !== null &&
+    markerLabel.left < planningLabel.left + planningLabel.width &&
+    planningLabel.left < markerLabel.left + markerLabel.width;
 
   return (
     <View wrap={false} style={{ position: "relative" }}>
@@ -1171,16 +1237,28 @@ function Chart({ chart }: { chart: PdfModel["chart"] }) {
             strokeDasharray="3 3"
           />
         ) : null}
+        {planningX !== null ? (
+          <Line
+            x1={planningX}
+            x2={planningX}
+            y1={top}
+            y2={top + plotH}
+            stroke={accent}
+            strokeWidth={1.4}
+          />
+        ) : null}
         <Polyline points={points} stroke={chartLine} strokeWidth={2.2} fill="none" />
         {chart.points.map((point, index) => {
-          const marked = point.size === chart.markerSize;
+          const boundary = point.size === chart.markerSize;
+          const planning = chart.planningSize != null && point.size === chart.planningSize;
+          const marked = boundary || planning;
           return (
             <Circle
               key={point.size}
               cx={xOf(index)}
               cy={yOf(point.eigenverbrauch)}
               r={marked ? 4.2 : 2.1}
-              fill={marked ? chartMarker : chartLine}
+              fill={boundary ? chartMarker : planning ? accent : chartLine}
               stroke={marked ? paper : "none"}
               strokeWidth={marked ? 1.4 : 0}
             />
@@ -1246,19 +1324,34 @@ function Chart({ chart }: { chart: PdfModel["chart"] }) {
         >
           {chart.xAxisLabel}
         </Text>
-        {markerLabelLeft !== null && markerCaption ? (
+        {markerLabel && markerCaption ? (
           <Text
             style={{
               position: "absolute",
-              left: markerLabelLeft,
+              left: markerLabel.left,
               top: 2,
-              width: markerLabelWidth + 2,
+              width: markerLabel.width + 2,
               fontFamily: "Inter",
               fontSize: CHART_LABEL_FONT,
               color: chartMarker,
             }}
           >
             {t(markerCaption)}
+          </Text>
+        ) : null}
+        {planningLabel && chart.planningCaption ? (
+          <Text
+            style={{
+              position: "absolute",
+              left: planningLabel.left,
+              top: labelsOverlap ? 12 : 2,
+              width: planningLabel.width + 2,
+              fontFamily: "Inter",
+              fontSize: CHART_LABEL_FONT,
+              color: accent,
+            }}
+          >
+            {t(chart.planningCaption)}
           </Text>
         ) : null}
       </View>
@@ -1824,9 +1917,43 @@ function PrivateUseMarking() {
  * main household profile. The 27 measured profiles are only the robustness
  * check.
  */
+function CitedPdfText({
+  text,
+  style,
+  numbers,
+}: {
+  text: string;
+  style?: Style | Style[];
+  numbers: Record<string, number>;
+}) {
+  const parts = splitCitations(text);
+  return (
+    <Text style={style}>
+      {parts.map((part, index) => {
+        if (part.type === "text") return part.text;
+        const ids = part.ids.filter((id) => numbers[id] != null);
+        return (
+          <Text key={index}>
+            [
+            {ids.map((id, markIndex) => (
+              <Text key={id}>
+                {markIndex > 0 ? ", " : ""}
+                <Link src={`#${reportSourceAnchor(id)}`} style={styles.citeLink}>
+                  {String(numbers[id])}
+                </Link>
+              </Text>
+            ))}
+            ]
+          </Text>
+        );
+      })}
+    </Text>
+  );
+}
+
 export const ANALYSIS_INTRO = [
   "SPEICHERGRENZE ist ein Analysewerkzeug von PVNAVIGATOR_ zur technischen Bewertung von Batteriespeichern für Photovoltaikanlagen.",
-  "Die Berechnung vergleicht PV-Erzeugung und Stromverbrauch in 15-Minuten-Schritten über ein Jahr. PVGIS liefert dafür stündliche Erzeugungswerte; sie werden energieerhaltend auf Viertelstunden verteilt. Ausgewertet werden 15 Wetterjahre. Der Haushaltsverbrauch folgt dem Standardlastprofil BDEW H25 und wird auf den angegebenen Jahresverbrauch skaliert. Die Simulation untersucht verschiedene Speichergrößen. Die technische Speichergrenze liegt dort, wo der zusätzliche Eigenverbrauch nur noch langsam zunimmt.",
+  "Die Berechnung vergleicht PV-Erzeugung und Stromverbrauch in 15-Minuten-Schritten über ein Jahr. PVGIS liefert dafür stündliche Erzeugungswerte; sie werden energieerhaltend auf Viertelstunden verteilt. Ausgewertet werden 15 Wetterjahre. Der Haushaltsverbrauch folgt dem Standardlastprofil BDEW H25 und wird auf den angegebenen Jahresverbrauch skaliert. Die Simulation untersucht verschiedene Speichergrößen. Die technische Speichergrenze folgt mindestens 250 äquivalenten DC-Vollzyklen pro Jahr.",
   "Ergänzend prüft der Bericht, wie stabil dieses Ergebnis bleibt, wenn anstelle von BDEW H25 eines von 27 gemessenen Haushaltsprofilen verwendet wird. Die Hauptrechnung bleibt BDEW H25.",
 ] as const;
 
@@ -2032,7 +2159,7 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           <View style={{ marginTop: spacing.aboutTop }} wrap={false}>
             <Text style={styles.plantHeading}>Über diese Analyse</Text>
             <View style={{ gap: spacing.aboutGap }}>
-              {ANALYSIS_INTRO.map((paragraph) => (
+              {model.intro.map((paragraph) => (
                 <Text key={paragraph.slice(0, 24)} style={styles.aboutBody}>
                   {paragraph}
                 </Text>
@@ -2044,32 +2171,42 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
         {/* 2 · Result sheet. Plant data stays on the title page. */}
         <View break wrap={false} style={styles.sectionStart}>
           <Text style={[styles.eyebrow, { marginBottom: 12 }]}>Ergebnis</Text>
-          <View style={[styles.kpiPair, { marginTop: 4 }]}>
+          {model.hasRecommendation ? <View style={[styles.kpiPair, { marginTop: 4 }]}>
             <View style={styles.kpiCard}>
               <View style={styles.kpiValueRow}>
                 <Text style={styles.kpiValuePrimary}>{t(model.technical.value)}</Text>
                 <Text style={styles.kpiUnitPrimary}>{model.technical.unit}</Text>
               </View>
               <Text style={styles.kpiTitle}>Technische Speichergrenze</Text>
-              <Text style={[styles.note, { marginTop: 3 }]}>{model.technical.caption}</Text>
+              <CitedPdfText
+                text={model.technical.caption}
+                numbers={model.citationNumbers}
+                style={[styles.note, { marginTop: 3 }]}
+              />
             </View>
             <View style={styles.kpiCardSecondary}>
               <View style={styles.kpiValueRow}>
                 <Text style={styles.kpiValueSecondary}>{t(model.planning.value)}</Text>
                 <Text style={styles.kpiUnitSecondary}>{model.planning.unit}</Text>
               </View>
-              <Text style={styles.kpiTitle}>Planerische Anfangskapazität</Text>
-              <Text style={[styles.note, { marginTop: 3 }]}>{model.planning.caption}</Text>
+              <Text style={styles.kpiTitle}>{model.planning.title}</Text>
+              <CitedPdfText
+                text={model.planning.caption}
+                numbers={model.citationNumbers}
+                style={[styles.note, { marginTop: 3 }]}
+              />
             </View>
-          </View>
+          </View> : null}
 
           <View style={{ marginTop: 18, flexDirection: "row", gap: 10 }}>
             <View style={{ width: 3, height: 40, backgroundColor: accent }} />
             <View style={{ flexGrow: 1, flexBasis: 0, gap: 3 }}>
               <Text style={[styles.bodyStrong, { color: accent }]}>Warum diese Grenze?</Text>
-              <Text style={styles.body}>
-                Oberhalb dieser Kapazität nimmt der zusätzliche Eigenverbrauch nur noch langsam zu.
-              </Text>
+              <CitedPdfText
+                text={model.chart.reason}
+                numbers={model.citationNumbers}
+                style={styles.body}
+              />
             </View>
           </View>
 
@@ -2129,8 +2266,35 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
                 />
               </View>
               <View style={{ flexDirection: "column", gap: 3 }}>
-                {model.overviewNote ? <Text style={styles.note}>{model.overviewNote}</Text> : null}
-                <Text style={styles.note}>{model.basisNote}</Text>
+                {model.simulationNote ? (
+                  <Text style={styles.note}>{model.simulationNote}</Text>
+                ) : null}
+                {model.simulationNote && model.householdSummary !== "—" ? (
+                  <CitedPdfText
+                    text={model.householdSummary}
+                    numbers={model.citationNumbers}
+                    style={styles.note}
+                  />
+                ) : null}
+                {model.weatherSources ? (
+                  <CitedPdfText
+                    text={model.weatherSources}
+                    numbers={model.citationNumbers}
+                    style={styles.note}
+                  />
+                ) : null}
+                {model.overviewNote ? (
+                  <CitedPdfText
+                    text={model.overviewNote}
+                    numbers={model.citationNumbers}
+                    style={styles.note}
+                  />
+                ) : null}
+                <CitedPdfText
+                  text={model.basisNote}
+                  numbers={model.citationNumbers}
+                  style={styles.note}
+                />
               </View>
             </View>
           </View>
@@ -2141,36 +2305,57 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           <SectionHeading eyebrow="Speichergröße" title="Eigenverbrauch vs Speichergröße" />
           <View style={styles.blocks}>
             <Chart chart={model.chart} />
-            {model.chart.afterBoundary ? (
-              <Text style={styles.body}>{t(model.chart.afterBoundary)}</Text>
+            {model.chart.planningStep ? (
+              <Text style={styles.body}>{t(model.chart.planningStep)}</Text>
             ) : null}
-            <Text style={styles.body}>{t(model.chart.lead)}</Text>
+            {model.chart.aboveRecommendation ? (
+              <Text style={styles.note}>{model.chart.aboveRecommendation}</Text>
+            ) : null}
+            {model.chart.afterBoundary ? (
+              <Text style={model.chart.planningStep ? styles.note : styles.body}>
+                {t(model.chart.afterBoundary)}
+              </Text>
+            ) : null}
+            <CitedPdfText
+              text={model.chart.lead}
+              numbers={model.citationNumbers}
+              style={styles.body}
+            />
             <Text style={styles.body}>
               {"Die genauen Eigenverbrauchswerte für alle tatsächlich simulierten Speichergrößen stehen in "}
               <Link
                 src="#anhang-1"
                 style={[styles.body, { color: accent, textDecoration: "underline" }]}
               >
-                Anhang 1 (Seite 7)
+                {`Anhang 1 (Seite ${model.appendix.eigenverbrauchPage})`}
               </Link>
               .
             </Text>
           </View>
         </View>
         {/* Planning explanation: one short block (paragraph, formula, caveat). */}
-        <View style={[styles.blocks, { marginTop: SP_BLOCK }]} wrap={false}>
-          <Text style={styles.body}>{model.chart.ageing}</Text>
+        {model.hasRecommendation ? <View style={[styles.blocks, { marginTop: SP_BLOCK }]} wrap={false}>
+          <CitedPdfText
+            text={model.chart.ageing}
+            numbers={model.citationNumbers}
+            style={styles.body}
+          />
           <View style={styles.textBlock}>
             <Formula chart={model.chart} />
-            <Text style={styles.caveat}>{model.chart.caveat}</Text>
-            {model.chart.planningExceedsSimulatedRange ? (
+            <CitedPdfText
+              text={model.chart.caveat}
+              numbers={model.citationNumbers}
+              style={styles.caveat}
+            />
+            {model.chart.planningExceedsSimulatedRange &&
+            model.planning.title === "Planerische Anfangskapazität" ? (
               <Text style={[styles.callout, { backgroundColor: "#fdf4e7", color: chartMarker }]}>
                 Die planerische Anfangskapazität liegt außerhalb des simulierten
                 Speicherbereichs von 5–30 kWh.
               </Text>
             ) : null}
           </View>
-        </View>
+        </View> : null}
 
         {/* 5 · Robustheit ------------------------------------------------------- */}
         <View break style={styles.sectionStart}>
@@ -2183,13 +2368,19 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
               ) : null}
             </View>
             <CompareTable {...model.robustness.compare} />
+            {model.robustness.capacityNote ? (
+              <Text style={styles.note}>{model.robustness.capacityNote}</Text>
+            ) : null}
             <View style={styles.textBlock}>
               <SubHeading>{model.robustness.question}</SubHeading>
               <Text style={styles.note}>{model.robustness.hint}</Text>
               {model.robustness.explanation.map((paragraph) => (
-                <Text key={paragraph} style={styles.body}>
-                  {paragraph}
-                </Text>
+                <CitedPdfText
+                  key={paragraph}
+                  text={paragraph}
+                  numbers={model.citationNumbers}
+                  style={styles.body}
+                />
               ))}
               {model.robustness.appendixCount != null ? (
                 <Text style={styles.body}>
@@ -2201,7 +2392,7 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
                       { color: accent, textDecoration: "underline" },
                     ]}
                   >
-                    Anhang 2 (Seite 8)
+                    {`Anhang 2 (Seite ${model.appendix.profilesPage})`}
                   </Link>
                   .
                 </Text>
@@ -2233,7 +2424,11 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           <SectionHeading eyebrow="Bilanz" title="Technische Kennzahlen" />
           <View style={styles.blocks}>
             <View>
-              <Text style={[styles.note, { marginBottom: 4 }]}>{model.balance.helper}</Text>
+              <CitedPdfText
+                text={model.balance.helper}
+                numbers={model.citationNumbers}
+                style={[styles.note, { marginBottom: 4 }]}
+              />
               {balanceRows.map((row) => (
                 <MetricRow key={row.label} row={row} />
               ))}
@@ -2268,15 +2463,20 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           </View>
         </View>
 
+        {model.yearPages ? <YearAnalysisPdfPages pages={model.yearPages} /> : null}
+
         {/* 7 · Methodik ----------------------------------------------------------- */}
         <View break style={styles.sectionStart}>
           <SectionHeading eyebrow="Methodik" title="Einschätzung, Grenzen und Quellen" />
           <View style={styles.blocks}>
             <View style={styles.textBlock}>
               {model.methodik.assessment.map((paragraph) => (
-                <Text key={paragraph} style={styles.body}>
-                  {paragraph}
-                </Text>
+                <CitedPdfText
+                  key={paragraph}
+                  text={paragraph}
+                  numbers={model.citationNumbers}
+                  style={styles.body}
+                />
               ))}
             </View>
             <View style={styles.textBlock}>
@@ -2296,20 +2496,43 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
                 </Link>
                 . Hier nur die Quellen, die dieser Bericht verwendet.
               </Text>
-              {model.methodik.sources.map((source) => (
-                <View key={source.title} wrap={false} style={{ marginTop: 4 }}>
-                  <Text style={styles.sourceTitle}>{source.title}</Text>
-                  {source.detail ? <Text style={styles.body}>{source.detail}</Text> : null}
-                  {source.organization ? (
-                    <Text style={styles.note}>{source.organization}</Text>
-                  ) : null}
-                  {source.url && source.linkLabel ? (
-                    <Link style={[styles.link, { marginTop: 1 }]} src={source.url}>
-                      {source.linkLabel}
-                    </Link>
-                  ) : null}
-                </View>
-              ))}
+              {model.methodik.sources.map((source) => {
+                const bibliographic = [source.author ?? source.organization, source.year]
+                  .filter((part): part is string => Boolean(part))
+                  .join(", ");
+                return (
+                  <View
+                    key={source.id}
+                    id={reportSourceAnchor(source.id)}
+                    wrap={false}
+                    style={{ marginTop: source.groupLabel ? 10 : 4 }}
+                  >
+                    {source.groupLabel ? (
+                      <Text style={[styles.eyebrow, { fontSize: 7.5, marginBottom: 3 }]}>
+                        {source.groupLabel}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.sourceTitle}>
+                      {source.number}. {source.title}
+                    </Text>
+                    {source.year || source.locator ? (
+                      <>
+                        {bibliographic ? <Text style={styles.note}>{bibliographic}</Text> : null}
+                        {source.locator ? <Text style={styles.note}>{source.locator}</Text> : null}
+                      </>
+                    ) : null}
+                    {source.detail ? <Text style={styles.body}>{source.detail}</Text> : null}
+                    {!(source.year || source.locator) && source.organization ? (
+                      <Text style={styles.note}>{source.organization}</Text>
+                    ) : null}
+                    {source.url && source.linkLabel ? (
+                      <Link style={[styles.link, { marginTop: 1 }]} src={source.url}>
+                        {source.linkLabel}
+                      </Link>
+                    ) : null}
+                  </View>
+                );
+              })}
             </View>
             <Text style={styles.note}>
               <Text style={{ fontWeight: 600 }}>Hinweis: </Text>
@@ -2317,6 +2540,41 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
             </Text>
           </View>
         </View>
+
+        {model.yearPages ? (
+          <View break id="anhang-monate" style={styles.sectionStart}>
+            <SectionHeading eyebrow="Anhang" title="Monatswerte der Energieflüsse" />
+            <Text style={styles.note}>{model.yearPages.flows.note}</Text>
+            <View style={{ flexDirection: "row", borderBottomWidth: 0.6, borderBottomColor: ink, marginTop: 8 }}>
+              {model.yearPages.flows.headers.map((header) => (
+                <Text
+                  key={header}
+                  style={{ flex: header === "Monat" ? 1.4 : 1, fontSize: 8, fontWeight: 600 }}
+                >
+                  {header}
+                </Text>
+              ))}
+            </View>
+            {model.yearPages.flows.table.map((row) => (
+              <View key={row.month} style={{ flexDirection: "row", paddingVertical: 2 }}>
+                <Text style={{ flex: 1.4, fontSize: 8 }}>{row.month}</Text>
+                {row.values.map((value, index) => (
+                  <Text
+                    key={`${row.month}-${index}`}
+                    style={{ flex: 1, fontFamily: "Plex", fontSize: 8 }}
+                  >
+                    {t(value)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+            {model.yearPages.flows.rows.map((row) => (
+              <Text key={row.definition} style={[styles.note, { marginTop: 4 }]}>
+                {`${row.label}: ${row.definition}`}
+              </Text>
+            ))}
+          </View>
+        ) : null}
 
         {/* Anhang 1 follows its first mention on the chart page. */}
         <View break wrap={false} id="anhang-1" style={styles.sectionStart}>
@@ -2329,7 +2587,7 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
         <View break id="anhang-2" style={styles.sectionStart}>
           <SectionHeading eyebrow="Anhang 2" title={model.profiles.title} />
           <View>
-            <ProfileHeader />
+            <ProfileHeader headers={model.profiles.headers} />
             {model.profiles.rows.map((row) => (
               <ProfileRow key={row.profil} row={row} />
             ))}
