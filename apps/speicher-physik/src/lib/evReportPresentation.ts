@@ -49,11 +49,20 @@ function formatClock(hour: number, minute: number): string {
 }
 
 export function formatEvHomeWindow(window: EvHomeWindow): string {
-  if (window.kind === "unavailable") return "Nicht verfügbar";
-  return `${formatClock(window.start.hour, window.start.minute)}–${formatClock(
-    window.end.hour,
-    window.end.minute
-  )}`;
+  if (window.kind === "unavailable") return "Keine Heimladung an diesem Tag";
+  if (
+    window.start.hour === 0 &&
+    window.start.minute === 0 &&
+    window.end.hour === 24 &&
+    window.end.minute === 0
+  ) {
+    return "Ganztägig zu Hause angeschlossen";
+  }
+  const end =
+    window.end.hour === 24 && window.end.minute === 0
+      ? "24:00"
+      : formatClock(window.end.hour, window.end.minute);
+  return `${formatClock(window.start.hour, window.start.minute)}–${end}`;
 }
 
 function yearIndependent<T>(

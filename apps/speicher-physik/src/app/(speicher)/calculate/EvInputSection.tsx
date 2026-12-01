@@ -10,10 +10,21 @@ import {
   DISABLED_EV_FORM_FIELDS,
   EV_FORM_COPY,
   EV_HOME_CHARGE_POWER_OPTIONS,
+  EV_QUARTER_MINUTES,
+  formatHeimladenMoeglich,
+  homeClocksForEntry,
+  homeWindowAvailability,
   isEvHomeChargePowerKw,
   mergeHomeWindow,
+  overnightEndNote,
+  parseEvClockTime,
   parseEvDecimalInput,
   parseEvIntegerInput,
+  readEvTimeParts,
+  scheduleEntryOf,
+  validateHomeWindowForm,
+  weekdayOwnPeriodsNote,
+  type EvWindowDay,
 } from "../utils/evForm";
 import { PresetDropdown } from "./PresetDropdown";
 import {
@@ -29,8 +40,15 @@ import {
   unitFieldControlClassName,
 } from "./formStyles";
 
+const QUARTER_MINUTE_LABELS = EV_QUARTER_MINUTES.map((minute) =>
+  String(minute).padStart(2, "0")
+);
+const HOUR_LABELS = Array.from({ length: 24 }, (_, hour) =>
+  String(hour).padStart(2, "0")
+);
+
 function homeWindowTimeClassName(hasError: boolean): string {
-  return `sg-ev-time h-11 w-full min-w-0 border-0 bg-transparent px-2 py-1.5 text-ink outline-none lg:h-9 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink/70 disabled:opacity-100 ${
+  return `sg-ev-time h-11 min-w-0 flex-1 appearance-none border-0 bg-transparent px-1.5 text-sm text-ink outline-none lg:h-9 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-ink/70 disabled:opacity-100 ${
     hasError ? "text-danger" : ""
   }`;
 }
@@ -190,6 +208,11 @@ type EvInputSectionProps = {
   fieldErrors: SpeicherFieldErrors;
   onChange: (patch: Partial<SpeicherInput>) => void;
   clearFieldError: (field: SpeicherFieldErrorKey) => void;
+  /**
+   * Keeps the inline error and the summary in step after a window edit.
+   * `active` false removes that field from both.
+   */
+  syncFieldError?: (field: SpeicherFieldErrorKey, active: boolean) => void;
 };
 
 export function EvInputSection({
@@ -197,10 +220,21 @@ export function EvInputSection({
   fieldErrors,
   onChange,
   clearFieldError,
+  syncFieldError,
 }: EvInputSectionProps) {
   const typicalHelpId = "ev-typical-km-help";
   const homeWindowHelpId = "ev-home-window-help";
   const homeWindowOvernightId = "ev-home-window-overnight-help";
+  const syncWindowError = (
+    field: SpeicherFieldErrorKey,
+    active: boolean
+  ) => {
+    if (syncFieldError) {
+      syncFieldError(field, active);
+      return;
+    }
+    if (!active) clearFieldError(field);
+  };
 
   return (
     <div className="@container min-w-0 space-y-field-group-gap">
@@ -328,13 +362,46 @@ export function EvInputSection({
         </div>
 
         <div className="min-w-0 space-y-2">
-          <p id="ev-home-window-label" className={FORM_LABEL}>
-            {EV_FORM_COPY.homeWindowLabel}
-          </p>
+          <div role="group" aria-labelledby="ev-home-window-label" className="min-w-0 space-y-2">
+            <p id="ev-home-window-label" className={FORM_LABEL}>
+              {EV_FORM_COPY.scheduleLegend}
+            </p>
+            <div className="flex flex-col gap-2">
+              <label className={FORM_RADIO_LABEL} onMouseDown={suppressPointerFocus}>
+                <input
+                  type="radio"
+                  name="evHomeScheduleEntry"
+                  checked={scheduleEntryOf(formData) !== "away"}
+                  onChange={() => onChange({ evHomeScheduleEntry: "connected" })}
+                  className="h-4 w-4 shrink-0 border-field-border accent-accent"
+                />
+                {EV_FORM_COPY.homeWindowLabel}
+              </label>
+              <label className={FORM_RADIO_LABEL} onMouseDown={suppressPointerFocus}>
+                <input
+                  type="radio"
+                  name="evHomeScheduleEntry"
+                  checked={scheduleEntryOf(formData) === "away"}
+                  onChange={() => onChange({ evHomeScheduleEntry: "away" })}
+                  className="h-4 w-4 shrink-0 border-field-border accent-accent"
+                />
+                {EV_FORM_COPY.awayEntryLabel}
+              </label>
+            </div>
+          </div>
+          {scheduleEntryOf(formData) === "away" ? (
+            <p id="ev-home-away-assumption" className={FORM_HELP}>
+              {EV_FORM_COPY.awayAssumption}
+            </p>
+          ) : null}
           <div
             role="table"
             aria-labelledby="ev-home-window-label"
-            aria-describedby={`${homeWindowOvernightId} ${homeWindowHelpId}`}
+            aria-describedby={
+              scheduleEntryOf(formData) === "away"
+                ? `ev-home-away-assumption ${homeWindowOvernightId} ${homeWindowHelpId}`
+                : `${homeWindowOvernightId} ${homeWindowHelpId}`
+            }
             className="overflow-hidden rounded-sm border border-field-border"
           >
             <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
@@ -360,33 +427,39 @@ export function EvInputSection({
               </div>
               <HomeWindowRow
                 dayKey="evHomeWindowWd"
+                day="WD"
                 label={EV_FORM_COPY.weekdayRow}
                 ariaDay={EV_FORM_COPY.weekdayAria}
                 window={formData.evHomeWindowWd}
+                entry={scheduleEntryOf(formData)}
                 error={fieldErrors.evHomeWindowWd}
                 describedBy={`${homeWindowOvernightId} ${homeWindowHelpId}`}
                 onChange={onChange}
-                clearFieldError={clearFieldError}
+                syncFieldError={syncWindowError}
               />
               <HomeWindowRow
                 dayKey="evHomeWindowSa"
+                day="SA"
                 label={EV_FORM_COPY.saturdayRow}
                 ariaDay={EV_FORM_COPY.saturdayAria}
                 window={formData.evHomeWindowSa}
+                entry="connected"
                 error={fieldErrors.evHomeWindowSa}
                 describedBy={`${homeWindowOvernightId} ${homeWindowHelpId}`}
                 onChange={onChange}
-                clearFieldError={clearFieldError}
+                syncFieldError={syncWindowError}
               />
               <HomeWindowRow
                 dayKey="evHomeWindowSu"
+                day="SU"
                 label={EV_FORM_COPY.sundayRow}
                 ariaDay={EV_FORM_COPY.sundayAria}
                 window={formData.evHomeWindowSu}
+                entry="connected"
                 error={fieldErrors.evHomeWindowSu}
                 describedBy={`${homeWindowOvernightId} ${homeWindowHelpId}`}
                 onChange={onChange}
-                clearFieldError={clearFieldError}
+                syncFieldError={syncWindowError}
                 last
               />
             </div>
@@ -492,40 +565,181 @@ export function EvInputSection({
   );
 }
 
+function commitTimeParts(hour: string, minute: string): string {
+  if (hour && minute) return `${hour}:${minute}`;
+  if (hour) return `${hour}:`;
+  if (minute) return `:${minute}`;
+  return "";
+}
+
+/**
+ * Hour and minute lists. Not `<input type="time">`: Chrome on macOS
+ * anchors `step` to the current minute, so 14:19 offers 04/19/34/49.
+ * An off-grid minute stays selected until the user picks 00, 15, 30 or 45.
+ */
+function QuarterHourTimeField({
+  id,
+  value,
+  onChange,
+  hourLabel,
+  minuteLabel,
+  invalid,
+  describedBy,
+  caption,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  hourLabel: string;
+  minuteLabel: string;
+  invalid: boolean;
+  describedBy?: string;
+  caption?: string;
+}) {
+  const parts = readEvTimeParts(value);
+  const hourValue =
+    parts?.hour == null ? "" : String(parts.hour).padStart(2, "0");
+  const minuteValue =
+    parts?.minute == null ? "" : String(parts.minute).padStart(2, "0");
+  const minuteOffGrid =
+    minuteValue !== "" && !QUARTER_MINUTE_LABELS.includes(minuteValue);
+  const hintId = minuteOffGrid ? `${id}-minute-hint` : null;
+  const describedByIds = [describedBy, hintId].filter(Boolean).join(" ");
+
+  return (
+    <div className="min-w-0">
+      {caption ? (
+        <p className="px-2 pt-1 text-xs text-ink-muted">{caption}</p>
+      ) : null}
+      <div className="flex min-w-0 items-center">
+        <select
+          id={id}
+          value={hourValue}
+          onChange={(event) =>
+            onChange(commitTimeParts(event.target.value, minuteValue))
+          }
+          aria-label={hourLabel}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={describedByIds || undefined}
+          className={homeWindowTimeClassName(invalid)}
+        >
+          <option value="">––</option>
+          {HOUR_LABELS.map((hour) => (
+            <option key={hour} value={hour}>
+              {hour}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true" className="text-ink-muted">
+          :
+        </span>
+        <select
+          id={`${id}-minute`}
+          value={minuteValue}
+          onChange={(event) =>
+            onChange(commitTimeParts(hourValue, event.target.value))
+          }
+          aria-label={minuteLabel}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={describedByIds || undefined}
+          className={homeWindowTimeClassName(invalid)}
+        >
+          <option value="">––</option>
+          {QUARTER_MINUTE_LABELS.map((minute) => (
+            <option key={minute} value={minute}>
+              {minute}
+            </option>
+          ))}
+          {minuteOffGrid ? (
+            <option value={minuteValue}>{minuteValue}</option>
+          ) : null}
+        </select>
+      </div>
+      {hintId ? (
+        <p id={hintId} className="px-1.5 pb-1 text-xs text-danger">
+          {EV_FORM_COPY.offGridMinuteHint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function HomeWindowRow({
   dayKey,
+  day,
   label,
   ariaDay,
   window,
+  entry,
   error,
   describedBy,
   onChange,
-  clearFieldError,
+  syncFieldError,
   last = false,
 }: {
   dayKey: "evHomeWindowWd" | "evHomeWindowSa" | "evHomeWindowSu";
+  day: EvWindowDay;
   label: string;
   ariaDay: string;
   window: SpeicherInput["evHomeWindowWd"];
+  entry: "connected" | "away";
   error?: string;
   describedBy?: string;
   onChange: (patch: Partial<SpeicherInput>) => void;
-  clearFieldError: (field: SpeicherFieldErrorKey) => void;
+  syncFieldError: (field: SpeicherFieldErrorKey, active: boolean) => void;
   last?: boolean;
 }) {
   const startId = `${dayKey}-start`;
   const endId = `${dayKey}-end`;
   const errorId = `${dayKey}-error`;
+  const noteId = `${dayKey}-note`;
+  const availability = homeWindowAvailability(window);
   const describedByIds = [describedBy, error ? errorId : null]
     .filter(Boolean)
     .join(" ");
 
-  const updateWindow = (patch: { start?: string; end?: string }) => {
-    clearFieldError(dayKey);
-    onChange({ [dayKey]: mergeHomeWindow(window, patch) });
+  const updateWindow = (
+    patch: Partial<NonNullable<SpeicherInput["evHomeWindowWd"]>>
+  ) => {
+    const next = mergeHomeWindow(window, patch);
+    onChange({ [dayKey]: next });
+    const valid = validateHomeWindowForm(next) === "ok";
+    if (valid) syncFieldError(dayKey, false);
+    else if (error) syncFieldError(dayKey, true);
   };
 
+  const startClock =
+    availability === "bounded" ? parseEvClockTime(window?.start ?? "") : null;
+  const endClock =
+    availability === "bounded" ? parseEvClockTime(window?.end ?? "") : null;
+  const homeClocks =
+    startClock && endClock
+      ? homeClocksForEntry(entry, startClock, endClock)
+      : null;
+  const intervalNote = homeClocks
+    ? formatHeimladenMoeglich(homeClocks.start, homeClocks.end)
+    : null;
+  const folgetagNote = homeClocks
+    ? overnightEndNote(day, homeClocks.start, homeClocks.end)
+    : null;
+  const weekdayPeriods =
+    day === "WD" && homeClocks
+      ? weekdayOwnPeriodsNote(homeClocks.start, homeClocks.end)
+      : null;
+  const showInterval =
+    weekdayPeriods == null && (entry === "away" || folgetagNote != null);
+
+  const fromWord =
+    entry === "away" ? EV_FORM_COPY.departureLabel : EV_FORM_COPY.fromLabel;
+  const toWord =
+    entry === "away" ? EV_FORM_COPY.returnLabel : EV_FORM_COPY.toLabel;
   const lastWithoutError = last && !error;
+  const choiceLabel =
+    availability === "allDay"
+      ? EV_FORM_COPY.allDayOption
+      : availability === "none"
+        ? EV_FORM_COPY.noneDayOption
+        : null;
 
   return (
     <div role="row" className="contents">
@@ -540,43 +754,76 @@ function HomeWindowRow({
       </div>
       <div
         role="cell"
-        className={`border-l border-line ${homeWindowCellClassName({
+        className={`col-span-2 border-l border-line ${homeWindowCellClassName({
           last: lastWithoutError,
           flush: true,
         })}`}
       >
-        <input
-          id={startId}
-          type="time"
-          step={900}
-          required
-          value={window?.start ?? ""}
-          onChange={(e) => updateWindow({ start: e.target.value })}
-          aria-label={`${ariaDay} ${EV_FORM_COPY.fromLabel.toLowerCase()}`}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedByIds || undefined}
-          className={homeWindowTimeClassName(!!error)}
-        />
-      </div>
-      <div
-        role="cell"
-        className={`border-l border-line ${homeWindowCellClassName({
-          last: lastWithoutError,
-          flush: true,
-        })}`}
-      >
-        <input
-          id={endId}
-          type="time"
-          step={900}
-          required
-          value={window?.end ?? ""}
-          onChange={(e) => updateWindow({ end: e.target.value })}
-          aria-label={`${ariaDay} ${EV_FORM_COPY.toLabel.toLowerCase()}`}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedByIds || undefined}
-          className={homeWindowTimeClassName(!!error)}
-        />
+        <select
+          id={`${dayKey}-availability`}
+          value={availability}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next === "allDay" || next === "none" || next === "bounded") {
+              updateWindow({ availability: next });
+            }
+          }}
+          aria-label={`${ariaDay} Verfügbarkeit`}
+          className="h-9 w-full min-w-0 border-0 bg-transparent px-2 text-sm text-ink outline-none"
+        >
+          <option value="bounded">
+            {entry === "away"
+              ? EV_FORM_COPY.awayBoundedOption
+              : EV_FORM_COPY.boundedOption}
+          </option>
+          <option value="allDay">{EV_FORM_COPY.allDayOption}</option>
+          <option value="none">{EV_FORM_COPY.noneDayOption}</option>
+        </select>
+        {availability === "bounded" ? (
+          <div className="grid grid-cols-2 border-t border-line">
+            <div className="min-w-0 border-r border-line">
+              <QuarterHourTimeField
+                id={startId}
+                value={window?.start ?? ""}
+                onChange={(start) => updateWindow({ start })}
+                hourLabel={`${ariaDay} ${fromWord} Stunde`}
+                minuteLabel={`${ariaDay} ${fromWord} Minute`}
+                invalid={!!error}
+                describedBy={describedByIds || undefined}
+                caption={entry === "away" ? fromWord : undefined}
+              />
+            </div>
+            <div className="min-w-0">
+              <QuarterHourTimeField
+                id={endId}
+                value={window?.end ?? ""}
+                onChange={(end) => updateWindow({ end })}
+                hourLabel={`${ariaDay} ${toWord} Stunde`}
+                minuteLabel={`${ariaDay} ${toWord} Minute`}
+                invalid={!!error}
+                describedBy={describedByIds || undefined}
+                caption={entry === "away" ? toWord : undefined}
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="border-t border-line px-2 py-1.5 text-sm text-ink">
+            {choiceLabel}
+          </p>
+        )}
+        {weekdayPeriods ? (
+          <p id={noteId} className={`${FORM_HELP} px-2 py-1`}>
+            {weekdayPeriods}
+          </p>
+        ) : null}
+        {showInterval && intervalNote ? (
+          <p id={weekdayPeriods ? undefined : noteId} className={`${FORM_HELP} px-2 py-1`}>
+            {intervalNote}
+          </p>
+        ) : null}
+        {weekdayPeriods ? null : folgetagNote ? (
+          <p className={`${FORM_HELP} px-2 pb-1`}>{folgetagNote}</p>
+        ) : null}
       </div>
       {error ? (
         <div

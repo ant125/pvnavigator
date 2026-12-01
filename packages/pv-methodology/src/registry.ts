@@ -242,13 +242,13 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "EV v1 – ungesteuerte Heimladung in Nutzerfenstern",
     organization: "PVNAVIGATOR_",
     description:
-      "Heimladung findet nur in den explizit angegebenen WD-/SA-/SU-Ladefenstern statt, ungesteuert und ohne PV-, Strahlungs-, Tarif- oder Heimspeicher-SOC-abhängige Dispatch-Logik. Jeder Tag hat ein begrenztes oder über Mitternacht reichendes Fenster. start = end ist ungültig und bedeutet nicht 24 Stunden. Es gibt keinen versteckten Ganztagszustand und keine Mitternachtskonvention für die Heimladung. Geladen wird nur innerhalb des Fensters, wenn der EV-Energiepuffer Energie benötigt.",
+      "Heimladung findet nur in den explizit angegebenen WD-/SA-/SU-Fenstern statt, ungesteuert und ohne PV-, Strahlungs-, Tarif- oder Heimspeicher-SOC-abhängige Dispatch-Logik. Ein Tag ist entweder unavailable (keine Heimladung, 0 von 96 Viertelstunden), ausdrücklich ganztägig als begrenztes Fenster 00:00–24:00 (96 Viertelstunden) oder ein begrenztes Fenster. start = end ist ungültig und bedeutet nicht 24 Stunden. Ein über Mitternacht reichendes Fenster legt Morgen- und Abendviertelstunden auf jeden Tag desselben Tagestyps: bei Mo–Fr 18:00–06:45 gilt 06:45 am Folgetag nur Di–Fr; Freitag endet um 24:00 und setzt sich nicht in den Samstag fort. Die Tagesfahrstrecke bleibt am Kalendertag, am ersten nicht verfügbaren Slot. Die Eingabe Abfahrt/Rückkehr gilt nur für Mo–Fr und wird vor der Berechnung in das ergänzende Ladefenster überführt. Samstag und Sonntag behalten ihr eigenes Fenster. Geladen wird nur innerhalb des Fensters, wenn der EV-Energiepuffer Energie benötigt.",
     url: null,
     official: false,
     sourceType: "methodology",
     version: "EV v1",
     addedAt: "2026-09-05",
-    updatedAt: "2026-09-06",
+    updatedAt: "2026-11-26",
   },
   {
     id: "ev-v1-consumption-as-charging-energy",

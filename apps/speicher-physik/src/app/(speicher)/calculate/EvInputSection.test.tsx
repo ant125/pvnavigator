@@ -112,7 +112,7 @@ describe("EvInputSection compact layout", () => {
     expect(empty).toContain('id="evMaxHomeChargePowerKw"');
     expect(empty).toContain('aria-haspopup="listbox"');
     expect(empty).toContain("Auswählen");
-    expect(empty).not.toContain("<select");
+    expect(empty).not.toContain("<select id=\"evMaxHomeChargePowerKw\"");
     expect(empty).not.toContain('name="evMaxHomeChargePowerKw" type="radio"');
     expect(empty).not.toContain('type="radio" name="evMaxHomeChargePowerKw"');
 
@@ -125,7 +125,7 @@ describe("EvInputSection compact layout", () => {
     expect(selected).not.toContain("typische Wallbox");
   });
 
-  it("keeps native 15-minute time inputs in a 3-column grid", () => {
+  it("uses quarter-hour selects instead of the native time control", () => {
     const html = renderEv({
       evEnabled: true,
       evHomeWindowWd: { start: "17:30", end: "07:00" },
@@ -134,12 +134,24 @@ describe("EvInputSection compact layout", () => {
     expect(html).toContain('id="evHomeWindowWd-end"');
     expect(html).toContain('id="evHomeWindowSa-start"');
     expect(html).toContain('id="evHomeWindowSu-end"');
-    expect(html).toContain('type="time"');
-    expect(html).toContain("step=\"900\"");
-    expect(html).toContain('aria-label="Montag–Freitag von"');
-    expect(html).toContain('aria-label="Montag–Freitag bis"');
+    expect(html).not.toContain('type="time"');
+    expect(html).not.toContain("step=\"900\"");
+    expect(html).toContain('aria-label="Montag–Freitag Von Stunde"');
+    expect(html).toContain('aria-label="Montag–Freitag Bis Minute"');
     expect(html).toContain(">Von<");
     expect(html).toContain(">Bis<");
+    expect(html).toContain("<option value=\"00\">00</option>");
+    expect(html).toContain("<option value=\"15\">15</option>");
+    expect(html).toContain("<option value=\"45\">45</option>");
+    expect(html).toContain("<option value=\"23\">23</option>");
+    expect(html).not.toContain("<option value=\"24\">");
+    expect(html).toContain("Ganztägig zu Hause angeschlossen");
+    expect(html).toContain("Keine Heimladung an diesem Tag");
+    expect(html).toContain("Wann ist das Auto unterwegs?");
+    expect(html).toContain(
+      "Mo–Fr jeweils 00:00–07:00 und 17:30–24:00. Samstag und Sonntag haben eigene Ladezeiten."
+    );
+    expect(html).not.toContain("Bis 07:00 am Folgetag (Di–Fr).");
     expect(html).toContain(
       "grid min-w-0 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]"
     );
@@ -169,6 +181,42 @@ describe("EvInputSection compact layout", () => {
     expect(tagHeader).toBeGreaterThan(heading);
     expect(overnight).toBeGreaterThan(tagHeader);
     expect(semantics).toBeGreaterThan(overnight);
+  });
+
+  it("keeps an off-grid minute visible and offers the quarter hours", () => {
+    const html = renderEv({
+      evEnabled: true,
+      evHomeWindowSa: { start: "00:00", end: "14:19" },
+      evHomeWindowSu: { start: "", end: "", availability: "allDay" },
+    });
+    const minuteSelect = html.slice(html.indexOf('id="evHomeWindowSa-end-minute"'));
+    expect(minuteSelect).toContain("<option value=\"19\" selected=\"\">19</option>");
+    expect(minuteSelect).toContain("<option value=\"00\">00</option>");
+    expect(minuteSelect).toContain("<option value=\"15\">15</option>");
+    expect(minuteSelect).toContain("<option value=\"30\">30</option>");
+    expect(minuteSelect).toContain("<option value=\"45\">45</option>");
+    expect(html).toContain("Bitte 00, 15, 30 oder 45 wählen.");
+    expect(html).toContain("Ganztägig zu Hause angeschlossen");
+  });
+
+  it("shows the home-charging complement for a weekday trip", () => {
+    const html = renderEv({
+      evEnabled: true,
+      evHomeScheduleEntry: "away",
+      evHomeWindowWd: { start: "06:45", end: "18:00" },
+    });
+    expect(html).toContain(">Abfahrt<");
+    expect(html).toContain(">Rückkehr<");
+    expect(html).toContain(">Von<");
+    expect(html).toContain(">Bis<");
+    expect(html).toContain(
+      "In der übrigen Zeit ist das Auto zu Hause angeschlossen."
+    );
+    expect(html).toContain(
+      "Mo–Fr jeweils 00:00–06:45 und 18:00–24:00. Samstag und Sonntag haben eigene Ladezeiten."
+    );
+    expect(html).not.toContain("am Folgetag");
+    expect(html).not.toContain("Heimladen möglich:");
   });
 
   it("hides workplace energy fields until workplace is explicitly Ja", () => {

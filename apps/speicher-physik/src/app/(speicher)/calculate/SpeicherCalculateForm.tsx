@@ -147,6 +147,7 @@ export type SpeicherCalculateFormProps = {
   notice?: CalculationNotice | null;
   fieldErrors: SpeicherFieldErrors;
   clearFieldError: (field: SpeicherFieldErrorKey) => void;
+  syncFieldError?: (field: SpeicherFieldErrorKey, active: boolean) => void;
   locked: boolean;
   submitLabel: string;
   showSubmit: boolean;
@@ -180,6 +181,7 @@ export function SpeicherCalculateForm({
   notice = null,
   fieldErrors,
   clearFieldError,
+  syncFieldError,
   locked,
   submitLabel,
   showSubmit,
@@ -845,6 +847,7 @@ export function SpeicherCalculateForm({
                 setFormData((prev) => ({ ...prev, ...patch }))
               }
               clearFieldError={clearFieldError}
+              syncFieldError={syncFieldError}
             />
           ) : null}
         </FormSection>

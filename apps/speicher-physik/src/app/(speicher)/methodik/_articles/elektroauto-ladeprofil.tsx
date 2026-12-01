@@ -842,9 +842,25 @@ export function ElektroautoLadeprofilArticle({
             Zeitfenster stattfinden.
           </MethodikP>
           <MethodikP>
-            Jedes Ladefenster hat eine ausdrückliche Anfangs- und Endzeit.
-            Identische Anfangs- und Endzeiten sind ungültig und bedeuten nicht
-            eine Verfügbarkeit über 24 Stunden.
+            Ein begrenztes Ladefenster hat eine ausdrückliche Anfangs- und
+            Endzeit. Identische Anfangs- und Endzeiten sind ungültig und
+            bedeuten nicht eine Verfügbarkeit über 24 Stunden.
+          </MethodikP>
+          <MethodikP>
+            Ganztägig zu Hause angeschlossen ist das Fenster 00:00–24:00 und
+            umfasst 96 Viertelstunden. Keine Heimladung an diesem Tag lässt
+            alle 96 Viertelstunden ungenutzt. Ein Sonntagsfenster 00:00–00:30
+            umfasst nur die zwei Viertelstunden bis 00:30.
+          </MethodikP>
+          <MethodikP>
+            Ein Fenster über Mitternacht gilt an jedem Tag desselben Typs.
+            Bei Mo–Fr 18:00–06:45 ist die Heimladung an jedem Werktag von
+            00:00–06:45 und von 18:00–24:00 möglich. Bis 06:45 am Folgetag
+            gilt dabei für Di–Fr. Freitag endet um 24:00; der Samstagmorgen
+            folgt ausschließlich dem Samstagsfenster. Samstag und Sonntag
+            haben eigene Ladezeiten. Die Eingabe Abfahrt und Rückkehr gilt
+            nur für Mo–Fr und wird in dasselbe Werktagsfenster überführt.
+            Die Tagesfahrstrecke bleibt am jeweiligen Kalendertag.
           </MethodikP>
           <MethodikP>
             Für jedes 15-Minuten-Intervall wird geprüft, ob das Fahrzeug zu

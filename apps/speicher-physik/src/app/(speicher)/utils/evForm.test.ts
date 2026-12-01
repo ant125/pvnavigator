@@ -6,11 +6,16 @@ import {
 import { commuterEvInput } from "@/test/evFixtures";
 import type { SpeicherInput } from "../types/speicher";
 import {
+  formatHeimladenMoeglich,
+  homeClocksForEntry,
   mapEvFormToCalculationInput,
+  weekdayOwnPeriodsNote,
   mapHomeWindowForm,
+  overnightEndNote,
   parseEvClockTime,
   parseEvDecimalInput,
   parseEvIntegerInput,
+  readEvTimeParts,
   validateHomeWindowForm,
 } from "./evForm";
 import { validateInput } from "./validateInput";
@@ -86,6 +91,30 @@ describe("EV home-window encoding", () => {
         end: "07:00",
       })
     ).toBe("invalid");
+    expect(parseEvClockTime("14:19")).toBeNull();
+  });
+
+  it("accepts 00:00–00:30 as two quarter hours, not a full day", () => {
+    const window = { start: "00:00", end: "00:30" };
+    expect(validateHomeWindowForm(window)).toBe("ok");
+    expect(mapHomeWindowForm(window)).toEqual(
+      evWindowBounded(evClock(0, 0), evClock(0, 30))
+    );
+  });
+
+  it("maps explicit all-day and no-charging choices", () => {
+    expect(
+      mapHomeWindowForm({ start: "", end: "", availability: "allDay" })
+    ).toEqual(evWindowBounded(evClock(0, 0), evClock(24, 0)));
+    expect(
+      mapHomeWindowForm({ start: "14:19", end: "", availability: "none" })
+    ).toEqual({ kind: "unavailable" });
+    expect(
+      validateHomeWindowForm({ start: "", end: "", availability: "allDay" })
+    ).toBe("ok");
+    expect(
+      validateHomeWindowForm({ start: "", end: "", availability: "none" })
+    ).toBe("ok");
   });
 });
 
@@ -153,6 +182,41 @@ describe("mapEvFormToCalculationInput", () => {
     };
     expect(validateInput(form).isValid).toBe(true);
     expect(mapEvFormToCalculationInput(form)).toEqual(commuterEvInput());
+  });
+
+  it("turns a weekday trip into the complementary connection window", () => {
+    const mapped = mapEvFormToCalculationInput({
+      ...VALID_EV_FORM,
+      evHomeScheduleEntry: "away",
+      evHomeWindowWd: { start: "06:45", end: "18:00" },
+    });
+    expect(mapped).toMatchObject({
+      enabled: true,
+      typicalDailyKm: { WD: 40, SA: 20, SU: 10 },
+      homeWindow: {
+        WD: evWindowBounded(evClock(18, 0), evClock(6, 45)),
+        SA: evWindowBounded(evClock(10, 0), evClock(16, 0)),
+        SU: evWindowBounded(evClock(10, 0), evClock(20, 0)),
+      },
+    });
+    const home = homeClocksForEntry(
+      "away",
+      { hour: 6, minute: 45 },
+      { hour: 18, minute: 0 }
+    );
+    expect(formatHeimladenMoeglich(home.start, home.end)).toBe(
+      "Heimladen möglich: 00:00–06:45 und 18:00–24:00"
+    );
+    expect(weekdayOwnPeriodsNote(home.start, home.end)).toBe(
+      "Mo–Fr jeweils 00:00–06:45 und 18:00–24:00. Samstag und Sonntag haben eigene Ladezeiten."
+    );
+    expect(overnightEndNote("WD", home.start, home.end)).toContain(
+      "Bis 06:45 am Folgetag"
+    );
+    expect(overnightEndNote("SA", home.start, home.end) ?? "").not.toContain(
+      "Folgetag"
+    );
+    expect(readEvTimeParts("14:19")).toEqual({ hour: 14, minute: 19 });
   });
 
   it("maps workplace Nein without workplace energy fields", () => {

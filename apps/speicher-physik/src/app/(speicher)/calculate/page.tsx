@@ -13,6 +13,7 @@ import type { ReportAccessKind } from "@pv-access/core";
 
 import { SpeicherInput } from "../types/speicher";
 import {
+  SPEICHER_FIELD_INLINE_MESSAGES,
   validateInput,
   validateClientNameFields,
   type SpeicherFieldErrors,
@@ -218,6 +219,25 @@ export default function SpeicherCalculatePage({
       const next = { ...prev };
       delete next[field];
       return next;
+    });
+  };
+
+  const syncFieldError = (field: SpeicherFieldErrorKey, active: boolean) => {
+    const message = SPEICHER_FIELD_INLINE_MESSAGES[field];
+    setFieldErrors((prev) => {
+      if (!active) {
+        if (!prev[field]) return prev;
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+    setErrors((prev) => {
+      const has = prev.includes(message);
+      if (!active) return has ? prev.filter((item) => item !== message) : prev;
+      return has ? prev : [...prev, message];
     });
   };
 
@@ -669,6 +689,7 @@ export default function SpeicherCalculatePage({
             notice={notice}
             fieldErrors={fieldErrors}
             clearFieldError={clearFieldError}
+            syncFieldError={syncFieldError}
             locked={formLocked}
             submitLabel={
               calculatedFingerprint ? "Neu berechnen" : "Berechnung starten"

@@ -45,6 +45,17 @@ export const EV_FORM_COPY = {
   homeWindowTagLabel: "Tag",
   fromLabel: "Von",
   toLabel: "Bis",
+  scheduleLegend: "Angabe der Anschlusszeiten",
+  awayEntryLabel: "Wann ist das Auto unterwegs?",
+  awayAssumption:
+    "In der übrigen Zeit ist das Auto zu Hause angeschlossen.",
+  departureLabel: "Abfahrt",
+  returnLabel: "Rückkehr",
+  boundedOption: "Zeitraum",
+  awayBoundedOption: "Abfahrt und Rückkehr",
+  allDayOption: "Ganztägig zu Hause angeschlossen",
+  noneDayOption: "Keine Heimladung an diesem Tag",
+  offGridMinuteHint: "Bitte 00, 15, 30 oder 45 wählen.",
   weekdayRow: "Mo–Fr",
   saturdayRow: "Sa",
   sundayRow: "So",
@@ -127,6 +138,7 @@ export const DISABLED_EV_FORM_FIELDS: Partial<SpeicherInput> = {
   evHomeWindowWd: undefined,
   evHomeWindowSa: undefined,
   evHomeWindowSu: undefined,
+  evHomeScheduleEntry: undefined,
   evWorkplaceEnabled: undefined,
   evWorkplaceKwhPerMonth: undefined,
   evWorkplaceChargingDaysPerMonth: undefined,
@@ -182,6 +194,8 @@ export function isPresentNonNegativeNumber(
   return isPresentFiniteNumber(value) && value >= 0;
 }
 
+export const EV_QUARTER_MINUTES = [0, 15, 30, 45] as const;
+
 export function parseEvClockTime(raw: string): EvClockValue | null {
   const s = raw.trim();
   const match = /^(\d{1,2}):(\d{2})$/.exec(s);
@@ -198,6 +212,131 @@ export function parseEvClockTime(raw: string): EvClockValue | null {
     return null;
   }
   return { hour, minute };
+}
+
+/**
+ * Read whatever `HH:MM` is currently stored, including minutes off the
+ * 15-minute grid. Does not snap. Partial `HH:` / `:MM` stay partial so a
+ * dropdown can show 14:19 until the user picks a quarter hour.
+ */
+export function readEvTimeParts(
+  raw: string
+): { hour: number | null; minute: number | null } | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const full = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (full) {
+    const hour = Number.parseInt(full[1], 10);
+    const minute = Number.parseInt(full[2], 10);
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return { hour, minute };
+    }
+    return null;
+  }
+  const hourOnly = /^(\d{1,2}):$/.exec(s);
+  if (hourOnly) {
+    const hour = Number.parseInt(hourOnly[1], 10);
+    if (hour >= 0 && hour <= 23) return { hour, minute: null };
+  }
+  const minuteOnly = /^:(\d{2})$/.exec(s);
+  if (minuteOnly) {
+    const minute = Number.parseInt(minuteOnly[1], 10);
+    if (minute >= 0 && minute <= 59) return { hour: null, minute };
+  }
+  return null;
+}
+
+export function formatEvClock(time: EvClockValue): string {
+  return `${String(time.hour).padStart(2, "0")}:${String(time.minute).padStart(2, "0")}`;
+}
+
+export function homeWindowAvailability(
+  window: EvHomeWindowForm | undefined
+): "bounded" | "allDay" | "none" {
+  if (window?.availability === "allDay" || window?.availability === "none") {
+    return window.availability;
+  }
+  return "bounded";
+}
+
+export function scheduleEntryOf(
+  input: Partial<SpeicherInput>
+): "connected" | "away" {
+  return input.evHomeScheduleEntry === "away" ? "away" : "connected";
+}
+
+function clockMinutes(time: EvClockValue): number {
+  return time.hour * 60 + time.minute;
+}
+
+/**
+ * Away [departure, return) leaves the car connected on the complement.
+ * Swapping the clocks is that complement in the existing window encoding:
+ * departure before return becomes an overnight connection window.
+ */
+export function homeClocksForEntry(
+  entry: "connected" | "away",
+  start: EvClockValue,
+  end: EvClockValue
+): { start: EvClockValue; end: EvClockValue } {
+  if (entry === "away") return { start: end, end: start };
+  return { start, end };
+}
+
+/** Human intervals of a bounded connection window. End is exclusive. */
+export function formatHeimladenMoeglich(
+  start: EvClockValue,
+  end: EvClockValue
+): string {
+  const startMin = clockMinutes(start);
+  const endMin = clockMinutes(end);
+  if (endMin > startMin) {
+    return `Heimladen möglich: ${formatEvClock(start)}–${formatEvClock(end)}`;
+  }
+  const parts: string[] = [];
+  if (endMin > 0) parts.push(`00:00–${formatEvClock(end)}`);
+  if (startMin < 24 * 60) parts.push(`${formatEvClock(start)}–24:00`);
+  return `Heimladen möglich: ${parts.join(" und ")}`;
+}
+
+/**
+ * Weekday availability as the two periods inside each weekday.
+ * Hours are the connection clocks, including the complement of Abfahrt/Rückkehr.
+ * Weekend days keep their own windows. This note does not say Folgetag.
+ */
+export function weekdayOwnPeriodsNote(
+  start: EvClockValue,
+  end: EvClockValue
+): string | null {
+  if (clockMinutes(end) >= clockMinutes(start)) return null;
+  if (end.hour === 0 && end.minute === 0) return null;
+  return `Mo–Fr jeweils 00:00–${formatEvClock(end)} und ${formatEvClock(start)}–24:00. Samstag und Sonntag haben eigene Ladezeiten.`;
+}
+
+export type EvWindowDay = "WD" | "SA" | "SU";
+
+/**
+ * Overnight end is the next calendar morning only while the next day
+ * still uses this day type. Mo–Do therefore run until the end time on
+ * Di–Fr. Friday, Saturday and Sunday stop at 24:00; the next morning
+ * belongs to the next day type's own window. End 00:00 adds no morning
+ * slots, so it is not a Folgetag.
+ */
+export function overnightEndNote(
+  day: EvWindowDay,
+  start: EvClockValue,
+  end: EvClockValue
+): string | null {
+  if (end.hour === 0 && end.minute === 0) return null;
+  if (clockMinutes(end) >= clockMinutes(start)) return null;
+  const endText = formatEvClock(end);
+  if (day === "WD") {
+    return `Bis ${endText} am Folgetag (Di–Fr). Freitag endet um 24:00; Samstagmorgen folgt dem Samstagsfenster.`;
+  }
+  if (day === "SA") {
+    return `${endText} gilt am Samstagmorgen. Samstagabend endet um 24:00; Sonntagmorgen folgt dem Sonntagsfenster.`;
+  }
+  return `${endText} gilt am Sonntagmorgen. Sonntagabend endet um 24:00; Montagmorgen folgt dem Fenster Mo–Fr.`;
 }
 
 export function clocksEqual(a: EvClockValue, b: EvClockValue): boolean {
@@ -224,6 +363,8 @@ export function validateHomeWindowForm(
   window: EvHomeWindowForm | undefined
 ): EvHomeWindowValidation {
   if (window == null) return "missing";
+  const availability = homeWindowAvailability(window);
+  if (availability === "allDay" || availability === "none") return "ok";
   if (!window.start.trim() || !window.end.trim()) return "missing";
   const start = parseEvClockTime(window.start);
   const end = parseEvClockTime(window.end);
@@ -244,8 +385,14 @@ function evWindowBounded(
 }
 
 export function mapHomeWindowForm(
-  window: EvHomeWindowForm | undefined
+  window: EvHomeWindowForm | undefined,
+  entry: "connected" | "away" = "connected"
 ): EvHomeWindowValue {
+  const availability = homeWindowAvailability(window);
+  if (availability === "none") return { kind: "unavailable" };
+  if (availability === "allDay") {
+    return evWindowBounded(evClock(0, 0), evClock(24, 0));
+  }
   const start = parseEvClockTime(window?.start ?? "");
   const end = parseEvClockTime(window?.end ?? "");
   if (!start || !end) {
@@ -254,7 +401,11 @@ export function mapHomeWindowForm(
   if (clocksEqual(start, end)) {
     throw new Error("ev: home window start and end must differ");
   }
-  return evWindowBounded(evClock(start.hour, start.minute), evClock(end.hour, end.minute));
+  const home = homeClocksForEntry(entry, start, end);
+  return evWindowBounded(
+    evClock(home.start.hour, home.start.minute),
+    evClock(home.end.hour, home.end.minute)
+  );
 }
 
 /**
@@ -301,6 +452,8 @@ export function mapEvFormToCalculationInput(
       ? mapEnabledWorkplace(input)
       : { enabled: false as const };
 
+  const entry = scheduleEntryOf(input);
+
   return {
     enabled: true,
     annualKm,
@@ -313,7 +466,7 @@ export function mapEvFormToCalculationInput(
     },
     maxHomeChargePowerKw,
     homeWindow: {
-      WD: mapHomeWindowForm(input.evHomeWindowWd),
+      WD: mapHomeWindowForm(input.evHomeWindowWd, entry),
       SA: mapHomeWindowForm(input.evHomeWindowSa),
       SU: mapHomeWindowForm(input.evHomeWindowSu),
     },

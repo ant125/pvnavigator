@@ -119,14 +119,45 @@ function clockString(value: unknown): string | null {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+function clockParts(
+  value: unknown
+): { hour: number; minute: number } | null {
+  if (!isRecord(value)) return null;
+  const hour = asFiniteNumber(value.hour);
+  const minute = asFiniteNumber(value.minute);
+  if (
+    hour === undefined ||
+    minute === undefined ||
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute)
+  ) {
+    return null;
+  }
+  return { hour, minute };
+}
+
 function homeWindowForm(
   value: unknown
 ): SpeicherInput["evHomeWindowWd"] | undefined {
-  if (!isRecord(value) || value.kind !== "bounded") return undefined;
-  const start = clockString(value.start);
-  const end = clockString(value.end);
-  if (!start || !end || start === end) return undefined;
-  return { start, end };
+  if (!isRecord(value)) return undefined;
+  if (value.kind === "unavailable") {
+    return { start: "", end: "", availability: "none" };
+  }
+  if (value.kind !== "bounded") return undefined;
+  const start = clockParts(value.start);
+  const end = clockParts(value.end);
+  if (
+    start?.hour === 0 &&
+    start.minute === 0 &&
+    end?.hour === 24 &&
+    end.minute === 0
+  ) {
+    return { start: "", end: "", availability: "allDay" };
+  }
+  const startText = clockString(value.start);
+  const endText = clockString(value.end);
+  if (!startText || !endText || startText === endText) return undefined;
+  return { start: startText, end: endText };
 }
 
 function heatPumpTechnology(

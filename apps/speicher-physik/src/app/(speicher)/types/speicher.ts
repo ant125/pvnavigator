@@ -20,13 +20,21 @@ export const EV_HOME_CHARGE_POWER_KW = [2.3, 3.7, 7.4, 11, 22] as const;
 export type EvHomeChargePowerKw = (typeof EV_HOME_CHARGE_POWER_KW)[number];
 
 /**
- * Form encoding of an explicit home-charging window.
- * `start === end` is invalid and is never treated as 24 hours.
- * Times are `HH:MM` on the 15-minute grid.
+ * Form encoding of one WD/SA/SU home-charging choice.
+ *
+ * `availability` absent or `"bounded"`: `start`/`end` are `HH:MM`.
+ * In the default entry those are connection hours. When the schedule
+ * entry is `"away"`, they are departure and return; mapping turns them
+ * into the complementary connection window. `start === end` is invalid
+ * and is never 24 hours.
+ *
+ * `"allDay"` and `"none"` are explicit choices. They do not reuse
+ * `start === end`.
  */
 export type EvHomeWindowForm = {
   start: string;
   end: string;
+  availability?: "bounded" | "allDay" | "none";
 };
 
 /**
@@ -119,6 +127,15 @@ export interface SpeicherInput {
   evHomeWindowWd?: EvHomeWindowForm;
   evHomeWindowSa?: EvHomeWindowForm;
   evHomeWindowSu?: EvHomeWindowForm;
+
+  /**
+   * How bounded windows are entered. Absent means connection hours
+   * ("Zu Hause angeschlossen"). `"away"` stores departure in `start`
+   * and return in `end`; the calculation still receives the home window.
+   * Saved results hydrate back to connection hours, so an old window
+   * is not reinterpreted as a trip.
+   */
+  evHomeScheduleEntry?: "connected" | "away";
 
   /** Workplace charging. Required true/false when EV is enabled. */
   evWorkplaceEnabled?: boolean;

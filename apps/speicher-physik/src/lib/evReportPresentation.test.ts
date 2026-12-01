@@ -22,6 +22,12 @@ describe("EV window/power formatting", () => {
     expect(
       formatEvHomeWindow(evWindowBounded(evClock(18, 0), evClock(7, 0)))
     ).toBe("18:00–07:00");
+    expect(
+      formatEvHomeWindow(evWindowBounded(evClock(0, 0), evClock(24, 0)))
+    ).toBe("Ganztägig zu Hause angeschlossen");
+    expect(formatEvHomeWindow({ kind: "unavailable" })).toBe(
+      "Keine Heimladung an diesem Tag"
+    );
     expect(formatEvChargePowerKw(2.3)).toBe("2,3\u00A0kW");
     expect(formatEvChargePowerKw(11)).toBe("11\u00A0kW");
   });

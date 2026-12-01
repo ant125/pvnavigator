@@ -66,6 +66,57 @@ describe("hydrateSavedCalculationInput", () => {
     expect(mapEvFormToCalculationInput(hydrated.formData)).toEqual(stored.ev);
   });
 
+  it("reopens all-day, no-charging, and a short Sunday window unchanged", () => {
+    const form: Partial<SpeicherInput> = {
+      ...completeForm,
+      evHomeWindowWd: { start: "", end: "", availability: "allDay" },
+      evHomeWindowSa: { start: "", end: "", availability: "none" },
+      evHomeWindowSu: { start: "00:00", end: "00:30" },
+    };
+    const stored = buildHouseholdCalculationInput(form);
+    const hydrated = hydrateSavedCalculationInput(stored);
+    expect(hydrated.missing.filter((gap) => gap.id.startsWith("evHome"))).toEqual(
+      []
+    );
+    expect(hydrated.formData.evHomeWindowWd).toEqual({
+      start: "",
+      end: "",
+      availability: "allDay",
+    });
+    expect(hydrated.formData.evHomeWindowSa).toEqual({
+      start: "",
+      end: "",
+      availability: "none",
+    });
+    expect(hydrated.formData.evHomeWindowSu).toEqual({
+      start: "00:00",
+      end: "00:30",
+    });
+    expect(hydrated.formData.evHomeScheduleEntry).toBeUndefined();
+    expect(hydrated.formData.evTypicalDailyKmWd).toBe(40);
+    expect(mapEvFormToCalculationInput(hydrated.formData)).toEqual(stored.ev);
+  });
+
+  it("reopens a trip entry as the connection window that was calculated", () => {
+    const form: Partial<SpeicherInput> = {
+      ...completeForm,
+      evHomeScheduleEntry: "away",
+      evHomeWindowWd: { start: "06:45", end: "18:00" },
+    };
+    const stored = buildHouseholdCalculationInput(form);
+    const hydrated = hydrateSavedCalculationInput(stored);
+    expect(hydrated.formData.evHomeScheduleEntry).toBeUndefined();
+    expect(hydrated.formData.evHomeWindowWd).toEqual({
+      start: "18:00",
+      end: "06:45",
+    });
+    expect(hydrated.formData.evTypicalDailyKmWd).toBe(form.evTypicalDailyKmWd);
+    expect(mapEvFormToCalculationInput(hydrated.formData)).toEqual(stored.ev);
+    expect(mapEvFormToCalculationInput(form)).toEqual(
+      mapEvFormToCalculationInput(hydrated.formData)
+    );
+  });
+
   it("restores a frozen client name without treating older calculations as incomplete", () => {
     const stored = {
       ...buildHouseholdCalculationInput(completeForm),
