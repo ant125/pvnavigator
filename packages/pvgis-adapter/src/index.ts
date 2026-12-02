@@ -180,16 +180,18 @@ export type BerlinLocalParts = {
   hour: number;
 };
 
+const berlinLocalPartsFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Berlin",
+  hourCycle: "h23",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+});
+
 /** Convert a UTC instant to Europe/Berlin civil calendar parts. */
 export function utcMsToBerlinLocalParts(utcMs: number): BerlinLocalParts {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Berlin",
-    hourCycle: "h23",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-  }).formatToParts(new Date(utcMs));
+  const parts = berlinLocalPartsFormat.formatToParts(new Date(utcMs));
 
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((p) => p.type === type)?.value);
