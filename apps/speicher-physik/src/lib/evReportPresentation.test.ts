@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evWindowBounded,
   evClock,
+  EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID,
 } from "@ev-profile/loader";
 import { commuterEvInput } from "@/test/evFixtures";
 import {
@@ -57,6 +58,9 @@ describe("deriveEvReportView", () => {
     expect(byLabel["maximale Heimladeleistung"]).toBe("11\u00A0kW");
     expect(byLabel["Ladefenster Montag–Freitag"]).toBe("18:00–07:00");
     expect(byLabel["Ladefenster Samstag"]).toBe("10:00–16:00");
+    expect(byLabel["Ladefenster Sonntag"]).not.toContain(
+      "Angenommene Ladezeit"
+    );
     expect(byLabel["Laden am Arbeitsplatz"]).toBe("Ja");
     expect(byLabel["kWh / Monat"]).toBe("80\u00A0kWh / Monat");
     expect(byLabel["Ladetage / Monat"]).toBe("8\u00A0Tage / Monat");
@@ -78,5 +82,39 @@ describe("deriveEvReportView", () => {
     expect(
       view.derivedRows.some((row) => row.label.includes("deklariert"))
     ).toBe(false);
+    expect(
+      view.derivedRows.some((row) => row.label.includes("Nicht gedeckter"))
+    ).toBe(false);
+  });
+
+  it("labels a new all-day window and shows unmet driving energy", () => {
+    const window = evWindowBounded(evClock(0, 0), evClock(24, 0));
+    const evInput = commuterEvInput({
+      annualKm: 15 * 365,
+      typicalDailyKm: { WD: 15, SA: 15, SU: 15 },
+      workplace: { enabled: false },
+      homeWindow: { WD: window, SA: window, SU: window },
+    });
+    const year = resolveEvLoadComponentForYear({ evInput, year: 2018 });
+    expect(year.meta.methodologySourceIds).toContain(
+      EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID
+    );
+    year.meta.drivingUnservedKwh = 4.5;
+    const ev = buildEvCalculationMeta(
+      { 2018: year.meta },
+      [2018],
+      evInput
+    );
+    const view = deriveEvReportView(ev);
+    const byLabel = Object.fromEntries(
+      view.inputRows.map((row) => [row.label, row.value])
+    );
+    expect(byLabel["Ladefenster Montag–Freitag"]).toBe(
+      "Ganztägig zu Hause angeschlossen. Angenommene Ladezeit: 11:00–16:00 Uhr"
+    );
+    const unmet = view.derivedRows.find(
+      (row) => row.label === "Nicht gedeckter Fahrenergiebedarf"
+    );
+    expect(unmet?.valueKwh).toBe(4.5);
   });
 });

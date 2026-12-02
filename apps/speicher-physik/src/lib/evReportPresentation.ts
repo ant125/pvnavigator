@@ -3,11 +3,13 @@
  * Reads typed EvCalculationMeta only. No EV physics, no form-state fallback.
  */
 
+import { EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID } from "@ev-profile/loader";
 import type {
   EvCalculationMeta,
   EvHomeWindow,
   EvProfileMeta,
 } from "@/load/resolveEvLoadComponent";
+import { EV_FORM_COPY } from "@/app/(speicher)/utils/evForm";
 import { formatQuantityDe } from "./formatQuantityDe";
 
 export type EvReportInputRow = {
@@ -48,14 +50,19 @@ function formatClock(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-export function formatEvHomeWindow(window: EvHomeWindow): string {
-  if (window.kind === "unavailable") return "Keine Heimladung an diesem Tag";
-  if (
+function isAllDayWindow(window: EvHomeWindow): boolean {
+  return (
+    window.kind === "bounded" &&
     window.start.hour === 0 &&
     window.start.minute === 0 &&
     window.end.hour === 24 &&
     window.end.minute === 0
-  ) {
+  );
+}
+
+export function formatEvHomeWindow(window: EvHomeWindow): string {
+  if (window.kind === "unavailable") return "Keine Heimladung an diesem Tag";
+  if (isAllDayWindow(window)) {
     return "Ganztägig zu Hause angeschlossen";
   }
   const end =
@@ -63,6 +70,17 @@ export function formatEvHomeWindow(window: EvHomeWindow): string {
       ? "24:00"
       : formatClock(window.end.hour, window.end.minute);
   return `${formatClock(window.start.hour, window.start.minute)}–${end}`;
+}
+
+function formatReportedHomeWindow(
+  window: EvHomeWindow,
+  usesAssumedChargeWindow: boolean
+): string {
+  const base = formatEvHomeWindow(window);
+  if (usesAssumedChargeWindow && isAllDayWindow(window)) {
+    return `${base}. ${EV_FORM_COPY.allDayAssumedCharge}`;
+  }
+  return base;
 }
 
 function yearIndependent<T>(
@@ -117,6 +135,9 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
     (a, b) => a === b,
     "maxHomeChargePowerKw"
   );
+  const usesAssumedChargeWindow = ev.methodologySourceIds.includes(
+    EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID
+  );
   const windows = yearIndependent(
     ev,
     (meta) => meta.windows,
@@ -169,15 +190,15 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
     },
     {
       label: "Ladefenster Montag–Freitag",
-      value: formatEvHomeWindow(windows.WD),
+      value: formatReportedHomeWindow(windows.WD, usesAssumedChargeWindow),
     },
     {
       label: "Ladefenster Samstag",
-      value: formatEvHomeWindow(windows.SA),
+      value: formatReportedHomeWindow(windows.SA, usesAssumedChargeWindow),
     },
     {
       label: "Ladefenster Sonntag",
-      value: formatEvHomeWindow(windows.SU),
+      value: formatReportedHomeWindow(windows.SU, usesAssumedChargeWindow),
     },
     {
       label: "Laden am Arbeitsplatz",
@@ -202,6 +223,12 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
     );
   }
 
+  let unservedKwh = 0;
+  for (const year of ev.years) {
+    unservedKwh += ev.byYear[year]?.drivingUnservedKwh ?? 0;
+  }
+  unservedKwh /= ev.years.length;
+
   const derivedRows: EvReportDerivedRow[] = [
     {
       label: "Jährlicher EV-Energiebedarf",
@@ -216,6 +243,12 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
       valueKwh: ev.averageHomeChargedKwh,
     },
   ];
+  if (unservedKwh > 1e-6) {
+    derivedRows.push({
+      label: "Nicht gedeckter Fahrenergiebedarf",
+      valueKwh: unservedKwh,
+    });
+  }
 
   return {
     inputRows,

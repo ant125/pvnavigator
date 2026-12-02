@@ -54,6 +54,7 @@ export const EV_FORM_COPY = {
   boundedOption: "Zeitraum",
   awayBoundedOption: "Abfahrt und Rückkehr",
   allDayOption: "Ganztägig zu Hause angeschlossen",
+  allDayAssumedCharge: "Angenommene Ladezeit: 11:00–16:00 Uhr",
   noneDayOption: "Keine Heimladung an diesem Tag",
   offGridMinuteHint: "Bitte 00, 15, 30 oder 45 wählen.",
   weekdayRow: "Mo–Fr",

@@ -14,6 +14,10 @@ import { assertEvConservation, assertEvProfileBounds } from "./invariants";
 import { normalizeDrivingDistances } from "./normalize";
 import { solveCyclicEvYear } from "./solver";
 import { validateEvProfileInput } from "./validate";
+import {
+  EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID,
+  isAllDayHomeWindow,
+} from "./ordinaryAllDay";
 import { countAvailableSlots, materializeHomeAvailability } from "./windows";
 import {
   declaredWorkplaceKwh,
@@ -25,6 +29,23 @@ import type {
   EvProfile15MinResult,
   EvProfileMeta,
 } from "./types";
+
+function ordinaryMethodologySourceIds(
+  input: CreateEvProfileInput
+): readonly string[] {
+  const { WD, SA, SU } = input.homeWindow;
+  if (
+    isAllDayHomeWindow(WD) ||
+    isAllDayHomeWindow(SA) ||
+    isAllDayHomeWindow(SU)
+  ) {
+    return [
+      ...EV_METHODOLOGY_SOURCE_IDS,
+      EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID,
+    ];
+  }
+  return EV_METHODOLOGY_SOURCE_IDS;
+}
 
 function cloneWindow(window: CreateEvProfileInput["homeWindow"]["WD"]) {
   if (window.kind === "bounded") {
@@ -90,7 +111,7 @@ export function createEvProfile(input: CreateEvProfileInput): EvProfile15MinResu
   const meta: EvProfileMeta = {
     year: input.year,
     modelVersion: EV_MODEL_VERSION,
-    methodologySourceIds: EV_METHODOLOGY_SOURCE_IDS,
+    methodologySourceIds: ordinaryMethodologySourceIds(input),
     calendarRemap: true,
     leapDayOmitted: isLeapYear(input.year),
     timeStepHours: EV_TIME_STEP_HOURS,

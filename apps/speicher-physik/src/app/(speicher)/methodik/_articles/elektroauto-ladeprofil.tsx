@@ -847,10 +847,22 @@ export function ElektroautoLadeprofilArticle({
             bedeuten nicht eine Verfügbarkeit über 24 Stunden.
           </MethodikP>
           <MethodikP>
-            Ganztägig zu Hause angeschlossen ist das Fenster 00:00–24:00 und
-            umfasst 96 Viertelstunden. Keine Heimladung an diesem Tag lässt
-            alle 96 Viertelstunden ungenutzt. Ein Sonntagsfenster 00:00–00:30
-            umfasst nur die zwei Viertelstunden bis 00:30.
+            Ganztägig zu Hause angeschlossen bedeutet, dass das Auto den
+            ganzen Kalendertag zu Hause steht. Dafür wird keine weitere
+            Uhrzeit abgefragt. Die Heimladung neuer Berechnungen ist die
+            sichtbare angenommene Ladezeit 11:00–16:00 Uhr. Die
+            Tagesfahrenergie wird einmal unmittelbar vor 11:00 vom
+            fortlaufenden Fahrzeugpuffer abgezogen. Das ist eine Buchung der
+            Tageskilometer, keine beobachtete Abfahrt, und sie löst um 00:00
+            keine Ladung aus. Von 16:00 bis zum nächsten 11:00 bleibt der
+            Ladezustand unverändert. PV und Netz für diese geplante Last
+            folgen der normalen Energiebilanz: der Heimspeicher sieht die
+            Heimladung als Haushaltslast. Ein bekanntes Rückkehrfenster beginnt
+            die Ladung am Anschluss und darf sie fortsetzen, solange das Auto
+            angeschlossen bleibt. Keine Heimladung an diesem Tag lässt alle
+            96 Viertelstunden ungenutzt. Ein Sonntagsfenster 00:00–00:30
+            umfasst nur die zwei Viertelstunden bis 00:30. Fehlt Energie für
+            die Fahrt, bleibt der nicht gedeckte Fahrenergiebedarf sichtbar.
           </MethodikP>
           <MethodikP>
             Ein Fenster über Mitternacht gilt an jedem Tag desselben Typs.

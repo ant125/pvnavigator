@@ -197,6 +197,8 @@ describe("EvInputSection compact layout", () => {
     expect(minuteSelect).toContain("<option value=\"45\">45</option>");
     expect(html).toContain("Bitte 00, 15, 30 oder 45 wählen.");
     expect(html).toContain("Ganztägig zu Hause angeschlossen");
+    expect(html).toContain("Angenommene Ladezeit: 11:00–16:00 Uhr");
+    expect(html).not.toContain('id="evHomeWindowSu-start"');
   });
 
   it("shows the home-charging complement for a weekday trip", () => {

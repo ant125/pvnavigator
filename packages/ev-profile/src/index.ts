@@ -22,6 +22,15 @@ export {
   EV_TIME_STEP_HOURS,
 } from "./constants";
 export { createEvProfile } from "./createEvProfile";
+export {
+  EV_ALL_DAY_ASSUMED_CHARGE_END_SLOT,
+  EV_ALL_DAY_ASSUMED_CHARGE_SOURCE_ID,
+  EV_ALL_DAY_ASSUMED_CHARGE_START_SLOT,
+  dayIsFullyConnected,
+  isAllDayHomeWindow,
+  ordinaryEventSlot,
+  ordinarySlotAcceptsHomeCharge,
+} from "./ordinaryAllDay";
 export { EvProfileError } from "./errors";
 export { preflightEvProfile } from "./preflight";
 export {

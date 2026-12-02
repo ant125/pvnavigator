@@ -5,6 +5,11 @@ import {
   EV_TIME_STEP_HOURS,
 } from "./constants";
 import { infeasible } from "./errors";
+import {
+  dayIsFullyConnected,
+  ordinaryEventSlot,
+  ordinarySlotAcceptsHomeCharge,
+} from "./ordinaryAllDay";
 import type { EvAvailability, EvYearPass } from "./types";
 
 export type SimulateEvYearInput = {
@@ -96,15 +101,27 @@ export function simulateEvYearPass(input: SimulateEvYearInput): EvYearPass {
   for (let dayIndex = 0; dayIndex < dailyKm.length; dayIndex++) {
     const demand = (dailyKm[dayIndex] * consumptionKwhPer100Km) / 100;
     const offer = workplaceOfferByDay[dayIndex] ?? 0;
-    const eventSlot = availability.eventBoundarySlot[dayIndex];
     const offset = dayIndex * EV_SLOTS_PER_DAY;
+    const fullDay = dayIsFullyConnected(availability.mask, dayIndex);
+    const eventSlot = ordinaryEventSlot(
+      availability.eventBoundarySlot[dayIndex],
+      fullDay
+    );
 
     for (let slot = 0; slot < EV_SLOTS_PER_DAY; slot++) {
       if (slot === eventSlot) {
         applyDrive(demand);
         applyWorkplace(offer);
       }
-      applyHome(offset + slot);
+      if (
+        ordinarySlotAcceptsHomeCharge(
+          slot,
+          availability.mask[offset + slot],
+          fullDay
+        )
+      ) {
+        applyHome(offset + slot);
+      }
       if (energy < minEnergyKwh) minEnergyKwh = energy;
       if (energy > maxEnergyKwh) maxEnergyKwh = energy;
     }

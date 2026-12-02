@@ -462,7 +462,7 @@ For each civil day \(D\):
    - then the workplace charging event, if that date is a selected workplace charging day.
 4. After those abstract state transitions, vehicle energy is available to the subsequent real home-charging slots.
 
-There is no full-day special state in EV v1. Every modelled day uses an explicit same-day or overnight home-charging window. `start == end` is invalid and is never treated as 24 hours.
+A full civil day is the explicit window 00:00–24:00. `start == end` is invalid and is never treated as 24 hours. Ordinary charging on that full day does not write a load in every connected slot. See “Assumed daytime window for all-day availability” below. A known return or other bounded window is unchanged: charging starts at plug-in and fills free capacity while the car stays connected.
 
 If the first slot of the civil day is unavailable (typical same-day window such as 10:00–16:00):
 
@@ -489,7 +489,7 @@ For a day-type window:
 - `start > end` → overnight wrap: `[start, 24:00)` plus `[00:00, end)`
 - `start == end` is invalid and must **not** implicitly mean 24 hours
 
-There is no full-day helper or encoding in EV v1. Customers who can charge during daytime enter an explicit daytime window such as 10:00–16:00.
+Customers who can charge during a known part of the day enter that window, for example 10:00–16:00 or a return at 18:00. The full-day choice is the window 00:00–24:00; its ordinary charging schedule is the assumed window below.
 
 Continuity across midnight exists only when the next civil day’s own availability also contains the corresponding morning slots.
 
@@ -503,7 +503,23 @@ Home charging:
 - charges only into free usable EV battery capacity
 - is the only EV energy written into the household load profile
 
-There is no PV-aware or tariff-aware dispatch.
+There is no PV-aware or tariff-aware dispatch in ordinary charging.
+
+#### Assumed daytime window for all-day availability
+
+When a day type is home for the whole civil day (00:00–24:00), a new ordinary calculation does not ask for another clock time. The visible assumption is the charging window 11:00–16:00. The customer label is `Angenommene Ladezeit: 11:00–16:00 Uhr`.
+
+That window is a scheduled home-charging load. It is not an inferred departure and it is not PV-surplus control. Home-charging energy is written only on the quarter-hours from 11:00 inclusive to 16:00 exclusive, up to `maxHomeChargePowerKw * 0.25` and free usable capacity.
+
+The day's driving energy, from that day's mileage, is subtracted once from the continuous vehicle buffer immediately before 11:00. Workplace energy for that day, if one is due, is applied at the same step. This subtraction is an accounting boundary for the day's kilometres. It is not an observed departure, and it does not open a charging slot at 00:00. From 16:00 until the next day's 11:00, including midnight, vehicle energy is unchanged and the home-charging load is zero.
+
+PV and grid for this load follow the normal stationary-battery balance. The EV load is part of household load, so the battery may discharge to cover it and is charged only after that load.
+
+A known return stays on the plug-in rule. Ordinary charging starts when the connection window starts and may continue past midnight only while that plug-in session is still connected and the vehicle still has free capacity. Midnight itself is not the trigger.
+
+If the buffer cannot supply the day's driving energy, the unmet kilowatt-hours stay on `drivingUnservedKwh`. The year solver then refuses the profile, and the calculation shows that the demand cannot be covered.
+
+Stored reports whose EV metadata does not cite `ev-v1-all-day-assumed-charge-window` keep the profile that was calculated. Opening them does not recompute.
 
 #### Vehicle battery energy buffer
 

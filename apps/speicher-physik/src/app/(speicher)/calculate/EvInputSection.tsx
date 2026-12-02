@@ -807,9 +807,14 @@ function HomeWindowRow({
             </div>
           </div>
         ) : (
-          <p className="border-t border-line px-2 py-1.5 text-sm text-ink">
-            {choiceLabel}
-          </p>
+          <div className="border-t border-line px-2 py-1.5">
+            <p className="text-sm text-ink">{choiceLabel}</p>
+            {availability === "allDay" ? (
+              <p className="mt-1 text-sm text-ink">
+                {EV_FORM_COPY.allDayAssumedCharge}
+              </p>
+            ) : null}
+          </div>
         )}
         {weekdayPeriods ? (
           <p id={noteId} className={`${FORM_HELP} px-2 py-1`}>
