@@ -164,6 +164,21 @@ describe("buildPdfYearPages", () => {
     expect(pages!.days[0].batteryMaxKw).toBe(pages!.days[1].batteryMaxKw);
   });
 
+  it("uses the new 5 kW limit for a 9 kWh result saved with model 1.2.0", () => {
+    const document = documentFrom(() => undefined, true);
+    document.batteryModelVersion = "1.2.0";
+    const pages = buildPdfYearPages({
+      document,
+      solar: null,
+      citationNumbers: numbers,
+      heatPumpMethodologySourceId: null,
+      hasRecommendation: true,
+      recommendedPlanningSize: 9,
+      recommendedTechnicalSize: 7,
+    });
+    expect(pages?.days.map((day) => day.powerLimitKw)).toEqual([5, 5]);
+  });
+
   it("labels a single stored day as one example and does not invent the other", () => {
     const document = documentFrom(() => undefined, true);
     document.days = document.days.filter((day) => !(day.month === 6 && day.day === 20));

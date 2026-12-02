@@ -80,7 +80,7 @@ const speicherGrenz: SpeicherGrenzPayload = {
   averageSelfConsumptionWithoutStorageKwh: 1800,
   averagePvYieldKwhAnnual: 9500,
   averageLoadKwhAnnual: 4000,
-  batteryModelVersion: "1.1.0",
+  batteryModelVersion: "1.2.0",
 };
 
 const robustness: WpuqRobustnessPayload = {

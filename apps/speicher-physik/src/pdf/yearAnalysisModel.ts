@@ -31,7 +31,7 @@
  * quarter-hours / 1 h. Charge and discharge are summed separately.
  */
 
-import { resolveHybridBatteryPowerLimitKw } from "../../../../packages/pv-core";
+import { BATTERY_MODEL_VERSION, resolveHybridBatteryPowerLimitKw } from "../../../../packages/pv-core";
 import {
   aggregateIntervalsToHourRows,
   scaleForRows,
@@ -562,7 +562,10 @@ export function buildPdfYearPages(args: BuildArgs): PdfYearPages | null {
     solar: solarOrNull(args.solar, document.weatherYear, entry.day.month, entry.day.day),
   }));
   const dummyLimit = showStorage
-    ? resolveHybridBatteryPowerLimitKw(document.technicalCapacityKwh)
+    ? resolveHybridBatteryPowerLimitKw(
+        document.technicalCapacityKwh,
+        document.batteryModelVersion === BATTERY_MODEL_VERSION ? "current" : "legacy",
+      )
     : 0;
   const scaleRows = prepared.flatMap((entry) => entry.rows);
   const shared = scaleForRows(

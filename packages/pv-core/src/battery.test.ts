@@ -48,23 +48,17 @@ describe("frozen DEFAULT_BATTERY_SPEC production model 1.0.0", () => {
     expect(resolveHybridBatteryPowerLimitKw(4)).toBe(2.5);
   });
 
-  it("locks the complete hybrid power curve 5–30 kWh", () => {
+  it("uses the same 5 kW cap at all sizes from 6 to 30 kWh", () => {
     expect(resolveHybridBatteryPowerLimitKw(5)).toBe(2.5);
-    for (let c = 6; c <= 9; c++) {
-      expect(resolveHybridBatteryPowerLimitKw(c)).toBe(3.5);
-    }
-    for (let c = 10; c <= 15; c++) {
-      expect(resolveHybridBatteryPowerLimitKw(c)).toBe(5.0);
-    }
-    for (let c = 16; c <= 30; c++) {
-      expect(resolveHybridBatteryPowerLimitKw(c)).toBe(6.0);
+    for (let capacity = 6; capacity <= 30; capacity++) {
+      expect(resolveHybridBatteryPowerLimitKw(capacity)).toBe(5);
     }
   });
 });
 
 describe("BATTERY_MODEL_VERSION", () => {
-  it("is the single canonical 1.1.0 literal and is returned by DEFAULT simulations", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.1.0");
+  it("is the single canonical 1.2.0 literal and is returned by DEFAULT simulations", () => {
+    expect(BATTERY_MODEL_VERSION).toBe("1.2.0");
     const result = calculateBatterySimulation(
       constantProfile(0),
       constantProfile(0),
@@ -73,7 +67,7 @@ describe("BATTERY_MODEL_VERSION", () => {
       0
     );
     expect(result.batteryModelVersion).toBe(BATTERY_MODEL_VERSION);
-    expect(result.batteryModelVersion).toBe("1.1.0");
+    expect(result.batteryModelVersion).toBe("1.2.0");
   });
 });
 

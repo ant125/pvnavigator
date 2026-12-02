@@ -89,7 +89,7 @@ Die **Produktionssimulation** erfolgt in 15-Minuten-Schritten. Jedes modellierte
 - Wärmepumpe: Luft/Wasser über gemessene 15-Minuten-Referenzprofile (ThermBuild), Wasser/Wasser über das gemessene WPuQ-Referenzprofil, jeweils gleichmäßig auf die eingegebene Jahres-kWh skaliert. Gemeinsames Skalierungsprinzip: [Load Profile Scaling Principle](#load-profile-scaling-principle).
 - Elektroauto (EV v1): generiertes zustandsbehaftetes Heimladeprofil, separat für jedes Wetterjahr (35.040 Schritte). Nur die Heimladung geht in die Haushaltslast. Arbeitsplatzladung erscheint nicht im Lastprofil. Keine gemessene Template-Skalierung. Siehe [2.4 Electric Vehicle](#24-electric-vehicle).
 - Merge: indexweise, alle Komponenten müssen dieselbe Länge haben (kein Mix 8760 + 35040).
-- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.1.0`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.1.0`.
+- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.2.0`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.1.0`.
 - Stundenhelfer (BDEW hourly, `createHeatPumpComponent` 8760) bleiben für Regression/Rollback.
 
 ---
@@ -1306,7 +1306,7 @@ Die Analyse unterscheidet drei Begriffe:
    mit `PLANNING_REMAINING_CAPACITY_FRACTION = 0.80` in
    `apps/speicher-physik/src/lib/speicherRecommendation.ts`.
 
-   Aufrundung erfolgt mit `Math.ceil` in ganzen kWh. Bei technischer Größe 0 bleibt die empfohlene Anfangskapazität 0. 80 % von der Anfangskapazität ist die planerische Restkapazität nach 10 Jahren. Das ist keine simulierte Alterung. Die Energiekennzahlen eines neuen Berichts (`speicher-grenze-result/v3`) werden für die Anfangskapazität gelesen, wenn diese Kapazität im Sweep liegt. Liegt sie außerhalb, werden die Kennzahlen nicht durch eine andere Größe ersetzt. Gespeicherte v2-Berichte lesen die Kennzahlen weiter an der eingefrorenen technischen Speichergrenze. `BATTERY_MODEL_VERSION` bleibt 1.1.0.
+   Aufrundung erfolgt mit `Math.ceil` in ganzen kWh. Bei technischer Größe 0 bleibt die empfohlene Anfangskapazität 0. 80 % von der Anfangskapazität ist die planerische Restkapazität nach 10 Jahren. Das ist keine simulierte Alterung. Die Energiekennzahlen eines neuen Berichts (`speicher-grenze-result/v3`) werden für die Anfangskapazität gelesen, wenn diese Kapazität im Sweep liegt. Liegt sie außerhalb, werden die Kennzahlen nicht durch eine andere Größe ersetzt. Gespeicherte v2-Berichte lesen die Kennzahlen weiter an der eingefrorenen technischen Speichergrenze.
 
 3. **Wirtschaftlich optimale Speichergröße**
    Wird in SpeicherGrenze **nicht** berechnet. Dafür wären unter anderem
@@ -1572,7 +1572,7 @@ Der kostenlose SpeicherGrenze-Pfad ruft das Kernel mit `includeHourly: false` au
 ```
 PhysicalKernelResult
   meta
-    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.1.0)
+    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.2.0)
     kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.1.0)
     timeStepHours             (Produktion: 0.25)
     timeStepMinutes           (Produktion: 15)
@@ -1678,7 +1678,7 @@ Registrierung und Datenbank sind nicht Teil von Phase 3. `PhysicalKernelResult` 
 | Anfangs-SoC ohne Reserve | 0 | kWh | Kaltstart jedes Wetterjahres |
 | Anfangs-SoC mit Reserve \(R\) | \(\mathrm{minSoc} \times C\) | kWh | `minSoc = clamp(R/C, 0, maxSoc)`; geschützte Startenergie |
 | Standard-Notstromreserve | 0 | kWh | Optional über das Formular veränderbar |
-| Modellversion | `1.1.0` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
+| Modellversion | `1.2.0` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
 
 ### Roundtrip-Produkt (nur Wandlung)
 
@@ -1719,16 +1719,12 @@ Das Modell verwendet den Monatsmittelwert:
 | Nutzbare Speicherkapazität | Maximale Ladeleistung | Maximale Entladeleistung |
 |---|---:|---:|
 | ≤ 5 kWh | 2.5 kW | 2.5 kW |
-| > 5 und < 10 kWh | 3.5 kW | 3.5 kW |
-| 10–15 kWh | 5.0 kW | 5.0 kW |
-| > 15 kWh | 6.0 kW | 6.0 kW |
+| > 5 kWh | 5.0 kW | 5.0 kW |
 
-Im Produktions-Sweep bedeutet das:
-
-- 3–5 kWh → 2.5 kW
-- 6–9 kWh → 3.5 kW
-- 10–15 kWh → 5.0 kW
-- 16–30 kWh → 6.0 kW
+Im Produktions-Sweep gilt ab Batteriemodell 1.2.0 für 3–5 kWh ein Limit von
+2.5 kW und für 6–30 kWh ein Limit von 5.0 kW. Gespeicherte Berichte aus
+älteren Modellen behalten ihre berechneten Werte und die damalige Angabe
+zur Leistung im PDF.
 
 Weitere Regeln:
 
@@ -1821,7 +1817,7 @@ Implementierungsdetails:
 
 Aktueller Stand:
 
-- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.1.0"` in
+- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.2.0"` in
   `packages/pv-core/src/battery.ts` (einzige Produktions-Literalquelle).
 - Die Version wird mit Simulationsergebnissen zurückgegeben:
   - `BatterySimulationResult.batteryModelVersion`

@@ -74,7 +74,7 @@ export const DEFAULT_BATTERY_SPEC: BatterySpec = {
  * Power limits and self-discharge compound per quarter-hour step.
  * Efficiencies and dispatch priority are unchanged from 1.0.0.
  */
-export const BATTERY_MODEL_VERSION = "1.1.0" as const;
+export const BATTERY_MODEL_VERSION = "1.2.0" as const;
 
 export type BatterySimulationHourlyOptions = {
   /**

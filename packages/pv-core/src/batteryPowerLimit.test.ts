@@ -5,13 +5,17 @@ import {
 } from "./batteryPowerLimit";
 
 describe("resolveHybridBatteryPowerLimitKw", () => {
-  it("uses the indicative hybrid bins", () => {
+  it("uses one 5 kW step above 5 kWh", () => {
     expect(resolveHybridBatteryPowerLimitKw(5)).toBe(2.5);
-    expect(resolveHybridBatteryPowerLimitKw(5.1)).toBe(3.5);
-    expect(resolveHybridBatteryPowerLimitKw(9.9)).toBe(3.5);
-    expect(resolveHybridBatteryPowerLimitKw(10)).toBe(5.0);
-    expect(resolveHybridBatteryPowerLimitKw(15)).toBe(5.0);
-    expect(resolveHybridBatteryPowerLimitKw(15.1)).toBe(6.0);
+    expect(resolveHybridBatteryPowerLimitKw(5.1)).toBe(5);
+    expect(resolveHybridBatteryPowerLimitKw(30)).toBe(5);
+  });
+
+  it("preserves the former limits for saved reports", () => {
+    expect(resolveHybridBatteryPowerLimitKw(5, "legacy")).toBe(2.5);
+    expect(resolveHybridBatteryPowerLimitKw(9, "legacy")).toBe(3.5);
+    expect(resolveHybridBatteryPowerLimitKw(10, "legacy")).toBe(5);
+    expect(resolveHybridBatteryPowerLimitKw(16, "legacy")).toBe(6);
   });
 });
 

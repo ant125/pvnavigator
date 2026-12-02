@@ -21,12 +21,15 @@ export interface BatteryPowerLimitFields {
  * not a manufacturer-specific datasheet. Used when neither kW nor C-rate overrides are set.
  */
 export function resolveHybridBatteryPowerLimitKw(
-  storageSizeKwh: number
+  storageSizeKwh: number,
+  curve: "current" | "legacy" = "current"
 ): number {
   if (storageSizeKwh <= 5) return 2.5;
-  if (storageSizeKwh > 5 && storageSizeKwh < 10) return 3.5;
-  if (storageSizeKwh >= 10 && storageSizeKwh <= 15) return 5.0;
-  return 6.0;
+  if (curve === "legacy") {
+    if (storageSizeKwh < 10) return 3.5;
+    if (storageSizeKwh > 15) return 6.0;
+  }
+  return 5.0;
 }
 
 function resolveChargePowerKw(
