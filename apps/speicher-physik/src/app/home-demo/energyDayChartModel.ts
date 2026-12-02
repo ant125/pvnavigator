@@ -29,6 +29,8 @@ export type EnergyDayChartRow = {
   endLabel: string;
   pv: number;
   load: number;
+  /** Highest 15-minute average load within a displayed hour, in kW. */
+  loadPeakKw?: number;
   charge: number;
   discharge: number;
   soc: number;
@@ -176,6 +178,7 @@ export function aggregateIntervalsToHourRows(
     }
     let pvKwh = 0;
     let loadKwh = 0;
+    let loadPeakKw = 0;
     let chargeKwh = 0;
     let dischargeKwh = 0;
     let importKwh = 0;
@@ -187,6 +190,7 @@ export function aggregateIntervalsToHourRows(
     for (const step of steps) {
       pvKwh += step.pvKwh;
       loadKwh += step.loadKwh;
+      loadPeakKw = Math.max(loadPeakKw, kwhToKw(step.loadKwh));
       chargeKwh += step.batteryChargeKwh;
       dischargeKwh += step.batteryDischargeKwh;
       importKwh += step.gridImportKwh;
@@ -206,6 +210,7 @@ export function aggregateIntervalsToHourRows(
       endLabel: timeLabel(start + STEPS_PER_HOUR_15),
       pv: kwhToKw(pvKwh, HOUR_DURATION_HOURS),
       load: kwhToKw(loadKwh, HOUR_DURATION_HOURS),
+      loadPeakKw,
       charge: kwhToKw(chargeKwh, HOUR_DURATION_HOURS),
       discharge: kwhToKw(dischargeKwh, HOUR_DURATION_HOURS),
       soc: socFractionToPercent(last.soc),

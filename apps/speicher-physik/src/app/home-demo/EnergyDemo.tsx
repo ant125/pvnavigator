@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import type {
   TechnicalDayLoadComponentsMeta,
@@ -115,7 +115,34 @@ export default function EnergyDemo({
     : source.kind === "result"
       ? `${source.profiles.days[season].label} · Wetterjahr ${source.profiles.weatherYear} · ${intervalCount} Intervalle`
       : "Modellbeispiel · 24 Stunden · 96 Intervalle";
-  const batteryCaption = `Batterie · + Laden / − Entladen · max. ${formatChartTick(scale.batteryMaxKw)} kW`;
+  const batteryScale = formatChartTick(scale.batteryMaxKw);
+  const batteryCaption = isResult
+    ? `Batterie · + Laden / − Entladen · Skala ±${batteryScale} kW`
+    : `Batterie · + Laden / − Entladen · max. ${batteryScale} kW`;
+  const loadPeakKw = row.loadPeakKw;
+  const hourlyFlow = loadPeakKw != null;
+  const intervalFacts = loadPeakKw != null
+    ? [
+        ["PV · Ø der Stunde", `${formatChartKw(row.pv)} kW`],
+        ["Verbrauch · Ø der Stunde", `${formatChartKw(row.load)} kW`],
+        ["Verbrauchsspitze (15 Min.)", `${formatChartKw(loadPeakKw)} kW`],
+        ["Speicherladung", `${formatChartKw(row.charge)} kWh`],
+        ["Speicherentladung", `${formatChartKw(row.discharge)} kWh`],
+        ["SOC · Stundenende", `${formatChartKw(row.soc)} %`],
+      ]
+    : [
+        ["PV", `${formatChartKw(row.pv)} kW`],
+        ["Verbrauch", `${formatChartKw(row.load)} kW`],
+        [
+          row.charge > 0
+            ? "Batterie · Laden"
+            : row.discharge > 0
+              ? "Batterie · Entladen"
+              : "Batterie · Ruhe",
+          `${formatChartKw(row.charge || row.discharge)} kW`,
+        ],
+        ["SOC · Intervallende", `${formatChartKw(row.soc)} %`],
+      ];
   const loadMeta = storedDay
     ? storedDay.loadComponents
     : source.kind === "result"
@@ -276,16 +303,26 @@ export default function EnergyDemo({
             stroke="var(--color-line-strong)"
           />
           {rows.map((r, i) => (
-            <rect
-              key={i}
-              x={x(i) + barInset}
-              y={BATTERY_ZERO_Y - batteryHeight(r.charge)}
-              width={barWidth}
-              height={batteryHeight(r.charge + r.discharge)}
-              fill={
-                r.charge > 0 ? "var(--color-accent)" : "var(--color-warning)"
-              }
-            />
+            <Fragment key={i}>
+              {r.charge > 0 && (
+                <rect
+                  x={x(i) + barInset}
+                  y={BATTERY_ZERO_Y - batteryHeight(r.charge)}
+                  width={barWidth}
+                  height={batteryHeight(r.charge)}
+                  fill="var(--color-accent)"
+                />
+              )}
+              {r.discharge > 0 && (
+                <rect
+                  x={x(i) + barInset}
+                  y={BATTERY_ZERO_Y}
+                  width={barWidth}
+                  height={batteryHeight(r.discharge)}
+                  fill="var(--color-warning)"
+                />
+              )}
+            </Fragment>
           ))}
           <line
             x1={x(index) + stepPx / 2}
@@ -334,24 +371,10 @@ export default function EnergyDemo({
           onChange={(e) => setIndex(Number(e.target.value))}
         />
         <dl
-          className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4"
+          className={`grid grid-cols-2 gap-px border border-line bg-line ${hourlyFlow ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}
           aria-live="polite"
         >
-          {(
-            [
-              ["PV", `${formatChartKw(row.pv)} kW`],
-              ["Verbrauch", `${formatChartKw(row.load)} kW`],
-              [
-                row.charge > 0
-                  ? "Batterie · Laden"
-                  : row.discharge > 0
-                    ? "Batterie · Entladen"
-                    : "Batterie · Ruhe",
-                `${formatChartKw(row.charge + row.discharge)} kW`,
-              ],
-              ["SOC · Intervallende", `${formatChartKw(row.soc)} %`],
-            ] as const
-          ).map(([label, value]) => (
+          {intervalFacts.map(([label, value]) => (
             <div key={label} className="bg-surface p-3">
               <dt className="text-xs text-ink-secondary">{label}</dt>
               <dd className="mt-1 text-lg font-semibold tabular-nums">
@@ -398,8 +421,8 @@ export default function EnergyDemo({
           </div>
         ) : null}
         <p className="mt-3 text-xs text-ink-secondary">
-          Netzbezug: {formatChartKw(row.imported)} kW · Einspeisung:{" "}
-          {formatChartKw(row.exported)} kW. PV versorgt zuerst den Haushalt.
+          Netzbezug: {formatChartKw(row.imported)} {hourlyFlow ? "kWh" : "kW"} · Einspeisung:{" "}
+          {formatChartKw(row.exported)} {hourlyFlow ? "kWh" : "kW"}. PV versorgt zuerst den Haushalt.
           Überschuss lädt den Speicher; bei Defizit entlädt er sich.
         </p>
         {hideMethodNotes ? null : storedDay ? (

@@ -117,6 +117,26 @@ describe("EnergyDemo", () => {
     expect(html).not.toContain("Verbrauchsaufteilung");
   });
 
+  it("shows the hourly peak and both battery flows for a mixed hour", () => {
+    const profiles = readyProfiles();
+    const steps = profiles.days.summer.intervals;
+    steps[48] = { ...steps[48], loadKwh: 2, batteryDischargeKwh: 0.5 };
+    steps[49] = { ...steps[49], batteryChargeKwh: 0.25 };
+
+    const html = renderToStaticMarkup(<EnergyDemo dayProfiles={profiles} />);
+    expect(html).toContain("Verbrauch · Ø der Stunde");
+    expect(html).toContain("2,30 kW");
+    expect(html).toContain("Verbrauchsspitze (15 Min.)");
+    expect(html).toContain("8,00 kW");
+    expect(html).toContain("Speicherladung");
+    expect(html).toContain("0,25 kWh");
+    expect(html).toContain("Speicherentladung");
+    expect(html).toContain("0,50 kWh");
+    expect(html).toContain("SOC · Stundenende");
+    expect(html).toContain("Skala ±");
+    expect(html).not.toContain("Batterie · Laden</dt>");
+  });
+
   it("shows the load breakdown when component fields are present", () => {
     const html = renderToStaticMarkup(
       <EnergyDemo dayProfiles={readyProfiles(true)} />
