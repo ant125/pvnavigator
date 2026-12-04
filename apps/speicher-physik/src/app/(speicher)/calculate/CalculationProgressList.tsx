@@ -12,8 +12,8 @@ import {
   type HeatPumpProgressKind,
 } from "@/lib/calculationProgress";
 
-const HOUSEHOLD_VALIDATION_LABEL = "Validierung mit realen Referenzhaushalten";
-const WW_VALIDATION_LABEL = "Validierung mit realen Wasser/Wasser-Profilen";
+const HOUSEHOLD_VALIDATION_LABEL = "Robustheitsanalyse";
+const WW_VALIDATION_LABEL = "Robustheitsanalyse Wasser/Wasser";
 
 /** Matches DEFAULT_MULTI_YEAR_YEARS (2006–2020). Presentation only. */
 const WEATHER_YEAR_COUNT = 15;
@@ -96,14 +96,14 @@ export function CalculationProgressList({
   const householdCompleted = complete
     ? householdTotal
     : progress.smartmeterCompleted;
-  const householdCounter = `${householdCompleted} von ${householdTotal} Referenzhaushalten geprüft`;
+  const householdCounter = `Robustheitsanalyse: ${householdCompleted} von ${householdTotal} Haushaltsprofilen`;
 
   const wwTotal =
     progress.wwTotal > 0 ? progress.wwTotal : WW_ROBUSTNESS_PROFILE_COUNT;
   const wwFinished = isWwValidationComplete(progress, complete);
   const wwActive = includeWw && householdFinished && !wwFinished;
   const wwCompleted = complete ? wwTotal : progress.wwCompleted;
-  const wwCounter = `${wwCompleted} von ${wwTotal} Referenzanlagen geprüft`;
+  const wwCounter = `Robustheitsanalyse: ${wwCompleted} von ${wwTotal} Wasser/Wasser-Profilen`;
 
   const showHouseholdCounter = householdActive || householdFinished;
   const showWwCounter = includeWw && (wwActive || wwFinished);
@@ -205,7 +205,7 @@ export function CalculationProgressList({
               >
                 {showHouseholdCounter
                   ? householdCounter
-                  : `${householdTotal} von ${householdTotal} Referenzhaushalten geprüft`}
+                  : `Robustheitsanalyse: ${householdTotal} von ${householdTotal} Haushaltsprofilen`}
               </span>
             </span>
           </li>
@@ -232,7 +232,7 @@ export function CalculationProgressList({
                 >
                   {showWwCounter
                     ? wwCounter
-                    : `${wwTotal} von ${wwTotal} Referenzanlagen geprüft`}
+                    : `Robustheitsanalyse: ${wwTotal} von ${wwTotal} Wasser/Wasser-Profilen`}
                 </span>
               </span>
             </li>

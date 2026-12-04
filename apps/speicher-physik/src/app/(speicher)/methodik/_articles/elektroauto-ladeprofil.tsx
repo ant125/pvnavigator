@@ -722,15 +722,19 @@ export function ElektroautoLadeprofilArticle({
           </MethodikP>
         </MethodikMinorHeading>
 
-        <MethodikMinorHeading title="Keine intelligente Ladesteuerung">
+        <MethodikMinorHeading title="Keine intelligente Ladesteuerung im Standard">
           <MethodikP>
-            Version 1.0 modelliert eine normale, nicht PV-optimierte Heimladung
-            innerhalb der vom Nutzer angegebenen Ladefenster.
+            Ohne gewählte Ladestrategie modelliert Version 1.0 eine normale,
+            nicht PV-optimierte Heimladung. Ein bekanntes Rückkehrfenster
+            beginnt mit dem Anschluss. Ganztägig zu Hause angeschlossen nutzt
+            die sichtbare angenommene Ladezeit 11:00–16:00 Uhr, ohne eine
+            weitere Uhrzeit. PV und Netz für diese Last folgen der normalen
+            Energiebilanz des Heimspeichers. Gespeicherte Berichte behalten
+            das damals berechnete Ergebnis.
           </MethodikP>
-          <MethodikP>Nicht Bestandteil dieser Methodik sind:</MethodikP>
+          <MethodikP>Nicht Bestandteil der ungesteuerten Heimladung sind:</MethodikP>
           <MethodikList
             items={[
-              "PV-Überschussladen",
               "dynamische Stromtarife",
               "tarifabhängige Ladeverschiebung",
               "HEMS-gesteuertes Laden",
@@ -738,9 +742,64 @@ export function ElektroautoLadeprofilArticle({
               "gezielte Optimierung der Fahrzeugladung anhand des Ladezustands des Heimspeichers",
             ]}
           />
+        </MethodikMinorHeading>
+
+        <MethodikMinorHeading title="Optionale Strategie: PV-Überschuss bevorzugen">
           <MethodikP>
-            Diese Funktionen würden das Ladeverhalten aktiv verändern und
-            benötigen deshalb eine eigene Methodik.
+            Diese Strategie führt den Ladezustand über Mitternacht fort. Sie
+            verwendet nicht die angenommene Ladezeit 11:00–16:00 und lässt
+            den Heimspeicher nicht in das Auto entladen. Das Ziel bis zur
+            Abfahrt ist die Energie der anstehenden Fahrt plus die
+            konfigurierte Reserve, höchstens die nutzbare Kapazität. Ist
+            keine Reserve angegeben, beträgt sie 0 kWh.
+          </MethodikP>
+          <MethodikP>
+            Solange das Auto angeschlossen ist und noch Energie aufnehmen kann,
+            wird verfügbarer PV-Überschuss geladen, auch über das Abfahrtsziel
+            hinaus. Ist das Ziel schon erreicht, entfällt die Netzladung.
+            Fehlt Energie, wird nur die fehlende Menge in den letzten
+            angeschlossenen Viertelstunden vor der Abfahrt nachgeladen.
+            Anschlussfenster, Ladeleistung und die bestehende Behandlung der
+            Verluste bleiben bindend. Mitternacht allein löst keine Ladung aus.
+          </MethodikP>
+          <MethodikP>
+            Der PV-Überschuss geht zuerst an Haushalt und Wärmepumpe, dann an
+            die 15-W-Hilfsenergie des Speichersystems, dann an das
+            Elektroauto, dann in den Heimspeicher und danach ins Netz. Der
+            Heimspeicher entlädt nicht in das Auto. Die Planung verwendet die
+            PV- und Lastserie des modellierten Wetterjahres. Eine unsichere
+            Prognose und ein Tarifsignal werden nicht verwendet. Ein
+            zusätzlicher Ladeverlustfaktor für das Auto wird nicht angesetzt.
+          </MethodikP>
+        </MethodikMinorHeading>
+
+        <MethodikMinorHeading title="PV-Überschussladen mit Bedarfsabsicherung">
+          <MethodikP>
+            Diese Strategie steht im Formular. Der Heimspeicher lädt vor dem
+            Elektroauto. Danach nimmt das Auto den verbleibenden PV-Überschuss
+            auf. Der Heimspeicher entlädt nicht in das Auto. Die Netzladung
+            deckt nur die Energie der nächsten Fahrt, die der Überschuss nicht
+            erreicht. Eine zusätzliche Reserve wird nicht abgefragt; sie ist
+            0 kWh.
+          </MethodikP>
+          <MethodikP>
+            Die Wallbox kann einphasig, dreiphasig oder mit automatischer
+            Phasenumschaltung rechnen. Einphasig startet die Ladung ab 1,38 kW,
+            dreiphasig ab 4,14 kW. Automatisch bleibt sie unter 4,14 kW
+            einphasig und höchstens bei 3,68 kW. Diese Grenzen folgen der
+            Wallbox-Inspektion 2025 der HTW Berlin, Kapitel 1, Seite 7, und
+            Abschnitt 2.2, Seite 18. Der Wallbox-Performance-Index aus dieser
+            Studie geht nicht in die Rechnung ein. Die Reihenfolge Heimspeicher
+            vor Elektroauto ist eine Annahme von SPEICHERGRENZE: im
+            Laboraufbau war kein Heimspeicher enthalten.
+          </MethodikP>
+          <MethodikP>
+            Dieselbe Strategie gilt auch ohne Heimspeicher. Die angezeigten
+            PV- und Netzanteile beziehen sich auf die empfohlene
+            Heimspeicherkapazität. Die Planung der Netzladung kennt das
+            historische Wetterjahr. Das ist keine Zusage eines Energiemanagers.
+            Ein zusätzlicher Ladeverlustfaktor für das Auto wird nicht
+            angesetzt.
           </MethodikP>
         </MethodikMinorHeading>
 
@@ -857,7 +916,8 @@ export function ElektroautoLadeprofilArticle({
             keine Ladung aus. Von 16:00 bis zum nächsten 11:00 bleibt der
             Ladezustand unverändert. PV und Netz für diese geplante Last
             folgen der normalen Energiebilanz: der Heimspeicher sieht die
-            Heimladung als Haushaltslast. Ein bekanntes Rückkehrfenster beginnt
+            Heimladung als Haushaltslast. Das ist getrennt von der Strategie
+            PV-Überschuss bevorzugen. Ein bekanntes Rückkehrfenster beginnt
             die Ladung am Anschluss und darf sie fortsetzen, solange das Auto
             angeschlossen bleibt. Keine Heimladung an diesem Tag lässt alle
             96 Viertelstunden ungenutzt. Ein Sonntagsfenster 00:00–00:30

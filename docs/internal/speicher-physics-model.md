@@ -503,7 +503,7 @@ Home charging:
 - charges only into free usable EV battery capacity
 - is the only EV energy written into the household load profile
 
-There is no PV-aware or tariff-aware dispatch in ordinary charging.
+There is no PV-aware or tariff-aware dispatch in the default unmanaged strategy.
 
 #### Assumed daytime window for all-day availability
 
@@ -513,13 +513,31 @@ That window is a scheduled home-charging load. It is not an inferred departure a
 
 The day's driving energy, from that day's mileage, is subtracted once from the continuous vehicle buffer immediately before 11:00. Workplace energy for that day, if one is due, is applied at the same step. This subtraction is an accounting boundary for the day's kilometres. It is not an observed departure, and it does not open a charging slot at 00:00. From 16:00 until the next day's 11:00, including midnight, vehicle energy is unchanged and the home-charging load is zero.
 
-PV and grid for this load follow the normal stationary-battery balance. The EV load is part of household load, so the battery may discharge to cover it and is charged only after that load.
+PV and grid for this load follow the normal stationary-battery balance. The EV load is part of household load, so the battery may discharge to cover it and is charged only after that load. This path does not use `evGridOnlyKwh` and does not take PV surplus ahead of the stationary battery.
 
 A known return stays on the plug-in rule. Ordinary charging starts when the connection window starts and may continue past midnight only while that plug-in session is still connected and the vehicle still has free capacity. Midnight itself is not the trigger.
 
 If the buffer cannot supply the day's driving energy, the unmet kilowatt-hours stay on `drivingUnservedKwh`. The year solver then refuses the profile, and the calculation shows that the demand cannot be covered.
 
 Stored reports whose EV metadata does not cite `ev-v1-all-day-assumed-charge-window` keep the profile that was calculated. Opening them does not recompute.
+
+#### Optional strategy: PV-Überschuss bevorzugen
+
+When `chargingStrategy` is `pv-surplus`, home charging is no longer “fill immediately”. The vehicle energy state stays continuous across midnight. The departure is still the existing event boundary, including midnight on a full-day connection. This strategy does not use the ordinary 11:00–16:00 assumed window. The target at that boundary is the upcoming trip plus the configured `reserveKwh`, capped by usable capacity. An omitted reserve is 0 kWh.
+
+Connected slots take PV surplus whenever the vehicle can accept it, including above the departure target. Surplus is what remains after household and heat-pump load and after the stationary system's 15 W auxiliary. If the target is already met, grid charging is skipped. A shortfall is only the missing kilowatt-hours, placed on the latest connected slots before departure that still have power headroom. Midnight is not a trigger.
+
+Priority for PV surplus: household and heat pump, then auxiliary, then the EV, then the stationary battery with its existing charge losses, then export. The stationary battery does not discharge into the EV; the grid top-up is grid import. The plan uses the modelled weather-year PV and inflexible-load series with perfect foresight. There is no separate forecast uncertainty and no tariff signal. No extra EV loss factor is applied.
+
+Saved reports keep the result that was stored. A missing strategy remains unmanaged.
+
+#### Product strategy: PV-Überschussladen mit Bedarfsabsicherung
+
+When `chargingStrategy` is `pv-surplus` and `phaseMode` is set, the form strategy is storage-first. The stationary battery is simulated on household and heat-pump load only. Its export series is the EV surplus offer. The car does not enter the load before the battery, so the battery does not discharge into the car. Grid top-up is added to grid import after the battery step. The same strategy runs with no battery: the offer is `max(0, PV − inflexible load)` and the 15 W auxiliary is not applied.
+
+Phase bands: 1.38 kW single-phase and 4.14 kW three-phase. Automatic mode uses at most 3.68 kW on one phase and does not use 7.36 kW on a 22 kW wallbox. Single-phase choices are 2.3 and 3.7 kW. The departure target is the next trip only. A second walk places the grid top-up without leaving the vehicle capacity. These limits cite Wallbox-Inspektion 2025 (`wallbox-inspektion-2025`). Storage-first is a SPEICHERGRENZE assumption; the laboratory setup had no home battery. The Wallbox-Performance-Index is not used.
+
+`pv-surplus` without `phaseMode` remains the older EV-first path above. Unmanaged charging is unchanged.
 
 #### Vehicle battery energy buffer
 

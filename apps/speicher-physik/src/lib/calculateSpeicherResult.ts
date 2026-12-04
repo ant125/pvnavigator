@@ -19,10 +19,16 @@ import {
   preflightEvLoadForYears,
   resolveEnabledEvConfig,
   resolveEvLoadComponentForYear,
+  resolveEvSurplusLoadForYear,
+  resolveStorageFirstEvAllocation,
   type EvCalculationInput,
   type EvCalculationMeta,
   type EvProfileMeta,
 } from "@/load/resolveEvLoadComponent";
+import {
+  prepareEvSurplusYear,
+  type EvSurplusYearContext,
+} from "@ev-profile/loader";
 import {
   mergeHouseholdLoadComponents,
   type LoadComponent,
@@ -30,7 +36,13 @@ import {
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
 import { deriveDcFullCycleTechnicalSize, deriveRecommendedPlanningSize, resolveReportedEnergyCapacity } from "@/lib/speicherRecommendation";
 import { runWpuqHouseholdRobustness } from "@/lib/wpuqRobustness";
-import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
+import { WPUQ_COHORT_SIZE } from "@/lib/wpuqCohort";
+import {
+  ROBUSTNESS_BATCH_HOUSES,
+  type RobustnessContinuation,
+  type WpuqRobustnessPayload,
+} from "@/lib/wpuqRobustnessStats";
+import { WPUQ_WW_ROBUSTNESS_SIZE } from "@/lib/wpuqWwRobustnessCohort";
 import { runWpuqWasserWasserRobustness } from "@/lib/wpuqWwRobustness";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
@@ -40,6 +52,7 @@ import {
 } from "@/lib/prepareHorizontalSolarDays";
 import {
   BATTERY_MODEL_VERSION,
+  DEFAULT_BATTERY_SPEC,
   TIME_STEP_HOURS_15,
   type PhysicalKernelResult,
 } from "../../../../packages/pv-core";
@@ -155,6 +168,14 @@ export type SpeicherGrenzPayload = {
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
+  /**
+   * PV-Überschussladen. `averageLoadKwhAnnual` is the inflexible load.
+   * Home charging is stored per capacity, including the case without storage.
+   */
+  storageFirstEv?: {
+    averageHomeWithoutStorageKwh: number;
+    averageHomeKwh: Record<number, number>;
+  };
   batteryModelVersion: typeof BATTERY_MODEL_VERSION;
 };
 
@@ -208,6 +229,11 @@ export type CalculateSpeicherResultInput = {
    * the additional request. A failed request does not fail this function.
    */
   includeHorizontalSolar?: boolean;
+  /**
+   * `separate` returns the main result and a continuation for the
+   * robustness cohorts. Omit to run them in this call.
+   */
+  householdRobustness?: "included" | "separate";
 };
 
 export type CalculateSpeicherResultOutput = {
@@ -222,7 +248,9 @@ export type CalculateSpeicherResultOutput = {
     batteryModelVersion: typeof BATTERY_MODEL_VERSION;
   };
   speicherGrenz: SpeicherGrenzPayload;
-  robustness: WpuqRobustnessPayload;
+  robustness: WpuqRobustnessPayload | null;
+  /** Set when `householdRobustness` is `separate`. Otherwise null. */
+  robustnessContinuation: RobustnessContinuation | null;
   /**
    * Wasser/Wasser HP shape sensitivity (24 measured houses). Null when the
    * production run is not Wasser/Wasser. Independent of household robustness.
@@ -298,12 +326,37 @@ export function toSpeicherGrenzPayload(
       kernel.averageSelfConsumptionWithoutStorageKwh,
     averagePvYieldKwhAnnual: kernel.averagePvYieldKwhAnnual,
     averageLoadKwhAnnual: kernel.averageLoadKwhAnnual,
+    ...(kernel.storageFirstEv
+      ? {
+          storageFirstEv: {
+            averageHomeWithoutStorageKwh:
+              kernel.storageFirstEv.averageHomeWithoutStorageKwh,
+            averageHomeKwh: kernel.storageFirstEv.averageHomeKwh,
+          },
+        }
+      : {}),
     batteryModelVersion: kernel.batteryModelVersion,
   };
 }
 
+type IncludedSpeicherResult = CalculateSpeicherResultOutput & {
+  robustness: WpuqRobustnessPayload;
+  robustnessContinuation: null;
+};
+
+type SeparateSpeicherResult = CalculateSpeicherResultOutput & {
+  robustness: null;
+  robustnessContinuation: RobustnessContinuation;
+};
+
 export async function calculateSpeicherResult(
-  input: CalculateSpeicherResultInput
+  input: CalculateSpeicherResultInput & { householdRobustness: "separate" },
+): Promise<SeparateSpeicherResult>;
+export async function calculateSpeicherResult(
+  input: CalculateSpeicherResultInput & { householdRobustness?: "included" },
+): Promise<IncludedSpeicherResult>;
+export async function calculateSpeicherResult(
+  input: CalculateSpeicherResultInput,
 ): Promise<CalculateSpeicherResultOutput> {
   const pvSurfaces = normalizePvSurfacesForSpeicherAction({
     pvSurfaces: input.pvSurfaces,
@@ -393,7 +446,79 @@ export async function calculateSpeicherResult(
   }
   await report?.({ stage: "consumption" });
 
-  if (evConfig) {
+  const evGridOnlyByYear: Record<number, number[]> = {};
+  const surplusStrategy = evConfig?.chargingStrategy === "pv-surplus";
+  const storageFirst = surplusStrategy && evConfig?.phaseMode != null;
+  const storageFirstMeta = new Map<string, EvProfileMeta>();
+  const storageFirstProfile = new Map<string, number[]>();
+  const surplusYearContext = new Map<number, EvSurplusYearContext>();
+  let retainStorageFirstProfiles = false;
+  const applyStorageFirstEv = storageFirst
+    ? (
+        request: {
+          year: number;
+          usableCapacityKwh: number | null;
+          residualKwh: readonly number[];
+        },
+        retain: boolean
+      ) => {
+        let preparation = surplusYearContext.get(request.year);
+        if (!preparation) {
+          preparation = prepareEvSurplusYear({ ...evConfig!, year: request.year });
+          surplusYearContext.set(request.year, preparation);
+        }
+        const resolved = resolveStorageFirstEvAllocation({
+          evInput: evConfig!,
+          year: request.year,
+          residualKwh: request.residualKwh,
+          preparation,
+        });
+        if (retain) {
+          const key = `${request.year}:${request.usableCapacityKwh ?? "none"}`;
+          storageFirstMeta.set(key, resolved.meta);
+          if (retainStorageFirstProfiles) {
+            storageFirstProfile.set(key, resolved.profile);
+          }
+        }
+        return {
+          surplusKwh: resolved.surplusKwh,
+          gridKwh: resolved.gridKwh,
+        };
+      }
+    : undefined;
+  const auxiliaryKwhPerStep =
+    ((DEFAULT_BATTERY_SPEC.auxiliaryPowerW ?? 0) / 1000) * TIME_STEP_HOURS_15;
+  if (evConfig && surplusStrategy && !storageFirst) {
+    for (const year of years) {
+      const household = householdByYear[year];
+      const inflexible = loadByYear[year];
+      if (!household || !inflexible) {
+        throw new Error(`Missing household profile for year ${year}`);
+      }
+      const pv = await getPvForYear(year);
+      const evForYear = resolveEvSurplusLoadForYear({
+        evInput: evConfig,
+        year,
+        pvKwh: pv,
+        inflexibleLoadKwh: inflexible,
+        auxiliaryKwhPerStep,
+      });
+      evComponentByYear[year] = evForYear.component;
+      evMetaByYear[year] = evForYear.meta;
+      evGridOnlyByYear[year] = evForYear.gridOnlyKwh;
+      const extras: LoadComponent[] = [];
+      if (heatPumpComponent) {
+        extras.push(heatPumpComponent);
+      }
+      extras.push(evForYear.component);
+      loadByYear[year] = mergeHouseholdLoadComponents({
+        householdProfile: household,
+        householdAnnualKwh: input.annualConsumptionKWh,
+        extras,
+      });
+    }
+    await report?.({ stage: "ev" });
+  } else if (evConfig) {
     for (const year of years) {
       const household = householdByYear[year];
       if (!household) {
@@ -419,6 +544,26 @@ export async function calculateSpeicherResult(
     await report?.({ stage: "ev" });
   }
 
+  const dispatchEvSurplus = surplusStrategy && !storageFirst
+    ? (args: {
+        year: number;
+        inflexibleLoadKwh: readonly number[];
+        pvKwh: readonly number[];
+      }) => {
+        const resolved = resolveEvSurplusLoadForYear({
+          evInput: evConfig!,
+          year: args.year,
+          pvKwh: args.pvKwh,
+          inflexibleLoadKwh: args.inflexibleLoadKwh,
+          auxiliaryKwhPerStep,
+        });
+        return {
+          component: resolved.component,
+          gridOnlyKwh: resolved.gridOnlyKwh,
+        };
+      }
+    : undefined;
+
   const getEvForYear = evConfig
     ? (year: number): LoadComponent => {
         const component = evComponentByYear[year];
@@ -441,6 +586,18 @@ export async function calculateSpeicherResult(
     includeHourly: false,
     timeStepHours: TIME_STEP_HOURS_15,
     weatherDatabase: DEFAULT_WEATHER_DATABASE,
+    getEvGridOnlyForYear: surplusStrategy && !storageFirst
+      ? (year) => {
+          const grid = evGridOnlyByYear[year];
+          if (!grid) {
+            throw new Error(`Missing EV grid top-up for year ${year}`);
+          }
+          return grid;
+        }
+      : undefined,
+    applyStorageFirstEv: applyStorageFirstEv
+      ? (request) => applyStorageFirstEv(request, true)
+      : undefined,
   });
   await report?.({ stage: "physics" });
 
@@ -458,6 +615,8 @@ export async function calculateSpeicherResult(
     recommendedPlanningSize: planningSizeKwh,
     batterySizes: kernel.batterySizes,
   });
+
+  retainStorageFirstProfiles = true;
 
   const yearDetail = await captureTechnicalYearDetail({
     kernel,
@@ -479,13 +638,29 @@ export async function calculateSpeicherResult(
       }
       return profile;
     },
+    getEvGridOnlyForYear:
+      surplusStrategy && !storageFirst
+        ? (year) => evGridOnlyByYear[year]
+        : undefined,
+    applyStorageFirstEv: applyStorageFirstEv
+      ? (request) => applyStorageFirstEv(request, true)
+      : undefined,
+    addEvToDisplayedLoad: storageFirst,
     getLoadComponentsForYear: (year) => {
       const household = householdByYear[year];
       if (!household) {
         throw new Error(`Missing household profile for year ${year}`);
       }
       let evKwh: number[] | null = null;
-      if (evConfig) {
+      if (storageFirst) {
+        const stored = storageFirstProfile.get(
+          `${year}:${energyCapacity.capacityKwh}`
+        );
+        if (!stored) {
+          throw new Error(`Missing EV surplus profile for year ${year}`);
+        }
+        evKwh = stored;
+      } else if (evConfig) {
         const evComponent = evComponentByYear[year];
         if (!evComponent) {
           throw new Error(`Missing EV profile for year ${year}`);
@@ -512,30 +687,40 @@ export async function calculateSpeicherResult(
         })
       : Promise.resolve({ status: "not-requested" });
 
-  const robustness = await runWpuqHouseholdRobustness({
-    householdAnnualKwh: input.annualConsumptionKWh,
-    heatPumpComponent,
-    getEvForYear,
-    getPvForYear,
-    bdewTechnicalSizeKwh,
-    energyCapacityKwh: energyCapacity.availableInSweep
-      ? energyCapacity.capacityKwh
-      : null,
-    years,
-    batterySizes: input.batterySizes,
-    backupReserveKwh: reserveKwh,
-    onHouseholdComplete: async (completed, total) => {
-      await report?.({ stage: "smartmeter", completed, total });
-    },
-  });
-
   const runWwRobustness =
     heatPump?.meta.resolvedTechnology === "wasserwasser" &&
     typeof input.heatPumpConsumptionKWh === "number" &&
     input.heatPumpConsumptionKWh > 0;
+  const separateRobustness = input.householdRobustness === "separate";
+  const reportedEnergyCapacityKwh = energyCapacity.availableInSweep
+    ? energyCapacity.capacityKwh
+    : null;
 
-  const wasserWasserRobustness = runWwRobustness
-    ? await runWpuqWasserWasserRobustness({
+  const robustness = separateRobustness
+    ? null
+    : await runWpuqHouseholdRobustness({
+        householdAnnualKwh: input.annualConsumptionKWh,
+        heatPumpComponent,
+        getEvForYear: surplusStrategy ? undefined : getEvForYear,
+        dispatchEvSurplus,
+        applyStorageFirstEv: applyStorageFirstEv
+          ? (request) => applyStorageFirstEv(request, false)
+          : undefined,
+        getPvForYear,
+        bdewTechnicalSizeKwh,
+        energyCapacityKwh: reportedEnergyCapacityKwh,
+        years,
+        batterySizes: input.batterySizes,
+        backupReserveKwh: reserveKwh,
+        onHouseholdComplete: async (completed, total) => {
+          await report?.({ stage: "smartmeter", completed, total });
+        },
+      });
+
+  const wasserWasserRobustness =
+    separateRobustness || !runWwRobustness
+      ? null
+      : await runWpuqWasserWasserRobustness({
         householdAnnualKwh: input.annualConsumptionKWh,
         heatPumpAnnualKwh: input.heatPumpConsumptionKWh!,
         getHouseholdForYear: (year) => {
@@ -545,19 +730,31 @@ export async function calculateSpeicherResult(
           }
           return household;
         },
-        getEvForYear,
+        getEvForYear: surplusStrategy ? undefined : getEvForYear,
+        dispatchEvSurplus,
+        applyStorageFirstEv: applyStorageFirstEv
+          ? (request) => applyStorageFirstEv(request, false)
+          : undefined,
         getPvForYear,
         productionTechnicalSizeKwh: bdewTechnicalSizeKwh,
-        energyCapacityKwh: energyCapacity.availableInSweep
-          ? energyCapacity.capacityKwh
-          : null,
+        energyCapacityKwh: reportedEnergyCapacityKwh,
         years,
         batterySizes: input.batterySizes,
         backupReserveKwh: reserveKwh,
         onProfileComplete: async (completed, total) => {
           await report?.({ stage: "wwprofiles", completed, total });
         },
-      })
+      });
+
+  const robustnessContinuation: RobustnessContinuation | null = separateRobustness
+    ? {
+        batchSize: ROBUSTNESS_BATCH_HOUSES,
+        householdCount: WPUQ_COHORT_SIZE,
+        wasserWasserCount: runWwRobustness ? WPUQ_WW_ROBUSTNESS_SIZE : 0,
+        bdewTechnicalSizeKwh,
+        energyCapacityKwh: reportedEnergyCapacityKwh,
+        productionTechnicalSizeKwh: runWwRobustness ? bdewTechnicalSizeKwh : null,
+      }
     : null;
 
   const solarDays = await solarDaysPromise;
@@ -574,13 +771,47 @@ export async function calculateSpeicherResult(
     ...(reserveKwh > 0 ? { backupReserveKwh: reserveKwh } : {}),
   };
 
+  function buildStorageFirstEvMeta(): EvCalculationMeta {
+    const outsideSweep =
+      energyCapacity.capacityKwh > 0 && !energyCapacity.availableInSweep;
+    const reference =
+      !outsideSweep && energyCapacity.capacityKwh > 0
+        ? energyCapacity.capacityKwh
+        : outsideSweep
+          ? energyCapacity.capacityKwh
+          : null;
+    const byYear: Record<number, EvProfileMeta> = {};
+    let homeWithout = 0;
+    for (const year of years) {
+      const meta = storageFirstMeta.get(
+        `${year}:${outsideSweep ? "none" : reference ?? "none"}`,
+      );
+      const without = storageFirstMeta.get(`${year}:none`);
+      if (!meta || !without || !evConfig) {
+        throw new Error(`Missing EV surplus metadata for year ${year}`);
+      }
+      byYear[year] = meta;
+      homeWithout += without.homeChargedKwh;
+    }
+    return buildEvCalculationMeta(byYear, years, evConfig!, {
+      averageHomeWithoutStorageKwh: homeWithout / years.length,
+      referenceStorageKwh: reference,
+      referenceStorageSimulated: !outsideSweep,
+    });
+  }
+
   return {
     verifiedResult,
     speicherGrenz: toSpeicherGrenzPayload(kernel),
     robustness,
+    robustnessContinuation,
     wasserWasserRobustness,
     heatPump: heatPump?.meta ?? null,
-    ev: evConfig ? buildEvCalculationMeta(evMetaByYear, years, evConfig) : null,
+    ev: storageFirst
+      ? buildStorageFirstEvMeta()
+      : evConfig
+        ? buildEvCalculationMeta(evMetaByYear, years, evConfig)
+        : null,
     dayProfiles: yearDetail.profiles,
     yearSeries: yearDetail.series,
     householdLoadPipeline,

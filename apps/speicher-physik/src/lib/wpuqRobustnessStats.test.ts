@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildEngineeringConclusion,
   buildWpuqRobustnessPayload,
+  foldHouseholdRobustnessWindow,
   metricRange,
   percentile,
+  ROBUSTNESS_BATCH_HOUSES,
   sizeFrequency,
   type WpuqHouseKpis,
+  type WpuqRobustnessPayload,
 } from "./wpuqRobustnessStats";
 
 function house(
@@ -90,5 +93,81 @@ describe("buildEngineeringConclusion", () => {
     });
     expect(minority.some((p) => p.includes("robust"))).toBe(false);
     expect(minority.join(" ")).toContain("stärker vom Lastgang");
+  });
+});
+
+describe("foldHouseholdRobustnessWindow", () => {
+  const houses = Array.from({ length: 27 }, (_, index) =>
+    house(`h${index}`, 10 + (index % 3), 1000 + index),
+  );
+
+  function windows(rows: readonly WpuqHouseKpis[]): WpuqHouseKpis[][] {
+    const batches: WpuqHouseKpis[][] = [];
+    for (let offset = 0; offset < rows.length; offset += ROBUSTNESS_BATCH_HOUSES) {
+      batches.push(rows.slice(offset, offset + ROBUSTNESS_BATCH_HOUSES));
+    }
+    return batches;
+  }
+
+  it("matches one payload after every household is counted once", () => {
+    let existing: WpuqHouseKpis[] = [];
+    let payload: WpuqRobustnessPayload | null = null;
+    for (const batch of windows(houses)) {
+      const folded = foldHouseholdRobustnessWindow({
+        existing,
+        incoming: batch,
+        householdCount: 27,
+        householdAnnualKwh: 4000,
+        bdewTechnicalSizeKwh: 10,
+        energyCapacityKwh: 13,
+      });
+      existing = folded.houses;
+      payload = folded.robustness;
+    }
+    const unified = buildWpuqRobustnessPayload({
+      houses,
+      householdAnnualKwh: 4000,
+      bdewTechnicalSizeKwh: 10,
+      energyCapacityKwh: 13,
+    });
+    expect(existing.map((row) => row.houseId)).toEqual(houses.map((row) => row.houseId));
+    expect(new Set(existing.map((row) => row.houseId)).size).toBe(27);
+    expect(payload).toEqual(unified);
+  });
+
+  it("replaces a retried window and keeps a failed window out", () => {
+    const first = windows(houses)[0];
+    const stored = foldHouseholdRobustnessWindow({
+      existing: [],
+      incoming: first,
+      householdCount: 27,
+      householdAnnualKwh: 4000,
+      bdewTechnicalSizeKwh: 10,
+      energyCapacityKwh: 13,
+    });
+    const beforeFailure = stored.houses.map((row) => row.houseId);
+    const retried = foldHouseholdRobustnessWindow({
+      existing: stored.houses,
+      incoming: first.map((row) => ({ ...row, eigenverbrauchKwh: row.eigenverbrauchKwh + 1 })),
+      householdCount: 27,
+      householdAnnualKwh: 4000,
+      bdewTechnicalSizeKwh: 10,
+      energyCapacityKwh: 13,
+    });
+    expect(retried.houses).toHaveLength(4);
+    expect(retried.houses.map((row) => row.houseId)).toEqual(beforeFailure);
+    expect(retried.houses[0]?.eigenverbrauchKwh).toBe((first[0]?.eigenverbrauchKwh ?? 0) + 1);
+    expect(retried.robustness).toBeNull();
+
+    const other = foldHouseholdRobustnessWindow({
+      existing: [],
+      incoming: windows(houses)[1],
+      householdCount: 27,
+      householdAnnualKwh: 4500,
+      bdewTechnicalSizeKwh: 12,
+      energyCapacityKwh: 18,
+    });
+    expect(other.houses.map((row) => row.houseId)).not.toEqual(beforeFailure);
+    expect(retried.houses.map((row) => row.houseId)).toEqual(beforeFailure);
   });
 });

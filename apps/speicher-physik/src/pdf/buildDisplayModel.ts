@@ -41,6 +41,7 @@ import {
   technicalSizeRangeLead,
 } from "@/lib/robustnessReportCopy";
 import { robustnessEnergyMatchesCapacity } from "@/lib/robustnessSimHelpers";
+import { ROBUSTNESS_PENDING_SENTENCE } from "@/lib/wpuqRobustnessStats";
 import { DEFAULT_WEATHER_DATABASE } from "../../../../packages/pv-core";
 import {
   afterBoundaryEigenverbrauch,
@@ -128,6 +129,56 @@ function asFiniteNumber(value: unknown): number | undefined {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function evSurplusInputFacts(
+  ev: Record<string, unknown> | null
+): Pick<
+  InputFacts,
+  | "evChargingStrategyLabel"
+  | "evPhaseModeLabel"
+  | "evPvShareLabel"
+  | "evGridShareLabel"
+  | "evPvChargedKwh"
+  | "evGridChargedKwh"
+  | "evReferenceLabel"
+> {
+  if (!ev) return {};
+  const phase = asString(ev.phaseMode);
+  if (phase !== "single" && phase !== "three" && phase !== "automatic") {
+    return {};
+  }
+  const phaseLabel =
+    phase === "single"
+      ? "Einphasig"
+      : phase === "three"
+        ? "Dreiphasig"
+        : "Automatische Phasenumschaltung (1-/3-phasig)";
+  if (ev.referenceStorageSimulated === false) {
+    return {
+      evChargingStrategyLabel: "PV-Überschussladen mit Bedarfsabsicherung",
+      evPhaseModeLabel: phaseLabel,
+      evReferenceLabel:
+        "Empfohlene Kapazität außerhalb des simulierten Bereichs",
+    };
+  }
+  const home = asFiniteNumber(ev.averageHomeChargedKwh) ?? 0;
+  const pv = asFiniteNumber(ev.averageSurplusChargedKwh);
+  const grid = asFiniteNumber(ev.averageGridChargedKwh);
+  const share = (part: number) =>
+    `${Math.round(home > 0 ? (part / home) * 100 : 0)} %`;
+  return {
+    evChargingStrategyLabel: "PV-Überschussladen mit Bedarfsabsicherung",
+    evPhaseModeLabel: phaseLabel,
+    evPvShareLabel: typeof pv === "number" ? share(pv) : undefined,
+    evGridShareLabel: typeof grid === "number" ? share(grid) : undefined,
+    evPvChargedKwh: pv,
+    evGridChargedKwh: grid,
+    evReferenceLabel:
+      typeof asFiniteNumber(ev.referenceStorageKwh) === "number"
+        ? "Empfohlene Heimspeicherkapazität"
+        : "Ohne Heimspeicher",
+  };
 }
 
 function formatKwh(value: number | null | undefined) {
@@ -270,24 +321,26 @@ function robustnessModel(
   technicalPrimary: number,
   eigenverbrauchsquoteMitSpeicherPct: number | null,
   autarkieMitPct: number | null,
+  pending = false,
 ): PdfModel["robustness"] & {
   householdSummary: string;
   profileTitle: string;
   profileRows: PdfModel["profiles"]["rows"];
 } {
   if (!robustness) {
+    const pendingText = pending ? ROBUSTNESS_PENDING_SENTENCE : PLACEHOLDER;
     return {
-      householdSummary: PLACEHOLDER,
+      householdSummary: pendingText,
       profileTitle: "Einzelergebnisse der Haushaltsprofile",
       profileRows: [],
-      lead: PLACEHOLDER,
+      lead: pendingText,
       follow: null,
       question: HOUSEHOLD_ROBUSTNESS_QUESTION,
       hint: BDEW_STANDARDPROFIL_HINT,
       explanation: [],
       capacityNote: null,
       appendixCount: null,
-      stability: PLACEHOLDER,
+      stability: pendingText,
       compare: {
         primaryLabel: "Hauptrechnung · BDEW H25",
         rangeLabel: PLACEHOLDER,
@@ -592,6 +645,7 @@ export function buildSpeicherPdfModel(
     heatPumpDhwService: heatPumpDhw(input.heatPumpDhwService),
     evEnabled,
     evAnnualKm,
+    ...evSurplusInputFacts(isRecord(snapshot.ev) ? snapshot.ev : null),
   };
 
   const robustnessPayload = report.robustness;
@@ -606,6 +660,7 @@ export function buildSpeicherPdfModel(
     recommendedTechnicalSize,
     eigenverbrauchsquoteMitSpeicherPct,
     autarkieMitPct,
+    report.robustnessPending,
   );
   const robustnessCompared =
     !dcCopy || !robustnessPayload || profileEnergyAtPlanning

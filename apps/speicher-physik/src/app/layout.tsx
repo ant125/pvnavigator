@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Inter, Source_Sans_3 } from "next/font/google";
+import { Inter, Source_Sans_3 } from "next/font/google";
+import localFont from "next/font/local";
 import {
   AUTH_RETURN_SPEICHER,
   getHubKontoUrl,
@@ -32,9 +33,24 @@ const speicherUi = Inter({
   variable: "--font-speicher-ui",
 });
 
-const speicherMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const speicherMono = localFont({
+  src: [
+    {
+      path: "../pdf/assets/fonts/IBMPlexMono-Regular.ttf",
+      weight: "400",
+      style: "normal",
+    },
+    {
+      path: "../pdf/assets/fonts/IBMPlexMono-Medium.ttf",
+      weight: "500",
+      style: "normal",
+    },
+    {
+      path: "../pdf/assets/fonts/IBMPlexMono-SemiBold.ttf",
+      weight: "600",
+      style: "normal",
+    },
+  ],
   display: "swap",
   variable: "--font-speicher-mono",
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   filenameFromContentDisposition,
+  pdfBytesAreComplete,
   pdfContentDisposition,
   pdfDownloadFilename,
 } from "./pdfDownload";
@@ -86,6 +87,16 @@ describe("pdfDownloadFilename", () => {
         displayAddress: "Sehr langer Weg 128a, 86154 Augsburg-Oberhausen, Bayern",
       }),
     ).toBe("SPEICHERGRENZE - Sehr langer Weg 128a.pdf");
+  });
+
+  it("accepts a finished PDF and rejects a truncated body", () => {
+    const finished = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+    expect(pdfBytesAreComplete(finished)).toBe(true);
+    expect(pdfBytesAreComplete(finished.subarray(0, finished.length - 8))).toBe(false);
+    const missingHeader = new Uint8Array(finished);
+    missingHeader[0] = 0x20;
+    expect(pdfBytesAreComplete(missingHeader)).toBe(false);
+    expect(pdfBytesAreComplete(new Uint8Array())).toBe(false);
   });
 
   it("round-trips the umlaut name through the download header", () => {

@@ -11,10 +11,12 @@ import {
   PDFString,
 } from "pdf-lib";
 import { describe, expect, it } from "vitest";
+import { evPhasedSurplusMethodologySourceIds } from "@ev-profile/loader";
 
 import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import type { HouseholdCalculationPayload } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import { PdfDownloadButton } from "@/app/(speicher)/components/PdfDownloadButton";
+import { formatQuantityWithUnit } from "@/lib/formatQuantityDe";
 import { HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED } from "@/lib/householdLoadPipeline";
 import { decodeYearSeries, encodeYearSeries } from "@/lib/yearSeriesArtifact";
 import { mapCompletedCalculation } from "@/lib/persistCompletedCalculation";
@@ -921,6 +923,59 @@ describe("private-use marking", () => {
     expect(inflatePdfStreams(paid)).not.toMatch(marked);
     expect(inflatePdfStreams(legacy)).not.toMatch(marked);
     expect(freeDoc.getPageCount()).toBe((await PDFDocument.load(paid)).getPageCount());
+  }, 60000);
+
+  it("prints Wallbox-Inspektion 2025 apart from the SPEICHERGRENZE assumption", async () => {
+    const row = historyRow();
+    (row.input as Record<string, unknown>).ev = {
+      enabled: true,
+      annualKm: 15000,
+      chargingStrategy: "pv-surplus",
+      phaseMode: "automatic",
+      maxHomeChargePowerKw: 11,
+    };
+    (row.result_snapshot as Record<string, unknown>).ev = {
+      enabled: true,
+      phaseMode: "automatic",
+      averageHomeChargedKwh: 1800,
+      averageSurplusChargedKwh: 1234,
+      averageGridChargedKwh: 566,
+      referenceStorageKwh: 6,
+      methodologySourceIds: evPhasedSurplusMethodologySourceIds(true),
+    };
+
+    const model = buildSpeicherPdfModel(row);
+    const wallbox = model.methodik.sources.find(
+      (source) => source.id === "wallbox-inspektion-2025",
+    );
+    const fact = (label: string) =>
+      model.plantFacts.find((item) => item.label === label)?.value;
+
+    expect(wallbox).toMatchObject({
+      title: "Wallbox-Inspektion 2025",
+      author: "Bergner, J.; Orth, N.",
+      year: "2025",
+      locator:
+        "Kap. 1 Exkurs S. 7; Abschnitt 2.2 S. 18; Abschnitt 3.1–3.2 S. 31–32",
+      url: "https://solar.htw-berlin.de/studien/wallbox-inspektion-2025/",
+    });
+    expect(wallbox?.detail).toContain("Wallbox-Performance-Index wird nicht übernommen");
+    expect(wallbox?.detail).toContain("Annahme von SPEICHERGRENZE");
+    expect(wallbox?.detail).toContain("kein Heimspeicher enthalten");
+    expect(fact("Ladestrategie")).toBe("PV-Überschussladen mit Bedarfsabsicherung");
+    expect(fact("Lademodus der Wallbox")).toBe(
+      "Automatische Phasenumschaltung (1-/3-phasig)",
+    );
+    expect(fact("Bezug")).toBe("Empfohlene Heimspeicherkapazität");
+    expect(fact("PV-Ladung")).toBe(formatQuantityWithUnit(1234, "kWh/Jahr"));
+    expect(fact("Netzladung")).toBe(formatQuantityWithUnit(566, "kWh/Jahr"));
+
+    const pdf = await renderSpeicherPdf(model);
+    const document = await PDFDocument.load(pdf);
+    expect(document.getPageCount()).toBeGreaterThan(1);
+    expect(inflatePdfStreams(pdf)).toContain(
+      "https://solar.htw-berlin.de/studien/wallbox-inspektion-2025/",
+    );
   }, 60000);
 
   it("keeps a report without stored series on nine pages", async () => {

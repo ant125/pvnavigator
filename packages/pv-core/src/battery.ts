@@ -92,6 +92,20 @@ export type BatterySimulationHourlyOptions = {
    * Omit to keep {@link DEFAULT_TIME_STEP_HOURS} (1) for hourly regression.
    */
   timeStepHours?: number;
+  /**
+   * Slice of `loadKwh` that must stay on the grid.
+   * It remains part of the annual load and of grid import, and it is not
+   * served by PV or by a stationary-battery discharge.
+   * Omit it for the default dispatch. The battery model version stays
+   * 1.1.0 because that default path is unchanged.
+   */
+  evGridOnlyKwh?: number[];
+  /**
+   * Return the per-step export after the battery has charged.
+   * Used by PV-Überschussladen so the car sees only the residual.
+   * Omit on the default path. The battery model version stays unchanged.
+   */
+  includeGridExportSeries?: boolean;
 };
 
 export interface BatterySimulationResult {
@@ -119,6 +133,11 @@ export interface BatterySimulationResult {
   hourlyDischargeKwh?: number[];
   hourlyGridImportKwh?: number[];
   hourlyGridExportKwh?: number[];
+  /**
+   * Export after household, auxiliary, and battery charge.
+   * Present only when `includeGridExportSeries` is true.
+   */
+  gridExportSeriesKwh?: number[];
   /**
    * AC-delivered equivalent cycles: `totalDischargedKwh / usableCapacityKwh`.
    * This is the current model metric and is **not** changed in Phase 3.
@@ -220,8 +239,16 @@ export function calculateBatterySimulation(
   }
 
   const reserveKwh = backupReserveKwh ?? 0;
+  const evGridOnlyKwh = options?.evGridOnlyKwh;
+  if (evGridOnlyKwh != null && evGridOnlyKwh.length !== nSteps) {
+    throw new Error("evGridOnlyKwh length must match the simulation");
+  }
 
   const collectHourly = options?.includeHourly === true;
+  const collectExportSeries = options?.includeGridExportSeries === true;
+  const gridExportSeriesKwh = collectExportSeries
+    ? new Array<number>(nSteps)
+    : undefined;
   const socHourly = new Array<number>(nSteps);
   const hourlyChargeKwh = collectHourly ? new Array<number>(nSteps) : undefined;
   const hourlyDischargeKwh = collectHourly
@@ -300,7 +327,11 @@ export function calculateBatterySimulation(
 
   for (let h = 0; h < nSteps; h++) {
     const pv = pvKwh[h];
-    const load = loadKwh[h];
+    const evGrid = evGridOnlyKwh?.[h] ?? 0;
+    if (evGrid < -1e-9 || evGrid > loadKwh[h] + 1e-6) {
+      throw new Error(`evGridOnlyKwh[${h}] is outside the step load`);
+    }
+    const load = loadKwh[h] - evGrid;
 
     const energyStoredBeforeSd = soc * usableCapacityKwh;
     soc *= retentionPerStep;
@@ -405,7 +436,7 @@ export function calculateBatterySimulation(
     auxNeedRem -= fromBattA;
     batteryToAuxiliaryKwh += fromBattA;
 
-    gridToHouseholdKwh += houseNeedRem;
+    gridToHouseholdKwh += houseNeedRem + evGrid;
     gridToAuxiliaryKwh += auxNeedRem;
 
     // Numerical safety only — do not replenish reserve via upward minSoc clamp.
@@ -418,9 +449,10 @@ export function calculateBatterySimulation(
     if (collectHourly) {
       hourlyChargeKwh![h] = toChargeRaw;
       hourlyDischargeKwh![h] = fromBattH + fromBattA;
-      hourlyGridImportKwh![h] = houseNeedRem + auxNeedRem;
+      hourlyGridImportKwh![h] = houseNeedRem + auxNeedRem + evGrid;
       hourlyGridExportKwh![h] = pvRem;
     }
+    if (gridExportSeriesKwh) gridExportSeriesKwh[h] = pvRem;
   }
 
   const cyclesPerYear =
@@ -476,6 +508,9 @@ export function calculateBatterySimulation(
     result.hourlyDischargeKwh = hourlyDischargeKwh;
     result.hourlyGridImportKwh = hourlyGridImportKwh;
     result.hourlyGridExportKwh = hourlyGridExportKwh;
+  }
+  if (gridExportSeriesKwh) {
+    result.gridExportSeriesKwh = gridExportSeriesKwh;
   }
 
   return result;

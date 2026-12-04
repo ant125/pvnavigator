@@ -188,6 +188,23 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
       label: "maximale Heimladeleistung",
       value: formatEvChargePowerKw(power),
     },
+    ...(ev.phaseMode
+      ? [
+          {
+            label: "Ladestrategie",
+            value: "PV-Überschussladen mit Bedarfsabsicherung",
+          },
+          {
+            label: "Lademodus der Wallbox",
+            value:
+              ev.phaseMode === "single"
+                ? "Einphasig"
+                : ev.phaseMode === "three"
+                  ? "Dreiphasig"
+                  : "Automatische Phasenumschaltung (1-/3-phasig)",
+          },
+        ]
+      : []),
     {
       label: "Ladefenster Montag–Freitag",
       value: formatReportedHomeWindow(windows.WD, usesAssumedChargeWindow),
@@ -229,20 +246,66 @@ export function deriveEvReportView(ev: EvCalculationMeta): EvReportView {
   }
   unservedKwh /= ev.years.length;
 
+  const chargingFiguresMissing = ev.referenceStorageSimulated === false;
   const derivedRows: EvReportDerivedRow[] = [
     {
       label: "Jährlicher EV-Energiebedarf",
       valueKwh: ev.annualDrivingDemandKwh,
     },
-    {
-      label: "Davon am Arbeitsplatz geladen",
-      valueKwh: ev.averageWorkplaceAcceptedKwh,
-    },
-    {
-      label: "Zu Hause geladen",
-      valueKwh: ev.averageHomeChargedKwh,
-    },
   ];
+  if (chargingFiguresMissing) {
+    inputRows.push({
+      label: "Ladungsaufteilung",
+      value:
+        "Für die empfohlene Anfangskapazität nicht simuliert. Diese Kapazität liegt außerhalb der untersuchten Speichergrößen.",
+    });
+  } else {
+    derivedRows.push(
+      {
+        label: "Davon am Arbeitsplatz geladen",
+        valueKwh: ev.averageWorkplaceAcceptedKwh,
+      },
+      {
+        label: "Zu Hause geladen",
+        valueKwh: ev.averageHomeChargedKwh,
+      },
+    );
+  }
+  if (
+    !chargingFiguresMissing &&
+    ev.phaseMode &&
+    typeof ev.averageSurplusChargedKwh === "number" &&
+    typeof ev.averageGridChargedKwh === "number"
+  ) {
+    const home = ev.averageHomeChargedKwh;
+    const pvShare = home > 0 ? (ev.averageSurplusChargedKwh / home) * 100 : 0;
+    const gridShare = home > 0 ? (ev.averageGridChargedKwh / home) * 100 : 0;
+    const reference =
+      typeof ev.referenceStorageKwh === "number"
+        ? "Bezogen auf die empfohlene Heimspeicherkapazität."
+        : "Bezogen auf die Berechnung ohne Heimspeicher.";
+    inputRows.push(
+      {
+        label: "PV-Ladeanteil",
+        value: `${formatDeNumber(Math.round(pvShare))}\u00A0%`,
+      },
+      {
+        label: "Netzladeanteil",
+        value: `${formatDeNumber(Math.round(gridShare))}\u00A0%`,
+      }
+    );
+    derivedRows.push(
+      {
+        label: "PV-Ladung",
+        valueKwh: ev.averageSurplusChargedKwh,
+        note: reference,
+      },
+      {
+        label: "Netzladung",
+        valueKwh: ev.averageGridChargedKwh,
+      }
+    );
+  }
   if (unservedKwh > 1e-6) {
     derivedRows.push({
       label: "Nicht gedeckter Fahrenergiebedarf",

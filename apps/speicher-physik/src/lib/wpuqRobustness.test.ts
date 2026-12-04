@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
+import {
+  DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+  DEFAULT_MULTI_YEAR_YEARS,
+  STEPS_PER_NON_LEAP_YEAR_15,
+} from "../../../../packages/pv-core";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
 import { WPUQ_COHORT_SIZE } from "./wpuqCohort";
+import {
+  simulateWpuqHouseholdRobustness,
+  wpuqHouseholdIdsInWindow,
+} from "./wpuqRobustness";
+import { ROBUSTNESS_BATCH_HOUSES } from "./wpuqRobustnessStats";
 
 function syntheticPv15(): number[] {
   const out = new Array<number>(STEPS_PER_NON_LEAP_YEAR_15);
@@ -88,5 +97,52 @@ describe("customer WPuQ robustness pipeline", () => {
       );
     },
     60_000
+  );
+
+  it("covers each of the 27 households in exactly one window", () => {
+    const seen = new Map<string, number>();
+    for (let offset = 0; offset < WPUQ_COHORT_SIZE; offset += ROBUSTNESS_BATCH_HOUSES) {
+      for (const houseId of wpuqHouseholdIdsInWindow(offset, ROBUSTNESS_BATCH_HOUSES)) {
+        seen.set(houseId, (seen.get(houseId) ?? 0) + 1);
+      }
+    }
+    expect(seen.size).toBe(WPUQ_COHORT_SIZE);
+    expect([...seen.values()].every((count) => count === 1)).toBe(true);
+  });
+
+  it(
+    "matches a single call when the same households are run in windows",
+    async () => {
+      const pv = syntheticPv15();
+      const shared = {
+        householdAnnualKwh: 4000,
+        getPvForYear: () => pv,
+        applyStorageFirstEv: () => ({
+          surplusKwh: new Array<number>(STEPS_PER_NON_LEAP_YEAR_15).fill(0),
+          gridKwh: new Array<number>(STEPS_PER_NON_LEAP_YEAR_15).fill(0),
+        }),
+        bdewTechnicalSizeKwh: 10,
+        energyCapacityKwh: 13,
+        years: DEFAULT_MULTI_YEAR_YEARS,
+        batterySizes: DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+      };
+      const unified = await simulateWpuqHouseholdRobustness({
+        ...shared,
+        profileOffset: 0,
+        profileLimit: 2,
+      });
+      const first = await simulateWpuqHouseholdRobustness({
+        ...shared,
+        profileOffset: 0,
+        profileLimit: 1,
+      });
+      const second = await simulateWpuqHouseholdRobustness({
+        ...shared,
+        profileOffset: 1,
+        profileLimit: 1,
+      });
+      expect([...first, ...second]).toEqual(unified);
+    },
+    55_000,
   );
 });

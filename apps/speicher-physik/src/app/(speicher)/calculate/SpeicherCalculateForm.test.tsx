@@ -499,7 +499,9 @@ describe("SpeicherCalculateForm C3+C4", () => {
     expect(evChunk).toContain("Max. Ladeleistung");
     expect(evChunk).toContain('aria-haspopup="listbox"');
     expect(evChunk).toContain("Auswählen");
-    expect(evChunk).not.toContain("<select");
+    const powerStart = evChunk.indexOf('id="evMaxHomeChargePowerKw"');
+    const powerEnd = evChunk.indexOf("Angabe der Anschlusszeiten");
+    expect(evChunk.slice(powerStart, powerEnd)).not.toContain("<select");
     expect(evChunk).toContain("Laden am Arbeitsplatz");
     expect(evChunk).not.toContain("Für eine realistische Berücksichtigung Ihres Elektroautos");
   });

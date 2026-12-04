@@ -38,6 +38,62 @@ export const EV_METHODOLOGY_SOURCE_IDS = [
   "ev-v1-consumption-as-charging-energy",
 ] as const;
 
+/** Optional strategy. Absent from the unmanaged default source list. */
+export const EV_PV_SURPLUS_PREFERENCE_SOURCE_ID =
+  "ev-v1-pv-surplus-preference" as const;
+
+/**
+ * Sources for a PV-surplus run. The unmanaged dispatch source is replaced
+ * by the surplus rule; shared calendar, buffer, and loss rules stay.
+ */
+export const EV_SURPLUS_METHODOLOGY_SOURCE_IDS = [
+  "ev-v1-generated-load",
+  "ev-v1-annual-km-normalization",
+  "ev-v1-wd-sa-su-timing",
+  "ev-v1-workplace-event-placement",
+  "ev-v1-vehicle-energy-buffer",
+  "ev-v1-cyclic-year-boundary",
+  "ev-v1-consumption-as-charging-energy",
+  EV_PV_SURPLUS_PREFERENCE_SOURCE_ID,
+] as const;
+
+/** Product path: residual surplus after the home battery, phase limits. */
+export const EV_SURPLUS_STORAGE_FIRST_SOURCE_ID =
+  "ev-v1-surplus-storage-first" as const;
+export const EV_CHARGE_POWER_PHASE_LIMITS_SOURCE_ID =
+  "ev-v1-charge-power-phase-limits" as const;
+export const EV_AUTOMATIC_PHASE_SWITCH_SOURCE_ID =
+  "ev-v1-automatic-phase-switch" as const;
+export const EV_DEPARTURE_TARGET_TRIP_ONLY_SOURCE_ID =
+  "ev-v1-departure-target-trip-only" as const;
+export const EV_WEATHER_YEAR_PERFECT_FORESIGHT_SOURCE_ID =
+  "ev-v1-weather-year-perfect-foresight" as const;
+export const WALLBOX_INSPEKTION_2025_SOURCE_ID =
+  "wallbox-inspektion-2025" as const;
+
+const EV_PHASED_SURPLUS_SHARED_SOURCE_IDS = [
+  "ev-v1-generated-load",
+  "ev-v1-annual-km-normalization",
+  "ev-v1-wd-sa-su-timing",
+  "ev-v1-workplace-event-placement",
+  "ev-v1-vehicle-energy-buffer",
+  "ev-v1-cyclic-year-boundary",
+  "ev-v1-consumption-as-charging-energy",
+  EV_SURPLUS_STORAGE_FIRST_SOURCE_ID,
+  EV_CHARGE_POWER_PHASE_LIMITS_SOURCE_ID,
+  EV_DEPARTURE_TARGET_TRIP_ONLY_SOURCE_ID,
+  EV_WEATHER_YEAR_PERFECT_FORESIGHT_SOURCE_ID,
+  WALLBOX_INSPEKTION_2025_SOURCE_ID,
+] as const;
+
+export function evPhasedSurplusMethodologySourceIds(
+  automaticPhaseSwitch: boolean
+): readonly string[] {
+  return automaticPhaseSwitch
+    ? [...EV_PHASED_SURPLUS_SHARED_SOURCE_IDS, EV_AUTOMATIC_PHASE_SWITCH_SOURCE_ID]
+    : [...EV_PHASED_SURPLUS_SHARED_SOURCE_IDS];
+}
+
 /**
  * Absolute energy tolerance (kWh) for conservation, cyclic closure, and
  * residual-km checks. Conservative vs float64 accumulation over 35 040

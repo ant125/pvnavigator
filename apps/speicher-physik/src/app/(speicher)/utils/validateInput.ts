@@ -11,6 +11,7 @@ import {
 } from "./annualConsumption";
 import {
   EV_FIELD_MESSAGES,
+  evChargePowerMatchesPhaseMode,
   isEvHomeChargePowerKw,
   isPresentFiniteNumber,
   isPresentNonNegativeNumber,
@@ -119,6 +120,26 @@ function validateEvFormFields(
 
   if (!isEvHomeChargePowerKw(input.evMaxHomeChargePowerKw)) {
     pushFieldError(errors, fieldErrors, "evMaxHomeChargePowerKw");
+  } else if (
+    input.evChargingStrategy === "pv-surplus" &&
+    !evChargePowerMatchesPhaseMode(
+      input.evChargingStrategy,
+      input.evPhaseMode,
+      input.evMaxHomeChargePowerKw
+    )
+  ) {
+    errors.push(SPEICHER_FIELD_INLINE_MESSAGES.evChargePowerMode);
+    fieldErrors.evMaxHomeChargePowerKw =
+      SPEICHER_FIELD_INLINE_MESSAGES.evChargePowerMode;
+  }
+
+  if (
+    input.evChargingStrategy === "pv-surplus" &&
+    input.evPhaseMode !== "single" &&
+    input.evPhaseMode !== "three" &&
+    input.evPhaseMode !== "automatic"
+  ) {
+    pushFieldError(errors, fieldErrors, "evPhaseMode");
   }
 
   validateEvHomeWindow(

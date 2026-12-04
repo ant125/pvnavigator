@@ -78,7 +78,10 @@ export function freezeSpeicherPresentation(args: {
     heatPumpEnabled: args.input.heatPumpEnabled,
     heatPumpConsumptionKwh: args.input.heatPumpConsumptionKWh,
     evEnabled: evEnabledFromInput(args.input),
-    evAverageHomeChargedKwh: args.payload.ev?.averageHomeChargedKwh,
+    evAverageHomeChargedKwh:
+      args.payload.ev?.referenceStorageSimulated === false
+        ? undefined
+        : args.payload.ev?.averageHomeChargedKwh,
     backupReserveKwh: args.input.backupReserveKwh,
     totalKwPConfigured: args.input.pvSystemKwP,
   });
@@ -147,6 +150,9 @@ export function mapCompletedCalculation(args: {
       verifiedResult: payload.verifiedResult,
       speicherGrenz: payload.speicherGrenz,
       robustness: payload.robustness,
+      ...(payload.robustnessContinuation
+        ? { robustnessContinuation: payload.robustnessContinuation }
+        : {}),
       wasserWasserRobustness: payload.wasserWasserRobustness,
       heatPump: payload.heatPump,
       ev: payload.ev,

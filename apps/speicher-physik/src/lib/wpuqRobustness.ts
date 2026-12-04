@@ -6,8 +6,11 @@ import {
   type LoadComponent,
 } from "@/load/merge";
 import {
+  adaptPvToTimeStep,
+  DEFAULT_MULTI_YEAR_YEARS,
   DEFAULT_WEATHER_DATABASE,
   simulateMultiYearSpeicherGrenz,
+  type SimulateMultiYearSpeicherGrenzParams,
 } from "@/lib/multiYearSimulation";
 import {
   kpisAtTechnicalSize,
@@ -58,6 +61,20 @@ export type RunWpuqHouseholdRobustnessParams = {
    * Omit when EV is off. Do not return one calendar year for every year.
    */
   getEvForYear?: (year: number) => LoadComponent | null;
+  /**
+   * Replan PV-surplus charging on this household's inflexible load.
+   * When set, `getEvForYear` is not used. The grid top-up stays on the grid.
+   */
+  dispatchEvSurplus?: (args: {
+    year: number;
+    inflexibleLoadKwh: readonly number[];
+    pvKwh: readonly number[];
+  }) => { component: LoadComponent; gridOnlyKwh: number[] };
+  /**
+   * PV-Überschussladen inside the kernel, once per storage size.
+   * Do not combine with `dispatchEvSurplus`.
+   */
+  applyStorageFirstEv?: SimulateMultiYearSpeicherGrenzParams["applyStorageFirstEv"];
   getPvForYear: (year: number) => number[] | Promise<number[]>;
   bdewTechnicalSizeKwh: number;
   /**
@@ -74,7 +91,45 @@ export type RunWpuqHouseholdRobustnessParams = {
     completed: number,
     total: number
   ) => void | Promise<void>;
+  /**
+   * Inclusive start in the fixed WPuQ order. Omit to run the whole cohort.
+   * A window does not change the physics of the selected households.
+   */
+  profileOffset?: number;
+  /** Number of households from `profileOffset`. Omit to run through the last one. */
+  profileLimit?: number;
 };
+
+export function wpuqHouseholdIdsInWindow(
+  offset?: number,
+  limit?: number,
+): string[] {
+  return cohortWindow(loadWpuqCohort().profiles, offset, limit).map(
+    (profile) => profile.houseId,
+  );
+}
+
+function cohortWindow<T>(
+  profiles: readonly T[],
+  offset: number | undefined,
+  limit: number | undefined,
+): readonly T[] {
+  const start = offset ?? 0;
+  const end = limit == null ? profiles.length : start + limit;
+  if (!Number.isInteger(start) || start < 0 || start > profiles.length) {
+    throw new Error(
+      `Robustness offset ${String(start)} is outside 0–${profiles.length}`,
+    );
+  }
+  if (limit != null && (!Number.isInteger(limit) || limit < 1)) {
+    throw new Error("Robustness batch size must be a positive integer");
+  }
+  const selected = profiles.slice(start, Math.min(end, profiles.length));
+  if (selected.length === 0) {
+    throw new Error("Robustness batch is empty");
+  }
+  return selected;
+}
 
 /**
  * Repeat the production simulation for each of the 27 WPuQ household shapes.
@@ -82,15 +137,24 @@ export type RunWpuqHouseholdRobustnessParams = {
  * model, physics, the selected heat-pump component, and the per-year EV
  * home-charging profile are identical to the BDEW run.
  */
-export async function runWpuqHouseholdRobustness(
-  params: RunWpuqHouseholdRobustnessParams
-): Promise<WpuqRobustnessPayload> {
+/**
+ * Household kernels for the whole cohort or for one window of it.
+ * The caller assembles percentiles. A window uses the same physics.
+ */
+export async function simulateWpuqHouseholdRobustness(
+  params: RunWpuqHouseholdRobustnessParams,
+): Promise<WpuqHouseKpis[]> {
   const cohort = loadWpuqCohort();
   if (cohort.profiles.length !== WPUQ_COHORT_SIZE) {
     throw new Error(
       `WPuQ robustness expects ${WPUQ_COHORT_SIZE} households, got ${cohort.profiles.length}`
     );
   }
+  const selected = cohortWindow(
+    cohort.profiles,
+    params.profileOffset,
+    params.profileLimit,
+  );
 
   const target = params.householdAnnualKwh;
   let completed = 0;
@@ -98,14 +162,14 @@ export async function runWpuqHouseholdRobustness(
   const reportCompleted = (count: number) => {
     progressQueue = progressQueue.then(() =>
       Promise.resolve(
-        params.onHouseholdComplete?.(count, WPUQ_COHORT_SIZE)
+        params.onHouseholdComplete?.(count, selected.length)
       )
     );
     return progressQueue;
   };
   await reportCompleted(0);
 
-  const houses = await mapPool(cohort.profiles, HOUSE_SIM_CONCURRENCY, async (profile) => {
+  const houses = await mapPool(selected, HOUSE_SIM_CONCURRENCY, async (profile) => {
     const scaled = scaleProfileToAnnualKwh(
       profile.intervalEnergyKwh,
       target,
@@ -129,19 +193,57 @@ export async function runWpuqHouseholdRobustness(
       }),
     });
 
+    const dispatchEvSurplus = params.dispatchEvSurplus;
+    const surplusYears = (params.years ?? DEFAULT_MULTI_YEAR_YEARS).slice();
+    const surplusPvByYear: Record<number, number[]> = {};
+    const surplusLoadByYear: Record<number, number[]> = {};
+    const surplusGridByYear: Record<number, number[]> = {};
+    if (dispatchEvSurplus) {
+      const inflexible = mergedWithoutEv;
+      for (const year of surplusYears) {
+        const pv = adaptPvToTimeStep(
+          await params.getPvForYear(year),
+          TIME_STEP_HOURS_15
+        );
+        const ev = dispatchEvSurplus({
+          year,
+          inflexibleLoadKwh: inflexible,
+          pvKwh: pv,
+        });
+        surplusPvByYear[year] = pv;
+        surplusGridByYear[year] = ev.gridOnlyKwh;
+        surplusLoadByYear[year] = mergeHouseholdLoadComponents({
+          householdProfile: scaled,
+          householdAnnualKwh: target,
+          extras: extrasForYear({
+            heatPumpComponent,
+            evComponent: ev.component,
+          }),
+        });
+      }
+    }
+
     const kernel = await simulateMultiYearSpeicherGrenz({
-      getLoadForYear: getEvForYear
-        ? (year) =>
-            mergeHouseholdLoadComponents({
-              householdProfile: scaled,
-              householdAnnualKwh: target,
-              extras: extrasForYear({
-                heatPumpComponent,
-                evComponent: getEvForYear(year),
-              }),
-            })
-        : () => mergedWithoutEv,
-      getPvForYear: params.getPvForYear,
+      getLoadForYear: dispatchEvSurplus
+        ? (year) => surplusLoadByYear[year]
+        : getEvForYear
+          ? (year) =>
+              mergeHouseholdLoadComponents({
+                householdProfile: scaled,
+                householdAnnualKwh: target,
+                extras: extrasForYear({
+                  heatPumpComponent,
+                  evComponent: getEvForYear(year),
+                }),
+              })
+          : () => mergedWithoutEv,
+      getPvForYear: dispatchEvSurplus
+        ? (year) => surplusPvByYear[year]
+        : params.getPvForYear,
+      getEvGridOnlyForYear: dispatchEvSurplus
+        ? (year) => surplusGridByYear[year]
+        : undefined,
+      applyStorageFirstEv: params.applyStorageFirstEv,
       latitude: 0,
       longitude: 0,
       years: params.years,
@@ -166,10 +268,16 @@ export async function runWpuqHouseholdRobustness(
   });
 
   await progressQueue;
+  return houses;
+}
 
+export async function runWpuqHouseholdRobustness(
+  params: RunWpuqHouseholdRobustnessParams,
+): Promise<WpuqRobustnessPayload> {
+  const houses = await simulateWpuqHouseholdRobustness(params);
   return buildWpuqRobustnessPayload({
     houses,
-    householdAnnualKwh: target,
+    householdAnnualKwh: params.householdAnnualKwh,
     bdewTechnicalSizeKwh: params.bdewTechnicalSizeKwh,
     energyCapacityKwh: params.energyCapacityKwh ?? null,
   });

@@ -4,7 +4,12 @@ import { isPvNavigatorUuid } from "@pv-auth/session";
 import type { VerifiedResult } from "@/app/(speicher)/calculate/verifiedResultStore.server";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
 import type { SpeicherGrenzPayload } from "@/lib/calculateSpeicherResult";
-import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
+import {
+  publishStoredCohort,
+  readRobustnessContinuation,
+  type RobustnessContinuation,
+  type WpuqRobustnessPayload,
+} from "@/lib/wpuqRobustnessStats";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { EvCalculationMeta } from "@/load/resolveEvLoadComponent";
 import type { HeatPumpCalculationMeta } from "@/load/resolveHeatPumpLoadComponent";
@@ -46,6 +51,12 @@ export type HistoricalSpeicherReport = {
   speicherGrenz: SpeicherGrenzPayload;
   robustness: WpuqRobustnessPayload | null;
   wasserWasserRobustness: WwRobustnessPayload | null;
+  /**
+   * True while a follow-up cohort is still open. The report then omits an
+   * unfinished cohort instead of presenting it as complete.
+   */
+  robustnessPending: boolean;
+  robustnessContinuation: RobustnessContinuation | null;
   ev: EvCalculationMeta | null;
   heatPump: HeatPumpCalculationMeta | null;
   heatPumpCitation: ReportHeatPumpCitation;
@@ -361,6 +372,23 @@ export function parseHistoricalSpeicherReport(
   const ev = isRecord(row.result_snapshot.ev)
     ? (row.result_snapshot.ev as EvCalculationMeta)
     : null;
+  const robustnessContinuation = readRobustnessContinuation(
+    row.result_snapshot.robustnessContinuation,
+  );
+  const robustness = publishStoredCohort<WpuqRobustnessPayload>(
+    row.result_snapshot.robustness,
+    robustnessContinuation,
+    "houses",
+    robustnessContinuation?.householdCount ?? null,
+  );
+  const wasserWasserRobustness = publishStoredCohort<WwRobustnessPayload>(
+    row.result_snapshot.wasserWasserRobustness,
+    robustnessContinuation,
+    "profiles",
+    robustnessContinuation && robustnessContinuation.wasserWasserCount > 0
+      ? robustnessContinuation.wasserWasserCount
+      : null,
+  );
 
   return {
     status: "ok",
@@ -373,14 +401,10 @@ export function parseHistoricalSpeicherReport(
       displayAddress,
       verifiedResult,
       speicherGrenz: speicherGrenz as unknown as SpeicherGrenzPayload,
-      robustness: isRecord(row.result_snapshot.robustness)
-        ? (row.result_snapshot.robustness as unknown as WpuqRobustnessPayload)
-        : null,
-      wasserWasserRobustness: isRecord(
-        row.result_snapshot.wasserWasserRobustness,
-      )
-        ? (row.result_snapshot.wasserWasserRobustness as unknown as WwRobustnessPayload)
-        : null,
+      robustness,
+      wasserWasserRobustness,
+      robustnessPending: robustnessContinuation != null && robustness == null,
+      robustnessContinuation,
       ev,
       heatPump,
       heatPumpCitation: heatPump

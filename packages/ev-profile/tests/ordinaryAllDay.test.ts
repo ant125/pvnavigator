@@ -8,8 +8,8 @@ import {
   createEvProfile,
   evClock,
   evWindowBounded,
+  simulateEvHorizon,
 } from "../src/index";
-import { simulateEvYearPass } from "../src/simulate";
 import { commuterInput } from "./helpers";
 
 const TRIP_KWH = 2.7;
@@ -30,11 +30,11 @@ function allDayInput(
 }
 
 function fullDayMask(days: number): {
-  mask: boolean[];
+  connected: boolean[];
   eventBoundarySlot: number[];
 } {
   return {
-    mask: new Array<boolean>(days * EV_SLOTS_PER_DAY).fill(true),
+    connected: new Array<boolean>(days * EV_SLOTS_PER_DAY).fill(true),
     eventBoundarySlot: new Array<number>(days).fill(0),
   };
 }
@@ -69,14 +69,17 @@ describe("ordinary all-day charging", () => {
 
   it("carries state of charge across midnight and books each day's mileage once", () => {
     const days = 2;
-    const horizon = simulateEvYearPass({
+    const mask = fullDayMask(days);
+    const horizon = simulateEvHorizon({
       dailyKm: [15, 15],
       consumptionKwhPer100Km: 18,
       usableBatteryCapacityKwh: 60,
       maxHomeChargePowerKw: 11,
-      availability: fullDayMask(days),
+      connected: mask.connected,
+      eventBoundarySlot: mask.eventBoundarySlot,
       workplaceOfferByDay: [0, 0],
       energyStartKwh: 30,
+      strategy: "unmanaged",
     });
 
     expect(horizon.drivingServedKwh).toBeCloseTo(TRIP_KWH * days, 6);
@@ -87,22 +90,22 @@ describe("ordinary all-day charging", () => {
     );
 
     for (let day = 0; day < days; day++) {
-      expect(horizon.profile[day * EV_SLOTS_PER_DAY]).toBe(0);
+      expect(horizon.homeKwh[day * EV_SLOTS_PER_DAY]).toBe(0);
       for (let slot = 0; slot < START; slot++) {
-        expect(horizon.profile[day * EV_SLOTS_PER_DAY + slot]).toBe(0);
+        expect(horizon.homeKwh[day * EV_SLOTS_PER_DAY + slot]).toBe(0);
       }
       for (let slot = END; slot < EV_SLOTS_PER_DAY; slot++) {
-        expect(horizon.profile[day * EV_SLOTS_PER_DAY + slot]).toBe(0);
+        expect(horizon.homeKwh[day * EV_SLOTS_PER_DAY + slot]).toBe(0);
       }
     }
 
     const midnight = EV_SLOTS_PER_DAY;
-    expect(horizon.energyEndKwh).toBeCloseTo(60, 6);
-    expect(horizon.homeChargedKwh).toBeCloseTo(30 + TRIP_KWH * days, 6);
-    expect(horizon.profile[START]).toBeGreaterThan(TRIP_KWH);
-    expect(horizon.profile[midnight + START]).toBeCloseTo(TRIP_KWH, 6);
+    expect(horizon.energyBeforeSlotKwh[midnight]).toBeCloseTo(60, 6);
+    expect(horizon.energyBeforeSlotKwh[midnight + START]).toBeCloseTo(60, 6);
+    expect(horizon.homeKwh[START]).toBeGreaterThan(TRIP_KWH);
+    expect(horizon.homeKwh[midnight + START]).toBeCloseTo(TRIP_KWH, 6);
 
-    const outside = horizon.profile.reduce(
+    const outside = horizon.homeKwh.reduce(
       (sum, value, index) =>
         sum +
         (index % EV_SLOTS_PER_DAY < START || index % EV_SLOTS_PER_DAY >= END
@@ -143,14 +146,17 @@ describe("ordinary all-day charging", () => {
 
   it("leaves unmet driving energy visible when the buffer cannot cover the trip", () => {
     const days = 2;
-    const horizon = simulateEvYearPass({
+    const mask = fullDayMask(days);
+    const horizon = simulateEvHorizon({
       dailyKm: [100, 100],
       consumptionKwhPer100Km: 18,
       usableBatteryCapacityKwh: 8,
       maxHomeChargePowerKw: 11,
-      availability: fullDayMask(days),
+      connected: mask.connected,
+      eventBoundarySlot: mask.eventBoundarySlot,
       workplaceOfferByDay: [0, 0],
       energyStartKwh: 8,
+      strategy: "unmanaged",
     });
     expect(horizon.drivingServedKwh).toBeGreaterThan(0);
     expect(horizon.drivingUnservedKwh).toBeCloseTo(20, 6);
@@ -158,7 +164,7 @@ describe("ordinary all-day charging", () => {
       36,
       6
     );
-    expect(horizon.profile[0]).toBe(0);
+    expect(horizon.homeKwh[0]).toBe(0);
 
     try {
       createEvProfile(

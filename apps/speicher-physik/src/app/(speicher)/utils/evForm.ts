@@ -35,6 +35,13 @@ export const EV_FORM_COPY = {
   typicalSuAria: "Typische Fahrstrecke Sonntag",
   typicalKmUnit: "km",
   homeHeading: "Laden zu Hause",
+  strategyLegend: "Ladestrategie",
+  strategyStandard: "Standardladen",
+  strategySurplus: "PV-Überschussladen mit Bedarfsabsicherung",
+  phaseLegend: "Lademodus der Wallbox",
+  phaseSingle: "Einphasig",
+  phaseThree: "Dreiphasig",
+  phaseAutomatic: "Automatische Phasenumschaltung (1-/3-phasig)",
   homePowerLabel: "Max. Ladeleistung",
   homePowerPlaceholder: "Auswählen",
   homePowerTypicalNote: "typische Wallbox",
@@ -88,6 +95,9 @@ export const EV_FIELD_MESSAGES = {
     "Bitte geben Sie die typische Fahrstrecke für Sonntag an.",
   evMaxHomeChargePowerKw:
     "Bitte wählen Sie die maximale Ladeleistung zu Hause.",
+  evPhaseMode: "Bitte wählen Sie den Lademodus der Wallbox.",
+  evChargePowerMode:
+    "Diese Ladeleistung ist für den gewählten Lademodus nicht verfügbar.",
   evHomeWindowWd:
     "Bitte geben Sie ein gültiges Ladefenster für Montag bis Freitag an.",
   evHomeWindowSa: "Bitte geben Sie ein gültiges Ladefenster für Samstag an.",
@@ -102,6 +112,35 @@ export const EV_FIELD_MESSAGES = {
 
 export const EV_INFEASIBLE_MESSAGE =
   "Mit den angegebenen Fahrstrecken, Ladezeiten, der Ladeleistung und der verfügbaren Fahrzeugbatterie kann der benötigte Energiebedarf nicht vollständig abgedeckt werden. Bitte prüfen Sie Ihre Angaben.";
+
+export function evChargePowerOptionsForStrategy(
+  strategy: SpeicherInput["evChargingStrategy"],
+  phaseMode: SpeicherInput["evPhaseMode"] | null
+): typeof EV_HOME_CHARGE_POWER_OPTIONS {
+  if (strategy !== "pv-surplus") return EV_HOME_CHARGE_POWER_OPTIONS;
+  if (phaseMode === "single") {
+    return EV_HOME_CHARGE_POWER_OPTIONS.filter(
+      (option) => option.kw === 2.3 || option.kw === 3.7
+    );
+  }
+  if (phaseMode === "three" || phaseMode === "automatic") {
+    return EV_HOME_CHARGE_POWER_OPTIONS.filter(
+      (option) => option.kw === 11 || option.kw === 22
+    );
+  }
+  return EV_HOME_CHARGE_POWER_OPTIONS;
+}
+
+export function evChargePowerMatchesPhaseMode(
+  strategy: SpeicherInput["evChargingStrategy"],
+  phaseMode: SpeicherInput["evPhaseMode"],
+  powerKw: number | undefined
+): boolean {
+  if (strategy !== "pv-surplus") return true;
+  return evChargePowerOptionsForStrategy(strategy, phaseMode).some(
+    (option) => option.kw === powerKw
+  );
+}
 
 export const EV_HOME_CHARGE_POWER_OPTIONS: ReadonlyArray<{
   kw: EvHomeChargePowerKw;
@@ -140,6 +179,8 @@ export const DISABLED_EV_FORM_FIELDS: Partial<SpeicherInput> = {
   evHomeWindowSa: undefined,
   evHomeWindowSu: undefined,
   evHomeScheduleEntry: undefined,
+  evChargingStrategy: undefined,
+  evPhaseMode: undefined,
   evWorkplaceEnabled: undefined,
   evWorkplaceKwhPerMonth: undefined,
   evWorkplaceChargingDaysPerMonth: undefined,
@@ -429,6 +470,25 @@ export function mapEvFormToCalculationInput(
   const maxHomeChargePowerKw = input.evMaxHomeChargePowerKw;
 
   if (
+    input.evChargingStrategy === "pv-surplus" &&
+    (input.evPhaseMode !== "single" &&
+      input.evPhaseMode !== "three" &&
+      input.evPhaseMode !== "automatic")
+  ) {
+    throw new Error("ev: PV-Überschussladen requires a wallbox phase mode");
+  }
+  if (
+    input.evChargingStrategy === "pv-surplus" &&
+    !evChargePowerMatchesPhaseMode(
+      input.evChargingStrategy,
+      input.evPhaseMode,
+      maxHomeChargePowerKw
+    )
+  ) {
+    throw new Error("ev: Ladeleistung is not available for the wallbox mode");
+  }
+
+  if (
     !isPresentFiniteNumber(annualKm) ||
     !isPresentFiniteNumber(consumptionKwhPer100Km) ||
     !isPresentFiniteNumber(usableBatteryCapacityKwh) ||
@@ -472,6 +532,13 @@ export function mapEvFormToCalculationInput(
       SU: mapHomeWindowForm(input.evHomeWindowSu),
     },
     workplace,
+    ...(input.evChargingStrategy === "pv-surplus"
+      ? {
+          chargingStrategy: "pv-surplus" as const,
+          phaseMode: input.evPhaseMode,
+          reserveKwh: 0,
+        }
+      : {}),
   };
 }
 

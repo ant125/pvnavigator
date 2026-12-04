@@ -32,6 +32,12 @@ import {
   INITIAL_CALCULATION_PROGRESS,
   applyCalculationProgress,
 } from "@/lib/calculationProgress";
+import { continueDeferredRobustness } from "./continueRobustness";
+import { BTN_SECONDARY } from "./formStyles";
+import {
+  ROBUSTNESS_PENDING_SENTENCE,
+  type RobustnessContinuation,
+} from "@/lib/wpuqRobustnessStats";
 import { runHouseholdCalculationStream } from "./runHouseholdCalculationStream";
 import {
   CalculationNoticeError,
@@ -128,6 +134,16 @@ export default function SpeicherCalculatePage({
     useState<WwRobustnessPayload | null>(
       saved?.wasserWasserRobustness ?? null
     );
+  const [robustnessPending, setRobustnessPending] = useState(
+    saved?.robustnessPending === true,
+  );
+  const [robustnessNotice, setRobustnessNotice] = useState<string | null>(
+    saved?.robustnessPending ? ROBUSTNESS_PENDING_SENTENCE : null,
+  );
+  const continuationRef = useRef<RobustnessContinuation | null>(
+    saved?.robustnessContinuation ?? null,
+  );
+  const runTokenRef = useRef(0);
   const [displayAddress, setDisplayAddress] = useState<string | null>(
     saved?.displayAddress ?? null
   );
@@ -364,8 +380,12 @@ export default function SpeicherCalculatePage({
     }
 
     submitInFlightRef.current = true;
+    const token = ++runTokenRef.current;
     setErrors([]);
     setNotice(null);
+    setRobustnessNotice(null);
+    setRobustnessPending(false);
+    continuationRef.current = null;
     setFieldErrors({});
     setCalculationProgress(INITIAL_CALCULATION_PROGRESS);
     setElapsedSeconds(0);
@@ -402,6 +422,38 @@ export default function SpeicherCalculatePage({
         }
       );
       const completed = response.payload;
+      let robustnessResult = completed.robustness;
+      let wasserWasserResult = completed.wasserWasserRobustness;
+      let pendingRobustness = false;
+      if (completed.robustnessContinuation) {
+        if (!response.calculationId) {
+          throw new Error(
+            "Die Robustheitsanalyse konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
+          );
+        }
+        continuationRef.current = completed.robustnessContinuation;
+        try {
+          const continued = await continueDeferredRobustness({
+            calculationId: response.calculationId,
+            continuation: completed.robustnessContinuation,
+            onProgress: (event) => {
+              if (runTokenRef.current !== token) return;
+              setCalculationProgress((prev) => applyCalculationProgress(prev, event));
+            },
+          });
+          if (runTokenRef.current !== token) return;
+          robustnessResult = continued.robustness;
+          wasserWasserResult = continued.wasserWasserRobustness;
+          continuationRef.current = null;
+        } catch (error) {
+          if (runTokenRef.current !== token) return;
+          robustnessResult = null;
+          wasserWasserResult = null;
+          pendingRobustness = true;
+          const detail = error instanceof Error ? error.message : ROBUSTNESS_PENDING_SENTENCE;
+          setRobustnessNotice(`${ROBUSTNESS_PENDING_SENTENCE} ${detail}`);
+        }
+      }
 
       const startedAt = calculationStartedAtRef.current ?? Date.now();
       const durationMs = Date.now() - startedAt;
@@ -409,13 +461,14 @@ export default function SpeicherCalculatePage({
       setElapsedSeconds(Math.floor(durationMs / 1000));
       setCalculationComplete(true);
       setCalculatedFingerprint(calculationInputFingerprint(formData));
+      setRobustnessPending(pendingRobustness);
 
       setCompletedCalculationId(response.calculationId);
       setCompletedAccessTier(response.accessTier);
       setVerifiedResult(completed.verifiedResult);
       setSpeicherGrenz(completed.speicherGrenz);
-      setRobustness(completed.robustness);
-      setWasserWasserRobustness(completed.wasserWasserRobustness);
+      setRobustness(robustnessResult);
+      setWasserWasserRobustness(wasserWasserResult);
       setDisplayAddress(completed.displayAddress);
       setHeatPumpCitation(
         completed.heatPump
@@ -446,6 +499,7 @@ export default function SpeicherCalculatePage({
         router.replace(`/result/${response.calculationId}`);
       }
     } catch (err) {
+      if (runTokenRef.current !== token) return;
       pendingScrollToRunRef.current = false;
       if (err instanceof CalculationNoticeError) {
         // Not an input mistake: own box, no "Bitte korrigieren Sie ..." heading.
@@ -478,9 +532,56 @@ export default function SpeicherCalculatePage({
       setRunSceneOpen(false);
       setStep("input");
     } finally {
-      submitInFlightRef.current = false;
+      if (runTokenRef.current === token) submitInFlightRef.current = false;
     }
   };
+
+  const resumeRobustness = useCallback(async () => {
+    const continuation = continuationRef.current;
+    if (!continuation || !completedCalculationId || submitInFlightRef.current) return;
+    const token = runTokenRef.current;
+    submitInFlightRef.current = true;
+    setRobustnessNotice(null);
+    setErrors([]);
+    setStep("calculating");
+    setCalculationComplete(false);
+    setCalculationProgress((prev) => ({
+      ...prev,
+      physics: true,
+      smartmeterCompleted: 0,
+      smartmeterTotal: continuation.householdCount,
+      wwCompleted: 0,
+      wwTotal: continuation.wasserWasserCount,
+    }));
+    try {
+      const continued = await continueDeferredRobustness({
+        calculationId: completedCalculationId,
+        continuation,
+        onProgress: (event) => {
+          if (runTokenRef.current !== token) return;
+          setCalculationProgress((prev) => applyCalculationProgress(prev, event));
+        },
+      });
+      if (runTokenRef.current !== token) return;
+      setRobustness(continued.robustness);
+      setWasserWasserRobustness(continued.wasserWasserRobustness);
+      setRobustnessPending(false);
+      continuationRef.current = null;
+      setCalculationComplete(true);
+      setStep("results");
+    } catch (error) {
+      if (runTokenRef.current !== token) return;
+      setRobustness(null);
+      setWasserWasserRobustness(null);
+      setRobustnessPending(true);
+      const detail = error instanceof Error ? error.message : ROBUSTNESS_PENDING_SENTENCE;
+      setRobustnessNotice(`${ROBUSTNESS_PENDING_SENTENCE} ${detail}`);
+      setCalculationComplete(true);
+      setStep("results");
+    } finally {
+      if (runTokenRef.current === token) submitInFlightRef.current = false;
+    }
+  }, [completedCalculationId]);
 
   const handleReset = useCallback(() => {
     setStep("input");
@@ -490,6 +591,10 @@ export default function SpeicherCalculatePage({
     setSpeicherGrenz(null);
     setRobustness(null);
     setWasserWasserRobustness(null);
+    setRobustnessPending(false);
+    setRobustnessNotice(null);
+    continuationRef.current = null;
+    runTokenRef.current += 1;
     setDisplayAddress(null);
     setHeatPumpCitation(null);
     setEvResult(null);
@@ -564,6 +669,7 @@ export default function SpeicherCalculatePage({
           speicherGrenz={speicherGrenz}
           robustness={robustness}
           wasserWasserRobustness={wasserWasserRobustness}
+          robustnessPending={robustnessPending}
           ev={evResult}
           heatPumpCitation={heatPumpCitation}
           displayAddress={displayAddress}
@@ -631,6 +737,23 @@ export default function SpeicherCalculatePage({
                 className="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning"
               >
                 Eingaben geändert — Ergebnis nicht aktuell.
+              </div>
+            ) : null}
+            {robustnessNotice ? (
+              <div
+                role="status"
+                className="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning"
+              >
+                <p>{robustnessNotice}</p>
+                {robustnessPending && continuationRef.current ? (
+                  <button
+                    type="button"
+                    className={`${BTN_SECONDARY} mt-3`}
+                    onClick={() => void resumeRobustness()}
+                  >
+                    Robustheitsanalyse fortsetzen
+                  </button>
+                ) : null}
               </div>
             ) : null}
             <CompletedCalculationRow

@@ -124,6 +124,15 @@ export interface SpeicherInput {
    */
   evMaxHomeChargePowerKw?: EvHomeChargePowerKw;
 
+  /**
+   * Absent on saved calculations means Standardladen.
+   * `"pv-surplus"` is PV-Überschussladen mit Bedarfsabsicherung.
+   */
+  evChargingStrategy?: "unmanaged" | "pv-surplus";
+
+  /** Required only for PV-Überschussladen. */
+  evPhaseMode?: "single" | "three" | "automatic";
+
   evHomeWindowWd?: EvHomeWindowForm;
   evHomeWindowSa?: EvHomeWindowForm;
   evHomeWindowSu?: EvHomeWindowForm;

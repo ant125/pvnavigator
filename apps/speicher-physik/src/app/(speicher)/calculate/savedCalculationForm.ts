@@ -5,6 +5,7 @@ import type { SizingMethodology } from "@/lib/speicherRecommendation";
 import type { ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import type { RobustnessContinuation } from "@/lib/wpuqRobustnessStats";
 
 import type { PvSurfaceInput, SpeicherInput } from "../types/speicher";
 import {
@@ -57,6 +58,8 @@ export type SavedCalculationView = {
   speicherGrenz: SpeicherGrenzPayload;
   robustness: WpuqRobustnessPayload | null;
   wasserWasserRobustness: WwRobustnessPayload | null;
+  robustnessPending?: boolean;
+  robustnessContinuation?: RobustnessContinuation | null;
   ev: HouseholdCalculationPayload["ev"];
   heatPumpCitation: ReportHeatPumpCitation;
   presentationOverride: FrozenSpeicherPresentation | null;
@@ -311,6 +314,17 @@ function hydrateEv(
     typical ? asFiniteNumber(typical.SU) : undefined
   );
 
+  formData.evChargingStrategy =
+    input.ev.chargingStrategy === "pv-surplus" ? "pv-surplus" : "unmanaged";
+  if (formData.evChargingStrategy === "pv-surplus") {
+    const phase = input.ev.phaseMode;
+    if (phase === "single" || phase === "three" || phase === "automatic") {
+      formData.evPhaseMode = phase;
+    } else {
+      missing.push(gap("evPhaseMode", "Elektroauto: Lademodus der Wallbox"));
+    }
+  }
+
   const power = asFiniteNumber(input.ev.maxHomeChargePowerKw);
   if (power !== undefined && isEvHomeChargePowerKw(power)) {
     formData.evMaxHomeChargePowerKw = power;
@@ -561,6 +575,13 @@ export function savedInputGapIsOpen(
       return !(
         typeof form.evTypicalDailyKmSu === "number" &&
         Number.isFinite(form.evTypicalDailyKmSu)
+      );
+    case "evPhaseMode":
+      return (
+        form.evChargingStrategy === "pv-surplus" &&
+        form.evPhaseMode !== "single" &&
+        form.evPhaseMode !== "three" &&
+        form.evPhaseMode !== "automatic"
       );
     case "evMaxHomeChargePowerKw":
       return !isEvHomeChargePowerKw(form.evMaxHomeChargePowerKw);

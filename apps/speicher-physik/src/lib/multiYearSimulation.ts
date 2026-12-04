@@ -13,6 +13,7 @@ import {
   runPhysicalKernel,
   type BatterySpec,
   type PhysicalKernelResult,
+  type RunPhysicalKernelParams,
 } from "../../../../packages/pv-core";
 import { toPVGISAspect } from "@/lib/toPVGISAspect";
 
@@ -75,6 +76,16 @@ export type SimulateMultiYearSpeicherGrenzParams = {
   timeStepHours?: number;
   weatherDatabase?: string;
   createdAt?: string;
+  /**
+   * EV grid top-up contained in `getLoadForYear`. Not served by PV or the
+   * stationary battery. Omit for unmanaged EV and for runs without an EV.
+   */
+  getEvGridOnlyForYear?: (year: number) => number[] | undefined;
+  /**
+   * PV-Überschussladen after each home-battery size, and once without a
+   * battery. Do not combine with `getEvGridOnlyForYear`.
+   */
+  applyStorageFirstEv?: RunPhysicalKernelParams["applyStorageFirstEv"];
 };
 
 /** Internal kernel result. Do not send this object to the browser. */
@@ -357,6 +368,8 @@ export async function simulateMultiYearSpeicherGrenz(
     timeStepHours,
     includeHourly: params.includeHourly === true,
     hourlyBatterySizes: params.hourlyBatterySizes,
+    getEvGridOnlyForYear: params.getEvGridOnlyForYear,
+    applyStorageFirstEv: params.applyStorageFirstEv,
     weatherDatabase:
       params.weatherDatabase ??
       (useInjectedPv ? "injected" : DEFAULT_WEATHER_DATABASE),

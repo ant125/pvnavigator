@@ -139,6 +139,8 @@ export default async function HistoricalSpeicherResultPage({
         speicherGrenz: report.speicherGrenz,
         robustness: report.robustness,
         wasserWasserRobustness: report.wasserWasserRobustness,
+        robustnessPending: report.robustnessPending,
+        robustnessContinuation: report.robustnessContinuation,
         ev: report.ev,
         heatPumpCitation: report.heatPumpCitation,
         presentationOverride: report.presentationOverride,

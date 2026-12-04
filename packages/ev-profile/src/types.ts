@@ -85,6 +85,22 @@ export type EvProfileMeta = {
   yearNormalizationFactor: number | null;
   dayCounts: EvDayCounts;
   solverPasses: number;
+  /**
+   * Present on a PV-surplus profile. Absent on unmanaged EV v1 profiles
+   * and on saved reports that were calculated before this strategy.
+   */
+  chargingStrategy?: "unmanaged" | "pv-surplus";
+  /** Configured departure reserve. Present only for `pv-surplus`. */
+  reserveKwh?: number;
+  /**
+   * Wallbox phase band of PV-Überschussladen mit Bedarfsabsicherung.
+   * Absent on unmanaged profiles and on the older continuous surplus path.
+   */
+  phaseMode?: "single" | "three" | "automatic";
+  /** PV share of home charging. Present when `phaseMode` is set. */
+  surplusChargedKwh?: number;
+  /** Grid top-up of home charging. Present when `phaseMode` is set. */
+  gridChargedKwh?: number;
 };
 
 export type EvProfile15MinResult = {
@@ -116,7 +132,9 @@ export type EvErrorCode =
   | "HOME_CHARGE_EXCEEDS_POWER"
   | "CONSERVATION_BROKEN"
   | "SOLVER_NO_CONVERGENCE"
-  | "NON_FINITE_PROFILE";
+  | "NON_FINITE_PROFILE"
+  | "INVALID_RESERVE"
+  | "INVALID_SURPLUS_SERIES";
 
 export type EvNotableCode =
   | "WORKPLACE_EXCEEDS_DRIVING"

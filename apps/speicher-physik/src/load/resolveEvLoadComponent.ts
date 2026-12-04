@@ -10,17 +10,24 @@
  */
 
 import {
+  availableEvPvSurplusKwh,
   createEvProfile,
+  createEvSurplusProfile,
+  type EvSurplusYearContext,
   EV_ENERGY_ABS_TOL_KWH,
   EV_ENERGY_REL_TOL,
   EV_STEPS_PER_NON_LEAP_YEAR,
   EvProfileError,
+  isEvWallboxPhaseMode,
+  phaseModeAllowsMaxPower,
   preflightEvProfile,
   type CreateEvProfileInput,
+  type EvChargingStrategy,
   type EvErrorCode,
   type EvIssue,
   type EvProfileMeta,
   type EvTypicalDailyKm,
+  type EvWallboxPhaseMode,
 } from "@ev-profile/loader";
 import type { LoadComponent } from "./merge";
 
@@ -34,8 +41,25 @@ export type {
   EvWorkplaceInput,
 } from "@ev-profile/loader";
 
-/** Public package EV input without `year` — the weather-year loop supplies it. */
-export type EvCalculationConfig = Omit<CreateEvProfileInput, "year">;
+/**
+ * Public package EV input without `year` — the weather-year loop supplies it.
+ * `chargingStrategy` absent or `"unmanaged"` keeps EV v1 immediate charging.
+ * `"pv-surplus"` plans home charging from the weather-year surplus series.
+ * `reserveKwh` is the departure reserve for that strategy; omitted means 0.
+ */
+export type EvCalculationConfig = Omit<CreateEvProfileInput, "year"> & {
+  chargingStrategy?: EvChargingStrategy;
+  reserveKwh?: number;
+  /**
+   * Wallbox band for PV-Überschussladen mit Bedarfsabsicherung.
+   * Absent keeps the older continuous surplus path.
+   */
+  phaseMode?: EvWallboxPhaseMode;
+};
+
+export type EvSurplusLoadResult = EvLoadComponentResult & {
+  gridOnlyKwh: number[];
+};
 
 /**
  * Optional calculation EV configuration.
@@ -74,6 +98,19 @@ export type EvCalculationMeta = {
   averageWorkplaceAcceptedKwh: number;
   /** Mean of `workplaceRejectedKwh` across `years`. */
   averageWorkplaceRejectedKwh: number;
+  /** Present for PV-Überschussladen mit Bedarfsabsicherung. */
+  phaseMode?: EvWallboxPhaseMode;
+  averageSurplusChargedKwh?: number;
+  averageGridChargedKwh?: number;
+  /** Same strategy with no home battery. */
+  averageHomeWithoutStorageKwh?: number;
+  /** Recommended capacity the PV and grid figures refer to. Null means none. */
+  referenceStorageKwh?: number | null;
+  /**
+   * False when that capacity was not in the simulated sweep.
+   * The charging totals are then not the figures for the recommended capacity.
+   */
+  referenceStorageSimulated?: boolean;
 };
 
 const REQUIRED_EV_CONFIG_KEYS = [
@@ -103,6 +140,31 @@ function evConfigFromEnabled(
   ev: { enabled: true } & Partial<EvCalculationConfig>
 ): EvCalculationConfig {
   assertCompleteEvConfig(ev);
+  const chargingStrategy = ev.chargingStrategy ?? "unmanaged";
+  if (chargingStrategy !== "unmanaged" && chargingStrategy !== "pv-surplus") {
+    throw new Error(`ev: unknown charging strategy ${String(chargingStrategy)}`);
+  }
+  if (
+    ev.reserveKwh != null &&
+    (!Number.isFinite(ev.reserveKwh) || ev.reserveKwh < 0)
+  ) {
+    throw new Error("ev: reserveKwh must be a finite number ≥ 0");
+  }
+  const phaseMode =
+    chargingStrategy === "pv-surplus" && ev.phaseMode != null
+      ? ev.phaseMode
+      : undefined;
+  if (phaseMode != null && !isEvWallboxPhaseMode(phaseMode)) {
+    throw new Error("ev: unknown wallbox phase mode");
+  }
+  if (
+    phaseMode != null &&
+    !phaseModeAllowsMaxPower(phaseMode, ev.maxHomeChargePowerKw!)
+  ) {
+    throw new Error(
+      "ev: Ladeleistung is not available for the selected wallbox mode"
+    );
+  }
   return {
     annualKm: ev.annualKm,
     consumptionKwhPer100Km: ev.consumptionKwhPer100Km,
@@ -111,6 +173,13 @@ function evConfigFromEnabled(
     maxHomeChargePowerKw: ev.maxHomeChargePowerKw,
     homeWindow: ev.homeWindow,
     workplace: ev.workplace,
+    ...(chargingStrategy === "pv-surplus"
+      ? {
+          chargingStrategy,
+          reserveKwh: phaseMode != null ? 0 : ev.reserveKwh ?? 0,
+          ...(phaseMode != null ? { phaseMode } : {}),
+        }
+      : {}),
   };
 }
 
@@ -214,6 +283,100 @@ export function resolveEvLoadComponentForYear(params: {
   };
 }
 
+/**
+ * PV-surplus home charging for one weather year.
+ * `inflexibleLoadKwh` is household plus heat pump, without the EV.
+ * `auxiliaryKwhPerStep` is reserved before the car sees surplus.
+ */
+export function resolveEvSurplusLoadForYear(params: {
+  evInput: EvCalculationConfig;
+  year: number;
+  pvKwh: readonly number[];
+  inflexibleLoadKwh: readonly number[];
+  auxiliaryKwhPerStep: number;
+}): EvSurplusLoadResult {
+  const reserveKwh = params.evInput.reserveKwh ?? 0;
+  const pvSurplusKwh = availableEvPvSurplusKwh(
+    params.pvKwh,
+    params.inflexibleLoadKwh,
+    params.auxiliaryKwhPerStep
+  );
+  const result = createEvSurplusProfile({
+    ...params.evInput,
+    year: params.year,
+    reserveKwh,
+    pvSurplusKwh,
+  });
+  const yearlyConsumption = result.meta.homeChargedKwh;
+  if (result.profile.length !== EV_STEPS_PER_NON_LEAP_YEAR) {
+    throw new Error(
+      `ev: profile length ${result.profile.length}, expected ${EV_STEPS_PER_NON_LEAP_YEAR}`
+    );
+  }
+  const profileSum = sumProfile(result.profile);
+  if (!energyWithinTolerance(profileSum, yearlyConsumption)) {
+    throw new Error(
+      `ev: yearlyConsumption ${yearlyConsumption} ≠ profile sum ${profileSum}`
+    );
+  }
+  let gridSum = 0;
+  for (let i = 0; i < result.gridOnlyKwh.length; i++) {
+    const grid = result.gridOnlyKwh[i];
+    const home = result.profile[i];
+    if (!Number.isFinite(grid) || grid < -EV_ENERGY_ABS_TOL_KWH || grid > home + EV_ENERGY_ABS_TOL_KWH) {
+      throw new Error(`ev: grid top-up is outside the home profile at ${i}`);
+    }
+    gridSum += grid;
+  }
+  if (gridSum > yearlyConsumption + EV_ENERGY_ABS_TOL_KWH) {
+    throw new Error("ev: grid top-up exceeds home charging");
+  }
+  return {
+    component: {
+      name: "ev",
+      yearlyConsumption,
+      profile: result.profile,
+    },
+    gridOnlyKwh: result.gridOnlyKwh,
+    meta: result.meta,
+  };
+}
+
+/**
+ * PV-Überschussladen on a residual that already excludes the home battery.
+ * Departure reserve is the next trip only.
+ */
+export function resolveStorageFirstEvAllocation(params: {
+  evInput: EvCalculationConfig;
+  year: number;
+  residualKwh: readonly number[];
+  preparation?: EvSurplusYearContext;
+}): {
+  surplusKwh: number[];
+  gridKwh: number[];
+  profile: number[];
+  meta: EvProfileMeta;
+} {
+  const phaseMode = params.evInput.phaseMode;
+  if (!phaseMode) {
+    throw new Error("ev: storage-first charging requires a wallbox phase mode");
+  }
+  const result = createEvSurplusProfile({
+    ...params.evInput,
+    year: params.year,
+    reserveKwh: 0,
+    phaseMode,
+    pvSurplusKwh: params.residualKwh,
+    preparation: params.preparation,
+  });
+  return {
+    surplusKwh: result.surplusKwh,
+    gridKwh: result.gridOnlyKwh,
+    profile: result.profile,
+    meta: result.meta,
+  };
+}
+
 function meanAcrossYears(
   byYear: Record<number, EvProfileMeta>,
   years: readonly number[],
@@ -256,7 +419,12 @@ function yearIndependentNumber(
 export function buildEvCalculationMeta(
   byYear: Record<number, EvProfileMeta>,
   years: readonly number[],
-  config: EvCalculationConfig
+  config: EvCalculationConfig,
+  storageFirst?: {
+    averageHomeWithoutStorageKwh: number;
+    referenceStorageKwh: number | null;
+    referenceStorageSimulated?: boolean;
+  }
 ): EvCalculationMeta {
   if (years.length === 0) {
     throw new Error("ev: cannot build calculation metadata without years");
@@ -299,5 +467,25 @@ export function buildEvCalculationMeta(
       years,
       (meta) => meta.workplaceRejectedKwh
     ),
+    ...(first.phaseMode
+      ? {
+          phaseMode: first.phaseMode,
+          averageSurplusChargedKwh: meanAcrossYears(
+            byYear,
+            years,
+            (meta) => meta.surplusChargedKwh ?? 0
+          ),
+          averageGridChargedKwh: meanAcrossYears(
+            byYear,
+            years,
+            (meta) => meta.gridChargedKwh ?? 0
+          ),
+          averageHomeWithoutStorageKwh:
+            storageFirst?.averageHomeWithoutStorageKwh,
+          referenceStorageKwh: storageFirst?.referenceStorageKwh ?? null,
+          referenceStorageSimulated:
+            storageFirst?.referenceStorageSimulated !== false,
+        }
+      : {}),
   };
 }

@@ -42,7 +42,13 @@ export function energyKpisAtSize(
   sizeKwh: number,
 ): RobustnessEnergyKpis | null {
   if (!Number.isFinite(sizeKwh) || sizeKwh < 0) return null;
-  const load = kernel.averageLoadKwhAnnual;
+  const storageHome =
+    sizeKwh === 0
+      ? kernel.storageFirstEv?.averageHomeWithoutStorageKwh
+      : kernel.storageFirstEv?.averageHomeKwh[sizeKwh];
+  const load =
+    kernel.averageLoadKwhAnnual +
+    (typeof storageHome === "number" ? storageHome : 0);
   const pv = kernel.averagePvYieldKwhAnnual;
   if (!finite(load) || !finite(pv)) return null;
 

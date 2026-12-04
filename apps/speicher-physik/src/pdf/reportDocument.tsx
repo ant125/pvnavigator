@@ -1690,14 +1690,18 @@ type CoverSpacing = {
 };
 
 /**
- * 7–10 roofs together with a heat pump and an electric car are the only
- * cover that needs the tighter rhythm. Everything else uses the open one.
+ * A crowded cover uses the tighter rhythm: many roofs, or the charging
+ * facts of PV-Überschussladen beside a short roof list. The open rhythm
+ * stays for a short plant-data block.
  */
 function coverSpacing(model: PdfModel): CoverSpacing {
   const heatPump = model.plantFacts.some((fact) => fact.label === "Wärmepumpe");
   const electricCar = model.plantFacts.some((fact) => fact.label === "Elektroauto");
   const roofs = model.roofTable.length;
-  if (roofs >= 7 && heatPump && electricCar) {
+  const rightFacts = model.plantFacts.filter(
+    (fact) => !PLANT_LEFT_LABELS.has(fact.label),
+  ).length;
+  if ((roofs >= 7 && heatPump && electricCar) || rightFacts >= 6) {
     return {
       sectionGap: 26,
       plantPad: 4.5,
@@ -2118,8 +2122,10 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           </View>
         ) : null}
 
-        {/* 1 · Title: address, plant data, what the analysis does. */}
-        <View wrap={false}>
+        {/* 1 · Title: address, plant data, what the analysis does.
+            The block may continue on the next page. A forced single page
+            clips the charging facts. */}
+        <View>
           <View style={styles.heroRow}>
             <View style={styles.heroCopy}>
               {coverLines(model).map((line, index) => {

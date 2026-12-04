@@ -21,6 +21,29 @@ export type SizeFrequencyRow = {
   householdCount: number;
 };
 
+/**
+ * Households per follow-up request. Four stay under the 300s function limit
+ * at the measured PV-Überschussladen cost of about 17s per household.
+ */
+export const ROBUSTNESS_BATCH_HOUSES = 4;
+
+export const ROBUSTNESS_PENDING_SENTENCE =
+  "Die Robustheitsanalyse ist nicht abgeschlossen. Die Hauptrechnung bleibt gespeichert. Fehlende Haushaltsprofile werden nicht als Ergebnis ausgewiesen.";
+
+/**
+ * The main calculation finished without the robustness cohorts.
+ * A later request runs one window and stores the houses on the same report.
+ */
+export type RobustnessContinuation = {
+  batchSize: number;
+  householdCount: number;
+  wasserWasserCount: number;
+  bdewTechnicalSizeKwh: number;
+  energyCapacityKwh: number | null;
+  /** Set when the Wasser/Wasser cohort is still outstanding. */
+  productionTechnicalSizeKwh: number | null;
+};
+
 export type WpuqRobustnessPayload = {
   cohortSize: number;
   householdAnnualKwh: number;
@@ -119,6 +142,113 @@ export function buildEngineeringConclusion(params: {
   }
 
   return paragraphs;
+}
+
+export function mergeRowsByKey<T>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  keyOf: (row: T) => string,
+): T[] {
+  const order: string[] = [];
+  const byKey = new Map<string, T>();
+  for (const row of existing) {
+    const key = keyOf(row);
+    if (!byKey.has(key)) order.push(key);
+    byKey.set(key, row);
+  }
+  for (const row of incoming) {
+    const key = keyOf(row);
+    if (!byKey.has(key)) order.push(key);
+    byKey.set(key, row);
+  }
+  return order.map((key) => byKey.get(key)!);
+}
+
+/**
+ * Adds one finished window. The same household replaces its previous row.
+ * The cohort payload exists only when every expected household is present.
+ */
+export function foldHouseholdRobustnessWindow(params: {
+  existing: readonly WpuqHouseKpis[];
+  incoming: readonly WpuqHouseKpis[];
+  householdCount: number;
+  householdAnnualKwh: number;
+  bdewTechnicalSizeKwh: number;
+  energyCapacityKwh: number | null;
+}): { houses: WpuqHouseKpis[]; robustness: WpuqRobustnessPayload | null } {
+  const houses = mergeRowsByKey(params.existing, params.incoming, (house) => house.houseId);
+  if (houses.length > params.householdCount) {
+    throw new Error("Die Robustheitsanalyse enthält ein Haushaltsprofil doppelt.");
+  }
+  if (houses.length < params.householdCount) {
+    return { houses, robustness: null };
+  }
+  return {
+    houses,
+    robustness: buildWpuqRobustnessPayload({
+      houses,
+      householdAnnualKwh: params.householdAnnualKwh,
+      bdewTechnicalSizeKwh: params.bdewTechnicalSizeKwh,
+      energyCapacityKwh: params.energyCapacityKwh,
+    }),
+  };
+}
+
+export function readRobustnessContinuation(value: unknown): RobustnessContinuation | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const batchSize = record.batchSize;
+  const householdCount = record.householdCount;
+  const wasserWasserCount = record.wasserWasserCount;
+  const technical = record.bdewTechnicalSizeKwh;
+  if (
+    batchSize !== ROBUSTNESS_BATCH_HOUSES ||
+    typeof householdCount !== "number" ||
+    !Number.isInteger(householdCount) ||
+    householdCount < 1 ||
+    typeof wasserWasserCount !== "number" ||
+    !Number.isInteger(wasserWasserCount) ||
+    wasserWasserCount < 0 ||
+    typeof technical !== "number" ||
+    !Number.isFinite(technical)
+  ) {
+    return null;
+  }
+  const energy = record.energyCapacityKwh;
+  const production = record.productionTechnicalSizeKwh;
+  return {
+    batchSize,
+    householdCount,
+    wasserWasserCount,
+    bdewTechnicalSizeKwh: technical,
+    energyCapacityKwh: typeof energy === "number" && Number.isFinite(energy) ? energy : null,
+    productionTechnicalSizeKwh:
+      typeof production === "number" && Number.isFinite(production) ? production : null,
+  };
+}
+
+function storedRowCount(value: unknown, key: "houses" | "profiles"): number {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return 0;
+  const rows = (value as Record<string, unknown>)[key];
+  return Array.isArray(rows) ? rows.length : 0;
+}
+
+/**
+ * A stored cohort is shown only when it is complete.
+ * An open continuation hides a shorter payload instead of presenting it as finished.
+ * Reports without a continuation keep their stored payload.
+ */
+export function publishStoredCohort<T>(
+  value: unknown,
+  continuation: RobustnessContinuation | null,
+  key: "houses" | "profiles",
+  expectedCount: number | null,
+): T | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (continuation && expectedCount != null && storedRowCount(value, key) < expectedCount) {
+    return null;
+  }
+  return value as T;
 }
 
 export function buildWpuqRobustnessPayload(params: {

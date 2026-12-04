@@ -81,7 +81,8 @@ type ReportSourceId =
   | typeof THERMBUILD_SOURCE_ID
   | typeof WPUQ_HEATPUMP_SOURCE_ID
   | typeof UNDYNAMIZED_H25_SOURCE_ID
-  | typeof DYNAMIZED_H25_SOURCE_ID;
+  | typeof DYNAMIZED_H25_SOURCE_ID
+  | "wallbox-inspektion-2025";
 
 const REPORT_LINK_LABEL: Record<ReportSourceId, string> = {
   "pvgis-jrc": "PVGIS (EU JRC)",
@@ -96,6 +97,7 @@ const REPORT_LINK_LABEL: Record<ReportSourceId, string> = {
   "wpuq-wasserwasser-heatpump": "WPuQ Wasser/Wasser-Wärmepumpe",
   "bdew-h25-undynamized": "BDEW Standardlastprofile Strom",
   "bdew-h25-dynamized-v1": "BDEW Standardlastprofile Strom",
+  "wallbox-inspektion-2025": "Wallbox-Inspektion 2025",
 };
 
 const REPORT_TITLE: Partial<Record<ReportSourceId, string>> = {
@@ -110,6 +112,7 @@ const REPORT_AUTHOR: Partial<Record<ReportSourceId, string>> = {
   "figgener-2024-nature-energy-home-storage": "Figgener et al.",
   "wpuq-scientific-data": "Schlemminger et al.",
   "wpuq-wasserwasser-heatpump": "Schlemminger et al.",
+  "wallbox-inspektion-2025": "Bergner, J.; Orth, N.",
 };
 
 const REPORT_DETAIL: Partial<Record<ReportSourceId, string>> = {
@@ -129,6 +132,8 @@ const REPORT_DETAIL: Partial<Record<ReportSourceId, string>> = {
     "Feldmessungen an 21 privaten Heimspeichern. Mittlere Kapazitätsabnahme etwa 2 bis 3 Prozentpunkte pro Jahr, mit deutlicher Streuung. Keine garantierte Alterungsrate.",
   "orth-2022-auslegung-solarstromspeicher":
     "Unabhängige Plausibilitätsprüfung. Die veröffentlichte Obergrenze ersetzt die simulierte technische Speichergrenze nicht.",
+  "wallbox-inspektion-2025":
+    "Laborergebnis: Mindeststrom 6 A und Phasenumschaltung. Der Wallbox-Performance-Index wird nicht übernommen. Die Reihenfolge Heimspeicher vor Elektroauto ist eine Annahme von SPEICHERGRENZE; im Prüfaufbau war kein Heimspeicher enthalten.",
 };
 
 const REPORT_YEAR: Partial<Record<ReportSourceId, string>> = {
@@ -141,6 +146,7 @@ const REPORT_YEAR: Partial<Record<ReportSourceId, string>> = {
   "bdew-h25-dynamized-v1": "2025",
   "wpuq-scientific-data": "2022",
   "wpuq-wasserwasser-heatpump": "2022",
+  "wallbox-inspektion-2025": "2025",
 };
 
 const REPORT_LOCATOR: Partial<Record<ReportSourceId, string>> = {
@@ -153,6 +159,8 @@ const REPORT_LOCATOR: Partial<Record<ReportSourceId, string>> = {
   "wpuq-wasserwasser-heatpump": "Scientific Data 9, 56",
   "pvgis-jrc": "PVGIS 5.2",
   "pvgis-sarah2": "SARAH-2",
+  "wallbox-inspektion-2025":
+    "Kap. 1 Exkurs S. 7; Abschnitt 2.2 S. 18; Abschnitt 3.1–3.2 S. 31–32",
 };
 
 export function usedThermBuildHeatPumpProfile(
@@ -284,6 +292,9 @@ export function getReportMethodologySources(
   if (evIds.length > 0) {
     sources.push(toPublicEvReportSource(evIds));
   }
+  if (evIds.includes("wallbox-inspektion-2025")) {
+    sources.push(toReportSource("wallbox-inspektion-2025"));
+  }
   return sources;
 }
 
@@ -334,6 +345,7 @@ export function getCitedReportSources(
     THERMBUILD_SOURCE_ID,
     WPUQ_HEATPUMP_SOURCE_ID,
     PUBLIC_EV_REPORT_SOURCE_ID,
+    "wallbox-inspektion-2025",
   ].filter((id): id is string => typeof id === "string");
 
   const byId = new Map(sources.map((source) => [source.id, source]));

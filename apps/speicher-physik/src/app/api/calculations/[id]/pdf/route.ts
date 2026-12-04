@@ -12,7 +12,11 @@ import {
   pdfFailureResponse,
   type CalculationPdfRow,
 } from "@/pdf/pdfAccess";
-import { pdfContentDisposition, pdfDownloadFilename } from "@/pdf/pdfDownload";
+import {
+  pdfBytesAreComplete,
+  pdfContentDisposition,
+  pdfDownloadFilename,
+} from "@/pdf/pdfDownload";
 import { renderSpeicherPdf } from "@/pdf/renderSpeicherPdf";
 
 export const runtime = "nodejs";
@@ -69,6 +73,9 @@ export async function GET(
       : null;
     const model = buildSpeicherPdfModel(decision.row, yearSources);
     const pdf = await renderSpeicherPdf(model);
+    if (!pdfBytesAreComplete(pdf)) {
+      throw new Error("PDF is incomplete");
+    }
     const filename = pdfDownloadFilename(decision.row.input);
     return new Response(new Uint8Array(pdf), {
       status: 200,

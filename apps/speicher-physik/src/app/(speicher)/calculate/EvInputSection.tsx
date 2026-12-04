@@ -9,7 +9,7 @@ import type {
 import {
   DISABLED_EV_FORM_FIELDS,
   EV_FORM_COPY,
-  EV_HOME_CHARGE_POWER_OPTIONS,
+  evChargePowerOptionsForStrategy,
   EV_QUARTER_MINUTES,
   formatHeimladenMoeglich,
   homeClocksForEntry,
@@ -163,7 +163,9 @@ function UnitField({
 }
 
 export function patchForEvEnabled(enabled: boolean): Partial<SpeicherInput> {
-  return enabled ? { evEnabled: true } : { ...DISABLED_EV_FORM_FIELDS };
+  return enabled
+    ? { evEnabled: true, evChargingStrategy: "unmanaged" }
+    : { ...DISABLED_EV_FORM_FIELDS };
 }
 
 export function EvEnableToggle({
@@ -330,6 +332,61 @@ export function EvInputSection({
 
       <section className="space-y-3">
         <h3 className={FORM_GROUP_HEADING}>{EV_FORM_COPY.homeHeading}</h3>
+        <div role="radiogroup" aria-label={EV_FORM_COPY.strategyLegend} className="flex flex-col gap-2">
+          <p className={FORM_LABEL}>{EV_FORM_COPY.strategyLegend}</p>
+          <label className={FORM_RADIO_LABEL} onMouseDown={suppressPointerFocus}>
+            <input
+              type="radio"
+              name="evChargingStrategy"
+              checked={formData.evChargingStrategy !== "pv-surplus"}
+              onChange={() =>
+                onChange({
+                  evChargingStrategy: "unmanaged",
+                  evPhaseMode: undefined,
+                })
+              }
+              className="h-4 w-4 shrink-0 border-field-border accent-accent"
+            />
+            {EV_FORM_COPY.strategyStandard}
+          </label>
+          <label className={FORM_RADIO_LABEL} onMouseDown={suppressPointerFocus}>
+            <input
+              type="radio"
+              name="evChargingStrategy"
+              checked={formData.evChargingStrategy === "pv-surplus"}
+              onChange={() => onChange({ evChargingStrategy: "pv-surplus" })}
+              className="h-4 w-4 shrink-0 border-field-border accent-accent"
+            />
+            {EV_FORM_COPY.strategySurplus}
+          </label>
+        </div>
+        {formData.evChargingStrategy === "pv-surplus" ? (
+          <div role="radiogroup" aria-label={EV_FORM_COPY.phaseLegend} className="flex flex-col gap-2">
+            <p className={FORM_LABEL}>{EV_FORM_COPY.phaseLegend}</p>
+            {(
+              [
+                ["single", EV_FORM_COPY.phaseSingle],
+                ["three", EV_FORM_COPY.phaseThree],
+                ["automatic", EV_FORM_COPY.phaseAutomatic],
+              ] as const
+            ).map(([mode, label]) => (
+              <label key={mode} className={FORM_RADIO_LABEL} onMouseDown={suppressPointerFocus}>
+                <input
+                  type="radio"
+                  name="evPhaseMode"
+                  checked={formData.evPhaseMode === mode}
+                  onChange={() => {
+                    clearFieldError("evPhaseMode");
+                    onChange({ evPhaseMode: mode });
+                  }}
+                  className="h-4 w-4 shrink-0 border-field-border accent-accent"
+                />
+                {label}
+              </label>
+            ))}
+            <FieldError id="evPhaseMode-error" message={fieldErrors.evPhaseMode} />
+          </div>
+        ) : null}
         <div className="min-w-0 space-y-1">
           <label className={FORM_LABEL} htmlFor="evMaxHomeChargePowerKw">
             {EV_FORM_COPY.homePowerLabel}
@@ -344,7 +401,10 @@ export function EvInputSection({
                 ? "evMaxHomeChargePowerKw-error"
                 : undefined
             }
-            options={EV_HOME_CHARGE_POWER_OPTIONS.map((opt) => ({
+            options={evChargePowerOptionsForStrategy(
+              formData.evChargingStrategy,
+              formData.evPhaseMode
+            ).map((opt) => ({
               value: opt.kw,
               label: opt.label,
               description: opt.note,

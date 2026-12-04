@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { SpeicherInput } from "../types/speicher";
-import { DISABLED_EV_FORM_FIELDS, EV_FORM_COPY, EV_HOME_CHARGE_POWER_OPTIONS } from "../utils/evForm";
+import {
+  DISABLED_EV_FORM_FIELDS,
+  EV_FORM_COPY,
+  EV_HOME_CHARGE_POWER_OPTIONS,
+  evChargePowerOptionsForStrategy,
+} from "../utils/evForm";
 import {
   EvEnableToggle,
   EvInputSection,
@@ -22,7 +27,10 @@ function renderEv(formData: Partial<SpeicherInput> = {}) {
 
 describe("patchForEvEnabled", () => {
   it("keeps Ja as a single-field patch and Nein as DISABLED_EV_FORM_FIELDS", () => {
-    expect(patchForEvEnabled(true)).toEqual({ evEnabled: true });
+    expect(patchForEvEnabled(true)).toEqual({
+      evEnabled: true,
+      evChargingStrategy: "unmanaged",
+    });
     expect(patchForEvEnabled(false)).toEqual({ ...DISABLED_EV_FORM_FIELDS });
     expect(DISABLED_EV_FORM_FIELDS).toMatchObject({
       evEnabled: false,
@@ -219,6 +227,36 @@ describe("EvInputSection compact layout", () => {
     );
     expect(html).not.toContain("am Folgetag");
     expect(html).not.toContain("Heimladen möglich:");
+  });
+
+  it("offers the surplus wallbox modes and only the allowed single-phase powers", () => {
+    const standard = renderEv({ evEnabled: true, evChargingStrategy: "unmanaged" });
+    expect(standard).toContain("Standardladen");
+    expect(standard).toContain("PV-Überschussladen mit Bedarfsabsicherung");
+    expect(standard).not.toContain('name="evPhaseMode"');
+    expect(standard).not.toContain("Ladepriorität");
+
+    const single = renderEv({
+      evEnabled: true,
+      evChargingStrategy: "pv-surplus",
+      evPhaseMode: "single",
+      evMaxHomeChargePowerKw: 3.7,
+    });
+    expect(single).toContain("Einphasig");
+    expect(single).toContain("Dreiphasig");
+    expect(single).toContain("Automatische Phasenumschaltung (1-/3-phasig)");
+    expect(single).toContain('name="evPhaseMode"');
+    expect(single).not.toContain("Ladepriorität");
+    expect(single).not.toContain("zusätzliche Reserve");
+    expect(
+      evChargePowerOptionsForStrategy("pv-surplus", "single").map((option) => option.kw),
+    ).toEqual([2.3, 3.7]);
+    expect(
+      evChargePowerOptionsForStrategy("pv-surplus", "automatic").map((option) => option.kw),
+    ).toEqual([11, 22]);
+    expect(
+      evChargePowerOptionsForStrategy("unmanaged", null).map((option) => option.kw),
+    ).toEqual([2.3, 3.7, 7.4, 11, 22]);
   });
 
   it("hides workplace energy fields until workplace is explicitly Ja", () => {

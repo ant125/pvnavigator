@@ -1,11 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { BTN_SECONDARY } from "@/app/(speicher)/calculate/formStyles";
-import { filenameFromContentDisposition } from "@/pdf/pdfDownload";
+import {
+  filenameFromContentDisposition,
+  pdfBytesAreComplete,
+} from "@/pdf/pdfDownload";
 
 type Phase = "idle" | "loading" | "error";
+
+const PDF_FAILED = "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.";
+// Chrome reads the blob after click() returns. Revoking in that same turn can drop the file.
+const REVOKE_AFTER_MS = 40_000;
+
+function releaseDownload(url: string, anchor: HTMLAnchorElement) {
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+    anchor.remove();
+  }, REVOKE_AFTER_MS);
+}
 
 async function errorMessage(response: Response): Promise<string> {
   try {
@@ -16,7 +30,7 @@ async function errorMessage(response: Response): Promise<string> {
   } catch {
     /* The body is not the JSON error contract. */
   }
-  return "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.";
+  return PDF_FAILED;
 }
 
 export function PdfDownloadButton({
@@ -26,9 +40,10 @@ export function PdfDownloadButton({
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [message, setMessage] = useState<string | null>(null);
+  const busy = useRef(false);
 
   async function download() {
-    if (phase === "loading") return;
+    if (busy.current) return;
     if (!calculationId) {
       setPhase("error");
       setMessage(
@@ -37,6 +52,7 @@ export function PdfDownloadButton({
       return;
     }
 
+    busy.current = true;
     setPhase("loading");
     setMessage(null);
     try {
@@ -47,7 +63,11 @@ export function PdfDownloadButton({
       if (!response.ok) {
         throw new Error(await errorMessage(response));
       }
-      const blob = await response.blob();
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!pdfBytesAreComplete(bytes)) {
+        throw new Error(PDF_FAILED);
+      }
+      const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -55,17 +75,25 @@ export function PdfDownloadButton({
         filenameFromContentDisposition(response.headers.get("Content-Disposition")) ??
         "SPEICHERGRENZE.pdf";
       document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      try {
+        anchor.click();
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        anchor.remove();
+        throw error;
+      }
+      // Each download keeps its own URL. A later report must not revoke this one.
+      releaseDownload(url, anchor);
       setPhase("idle");
     } catch (error) {
       setPhase("error");
       setMessage(
         error instanceof Error && error.message
           ? error.message
-          : "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+          : PDF_FAILED,
       );
+    } finally {
+      busy.current = false;
     }
   }
 

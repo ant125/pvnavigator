@@ -277,12 +277,27 @@ export function deriveSpeicherBusinessMetrics(
 
   /** Prefer multi-year modeled load mean when available (same years as EV KPIs). */
   const modeledLoadAnnual = speicherGrenz?.averageLoadKwhAnnual;
-  const autarkieDenominatorKwh =
-    typeof modeledLoadAnnual === "number" &&
-    Number.isFinite(modeledLoadAnnual) &&
-    modeledLoadAnnual > 0
+  const storageFirst = speicherGrenz?.storageFirstEv;
+  const homeWithoutStorage = storageFirst?.averageHomeWithoutStorageKwh ?? 0;
+  const homeWithStorage =
+    storageFirst && physicalKpiLookupSize > 0
+      ? storageFirst.averageHomeKwh[physicalKpiLookupSize] ?? 0
+      : storageFirst
+        ? homeWithoutStorage
+        : 0;
+  const inflexibleLoad =
+    typeof modeledLoadAnnual === "number" && Number.isFinite(modeledLoadAnnual)
       ? modeledLoadAnnual
       : formTotalConsumption;
+  const autarkieDenominatorOhneKwh = storageFirst
+    ? inflexibleLoad + homeWithoutStorage
+    : inflexibleLoad > 0
+      ? inflexibleLoad
+      : formTotalConsumption;
+  const autarkieDenominatorMitKwh = storageFirst
+    ? inflexibleLoad + homeWithStorage
+    : autarkieDenominatorOhneKwh;
+  const autarkieDenominatorKwh = autarkieDenominatorMitKwh;
 
   /** Form-entered house (+ HP) total, plus explicit EV home-charging mean. */
   const totalConsumption = formTotalConsumption;
@@ -292,17 +307,17 @@ export function deriveSpeicherBusinessMetrics(
   const eigenverbrauchMitSpeicher = recommendedEV;
 
   const autarkieOhneUnroundedPct =
-    autarkieDenominatorKwh > 0 &&
+    autarkieDenominatorOhneKwh > 0 &&
     typeof eigenverbrauchOhneSpeicher === "number" &&
     Number.isFinite(eigenverbrauchOhneSpeicher)
-      ? (eigenverbrauchOhneSpeicher / autarkieDenominatorKwh) * 100
+      ? (eigenverbrauchOhneSpeicher / autarkieDenominatorOhneKwh) * 100
       : null;
 
   const autarkieMitUnroundedPct =
-    autarkieDenominatorKwh > 0 &&
+    autarkieDenominatorMitKwh > 0 &&
     typeof eigenverbrauchMitSpeicher === "number" &&
     Number.isFinite(eigenverbrauchMitSpeicher)
-      ? (eigenverbrauchMitSpeicher / autarkieDenominatorKwh) * 100
+      ? (eigenverbrauchMitSpeicher / autarkieDenominatorMitKwh) * 100
       : null;
 
   const autarkieOhnePct =
@@ -316,16 +331,8 @@ export function deriveSpeicherBusinessMetrics(
       : Math.round(autarkieMitUnroundedPct);
 
   const deltaAutarkiePctPoints =
-    autarkieDenominatorKwh > 0 &&
-    typeof eigenverbrauchMitSpeicher === "number" &&
-    Number.isFinite(eigenverbrauchMitSpeicher) &&
-    typeof eigenverbrauchOhneSpeicher === "number" &&
-    Number.isFinite(eigenverbrauchOhneSpeicher)
-      ? Math.round(
-          ((eigenverbrauchMitSpeicher - eigenverbrauchOhneSpeicher) /
-            autarkieDenominatorKwh) *
-            100
-        )
+    autarkieOhneUnroundedPct != null && autarkieMitUnroundedPct != null
+      ? Math.round(autarkieMitUnroundedPct - autarkieOhneUnroundedPct)
       : null;
 
   const deltaEigenverbrauch =

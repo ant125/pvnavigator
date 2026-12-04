@@ -51,6 +51,11 @@ export function EvResultSection({ ev }: { ev: EvCalculationMeta }) {
             </div>
           ))}
         </dl>
+        {view.derivedRows.find((row) => row.note)?.note ? (
+          <p className={`mt-4 ${HELP}`}>
+            {view.derivedRows.find((row) => row.note)?.note}
+          </p>
+        ) : null}
         {view.workplaceRejectedKwh > 0 && (
           <p className={`mt-4 ${HELP}`}>
             {EV_REPORT_COPY.workplaceRejected}{" "}

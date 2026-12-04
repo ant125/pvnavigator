@@ -347,6 +347,13 @@ export async function captureTechnicalYearDetail(params: {
   longitude: number;
   getLoadForYear: SimulateMultiYearSpeicherGrenzParams["getLoadForYear"];
   getPvForYear: SimulateMultiYearSpeicherGrenzParams["getPvForYear"];
+  getEvGridOnlyForYear?: SimulateMultiYearSpeicherGrenzParams["getEvGridOnlyForYear"];
+  applyStorageFirstEv?: SimulateMultiYearSpeicherGrenzParams["applyStorageFirstEv"];
+  /**
+   * The simulation load does not contain the car. Add the EV component
+   * to the displayed load so household + heat pump + EV equals `loadKwh`.
+   */
+  addEvToDisplayedLoad?: boolean;
   /**
    * Optional split of the merged load into household / heat pump / EV.
    * When omitted, intervals keep only `loadKwh` (older callers / snapshots).
@@ -432,6 +439,8 @@ export async function captureTechnicalYearDetail(params: {
     batterySizes: [params.technicalCapacityKwh],
     getLoadForYear: params.getLoadForYear,
     getPvForYear: params.getPvForYear,
+    getEvGridOnlyForYear: params.getEvGridOnlyForYear,
+    applyStorageFirstEv: params.applyStorageFirstEv,
     latitude: params.latitude,
     longitude: params.longitude,
     backupReserveKwh: params.backupReserveKwh,
@@ -474,6 +483,16 @@ export async function captureTechnicalYearDetail(params: {
     }
   }
 
+  let displayedLoadKwh = loadKwh;
+  let displayedLoadAnnual = detailYear.loadKwh;
+  if (params.addEvToDisplayedLoad && loadComponents?.evKwh) {
+    const evKwh = loadComponents.evKwh;
+    displayedLoadKwh = loadKwh.map((value, index) => value + (evKwh[index] ?? 0));
+    let evSum = 0;
+    for (let i = 0; i < evKwh.length; i++) evSum += evKwh[i];
+    displayedLoadAnnual += evSum;
+  }
+
   const capacityKwh = params.technicalCapacityKwh;
   const profiles: TechnicalDayProfilesReady = {
     status: "ready",
@@ -500,7 +519,7 @@ export async function captureTechnicalYearDetail(params: {
         year: weatherYear,
         ...TECHNICAL_DAY_DATES.summer,
         pvKwh,
-        loadKwh,
+        loadKwh: displayedLoadKwh,
         loadComponents,
         hourly,
         capacityKwh,
@@ -509,7 +528,7 @@ export async function captureTechnicalYearDetail(params: {
         year: weatherYear,
         ...TECHNICAL_DAY_DATES.winter,
         pvKwh,
-        loadKwh,
+        loadKwh: displayedLoadKwh,
         loadComponents,
         hourly,
         capacityKwh,
@@ -529,7 +548,7 @@ export async function captureTechnicalYearDetail(params: {
       householdKwh: loadComponents?.householdKwh ?? null,
       heatPumpKwh: loadComponents?.heatPumpKwh ?? null,
       evKwh: loadComponents?.evKwh ?? null,
-      loadKwh,
+      loadKwh: displayedLoadKwh,
       pvKwh,
       batteryChargeKwh: hourly.batteryChargeKwh,
       batteryDischargeKwh: hourly.batteryDischargeKwh,
@@ -538,7 +557,7 @@ export async function captureTechnicalYearDetail(params: {
       gridExportKwh: hourly.gridExportKwh,
       ledger: {
         pvYieldKwh: detailYear.pvYieldKwh,
-        loadKwh: detailYear.loadKwh,
+        loadKwh: displayedLoadAnnual,
         batteryChargedKwh: detailBattery.batteryChargedKwh,
         batteryDischargedKwh: detailBattery.batteryDischargedKwh,
         gridImportKwh: detailBattery.gridImportKwh,

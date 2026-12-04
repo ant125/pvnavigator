@@ -77,6 +77,7 @@ import {
   wwOverviewSentence,
 } from "@/lib/robustnessReportCopy";
 import { PdfDownloadButton } from "./PdfDownloadButton";
+import { ROBUSTNESS_PENDING_SENTENCE } from "@/lib/wpuqRobustnessStats";
 import { type ReportAccessKind } from "@pv-access/core";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
@@ -247,6 +248,8 @@ export type SpeicherReportViewProps = {
   speicherGrenz: SpeicherGrenzPayload | null;
   robustness: WpuqRobustnessPayload | null;
   wasserWasserRobustness: WwRobustnessPayload | null;
+  /** Open follow-up cohort. The chapter states that it is not finished. */
+  robustnessPending?: boolean;
   ev: HouseholdCalculationPayload["ev"];
   heatPumpCitation: ReportHeatPumpCitation;
   displayAddress: string | null;
@@ -308,6 +311,7 @@ export function SpeicherReportView({
   speicherGrenz,
   robustness,
   wasserWasserRobustness,
+  robustnessPending = false,
   ev,
   heatPumpCitation,
   displayAddress,
@@ -347,7 +351,10 @@ export function SpeicherReportView({
     heatPumpEnabled: input.heatPumpEnabled,
     heatPumpConsumptionKwh: input.heatPumpConsumptionKwh,
     evEnabled: input.evEnabled === true,
-    evAverageHomeChargedKwh: ev?.averageHomeChargedKwh,
+    evAverageHomeChargedKwh:
+      ev?.referenceStorageSimulated === false
+        ? undefined
+        : ev?.averageHomeChargedKwh,
     backupReserveKwh: input.backupReserveKwh,
     totalKwPConfigured,
     presentationOverride,
@@ -382,6 +389,16 @@ export function SpeicherReportView({
     einspeisungRechnerischKwhYear,
     eigenverbrauchsquoteMitSpeicherPct,
   } = metrics;
+  const evChargingFiguresMissing = ev?.referenceStorageSimulated === false;
+  const modelledLoadKwh =
+    evChargingFiguresMissing
+      ? null
+      : speicherGrenz != null &&
+          typeof speicherGrenz.averageLoadKwhAnnual === "number" &&
+          Number.isFinite(speicherGrenz.averageLoadKwhAnnual)
+        ? speicherGrenz.averageLoadKwhAnnual +
+          (speicherGrenz.storageFirstEv ? ev?.averageHomeChargedKwh ?? 0 : 0)
+        : null;
   const dcCopy = sizingMethodology === "dc-full-cycles";
   const reportSources = getCitedReportSources(
     sizingMethodology,
@@ -847,8 +864,9 @@ export function SpeicherReportView({
                             {EV_REPORT_COPY.evHomeLoad}:
                           </dt>
                           <dd className={REPORT_DATA_VALUE}>
-                            {formatEvKwh(ev.averageHomeChargedKwh)}
-                            /Jahr
+                            {evChargingFiguresMissing
+                              ? "nicht simuliert"
+                              : `${formatEvKwh(ev.averageHomeChargedKwh)}/Jahr`}
                           </dd>
                         </div>
                       )}
@@ -861,18 +879,17 @@ export function SpeicherReportView({
                         </dt>
                         <dd className={REPORT_DATA_VALUE}>
                           <div>
-                            {ev != null &&
-                            typeof speicherGrenz.averageLoadKwhAnnual ===
-                              "number" &&
-                            Number.isFinite(speicherGrenz.averageLoadKwhAnnual)
-                              ? `${formatEvKwh(speicherGrenz.averageLoadKwhAnnual)}/Jahr`
-                              : formatQuantityWithUnit(
-                                  (input.annualConsumptionKwh ?? 0) +
-                                    (input.heatPumpEnabled === true
-                                      ? input.heatPumpConsumptionKwh ?? 0
-                                      : 0),
-                                  "kWh/Jahr"
-                                )}
+                            {evChargingFiguresMissing
+                              ? "nicht simuliert"
+                              : ev != null && modelledLoadKwh != null
+                                ? `${formatEvKwh(modelledLoadKwh)}/Jahr`
+                                : formatQuantityWithUnit(
+                                    (input.annualConsumptionKwh ?? 0) +
+                                      (input.heatPumpEnabled === true
+                                        ? input.heatPumpConsumptionKwh ?? 0
+                                        : 0),
+                                    "kWh/Jahr"
+                                  )}
                           </div>
                           {input.heatPumpEnabled === true && ev == null && (
                             <div className={`block ${SPEICHER_REPORT_HELPER_TEXT} mt-1`}>
@@ -1052,8 +1069,9 @@ export function SpeicherReportView({
             <div>
               <dt className={REPORT_DATA_LABEL}>{EV_REPORT_COPY.evHomeLoad}</dt>
               <dd className={REPORT_DATA_VALUE}>
-                {formatEvKwh(ev.averageHomeChargedKwh)}
-                /Jahr
+                {evChargingFiguresMissing
+                  ? "nicht simuliert"
+                  : `${formatEvKwh(ev.averageHomeChargedKwh)}/Jahr`}
               </dd>
             </div>
           ) : null}
@@ -1063,17 +1081,17 @@ export function SpeicherReportView({
             </dt>
             <dd className={REPORT_DATA_VALUE}>
               <div>
-                {ev != null &&
-                typeof speicherGrenz.averageLoadKwhAnnual === "number" &&
-                Number.isFinite(speicherGrenz.averageLoadKwhAnnual)
-                  ? `${formatEvKwh(speicherGrenz.averageLoadKwhAnnual)}/Jahr`
-                  : formatQuantityWithUnit(
-                      (input.annualConsumptionKwh ?? 0) +
-                        (input.heatPumpEnabled === true
-                          ? input.heatPumpConsumptionKwh ?? 0
-                          : 0),
-                      "kWh/Jahr"
-                    )}
+                {evChargingFiguresMissing
+                  ? "nicht simuliert"
+                  : ev != null && modelledLoadKwh != null
+                    ? `${formatEvKwh(modelledLoadKwh)}/Jahr`
+                    : formatQuantityWithUnit(
+                        (input.annualConsumptionKwh ?? 0) +
+                          (input.heatPumpEnabled === true
+                            ? input.heatPumpConsumptionKwh ?? 0
+                            : 0),
+                        "kWh/Jahr"
+                      )}
               </div>
               {input.heatPumpEnabled === true && ev == null ? (
                 <div className={`mt-1 block ${SPEICHER_REPORT_HELPER_TEXT}`}>
@@ -1599,6 +1617,10 @@ export function SpeicherReportView({
                   autarkiePct: autarkieMitPct,
                 }}
               />
+            ) : robustnessPending ? (
+              <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">
+                {ROBUSTNESS_PENDING_SENTENCE}
+              </p>
             ) : null;
 
   const assessmentBody = (

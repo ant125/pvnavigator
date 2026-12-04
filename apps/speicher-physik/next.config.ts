@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/calculate": ["./data/wpuq/**/*"],
     "/api/calculate": ["./data/wpuq/**/*"],
+    "/api/calculate/robustness": ["./data/wpuq/**/*"],
     "/api/calculations/[id]/pdf": [
       "./src/pdf/assets/**/*",
       "./public/system-scene/base-house-no-label.png",

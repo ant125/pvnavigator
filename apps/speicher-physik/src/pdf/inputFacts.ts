@@ -31,7 +31,40 @@ export type InputFacts = {
   heatPumpDhwService?: "space_heat_only" | "space_heat_and_dhw";
   evEnabled?: boolean;
   evAnnualKm?: number;
+  evChargingStrategyLabel?: string;
+  evPhaseModeLabel?: string;
+  evPvShareLabel?: string;
+  evGridShareLabel?: string;
+  evPvChargedKwh?: number;
+  evGridChargedKwh?: number;
+  evReferenceLabel?: string;
 };
+
+function appendEvSurplusRows(
+  rows: { label: string; value: string }[],
+  facts: InputFacts
+): void {
+  if (!facts.evChargingStrategyLabel) return;
+  rows.push({ label: "Ladestrategie", value: facts.evChargingStrategyLabel });
+  if (facts.evPhaseModeLabel) {
+    rows.push({ label: "Lademodus der Wallbox", value: facts.evPhaseModeLabel });
+  }
+  if (facts.evPvShareLabel) {
+    rows.push({ label: "PV-Ladeanteil", value: facts.evPvShareLabel });
+  }
+  if (facts.evGridShareLabel) {
+    rows.push({ label: "Netzladeanteil", value: facts.evGridShareLabel });
+  }
+  if (typeof facts.evPvChargedKwh === "number") {
+    rows.push({ label: "PV-Ladung", value: kwhPerYear(facts.evPvChargedKwh) });
+  }
+  if (typeof facts.evGridChargedKwh === "number") {
+    rows.push({ label: "Netzladung", value: kwhPerYear(facts.evGridChargedKwh) });
+  }
+  if (facts.evReferenceLabel) {
+    rows.push({ label: "Bezug", value: facts.evReferenceLabel });
+  }
+}
 
 function kwhPerYear(value: number | undefined): string {
   return typeof value === "number" && Number.isFinite(value)
@@ -135,6 +168,7 @@ export function buildInputRows(facts: InputFacts): InputRow[] {
       value: formatQuantityWithUnit(facts.evAnnualKm, "km/Jahr"),
     });
   }
+  appendEvSurplusRows(rows, facts);
 
   const household = facts.annualConsumptionKWh;
   const heatPumpKwh = facts.heatPumpConsumptionKWh;
@@ -239,6 +273,7 @@ export function buildPlantFacts(facts: InputFacts): PlantFact[] {
           ? formatQuantityWithUnit(facts.evAnnualKm, "km/Jahr")
           : "Ja",
     });
+    appendEvSurplusRows(rows, facts);
   }
 
   return rows;

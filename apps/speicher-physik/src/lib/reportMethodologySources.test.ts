@@ -287,6 +287,7 @@ describe("Methodik Wärmepumpe", () => {
     expect(JSON.stringify(without)).not.toMatch(/EV v1 –/);
 
     expect(evEntries).toHaveLength(1);
+    expect(publicIds).not.toContain("wallbox-inspektion-2025");
     expect(evEntries[0]).toMatchObject({
       id: PUBLIC_EV_REPORT_SOURCE_ID,
       title: "SPEICHERGRENZE – Methodik für Elektroauto-Ladeprofile",
@@ -347,5 +348,25 @@ describe("Methodik Wärmepumpe", () => {
       "wpuq-wasserwasser-heatpump",
       PUBLIC_EV_REPORT_SOURCE_ID,
     ]);
+  });
+
+  it("cites Wallbox-Inspektion 2025 only for the new surplus strategy", () => {
+    const cited = getReportMethodologySources(undefined, {
+      methodologySourceIds: [
+        "ev-v1-generated-load",
+        "wallbox-inspektion-2025",
+      ],
+    });
+    const row = cited.find((source) => source.id === "wallbox-inspektion-2025");
+    expect(row).toMatchObject({
+      author: "Bergner, J.; Orth, N.",
+      year: "2025",
+      url: "https://solar.htw-berlin.de/studien/wallbox-inspektion-2025/",
+    });
+    expect(row?.locator).toMatch(/S\. 7/);
+    expect(row?.locator).toMatch(/S\. 18/);
+    expect(row?.locator).toMatch(/S\. 31/);
+    expect(row?.detail).toMatch(/Performance-Index/);
+    expect(row?.detail).toMatch(/kein Heimspeicher/);
   });
 });

@@ -87,6 +87,27 @@ describe("deriveEvReportView", () => {
     ).toBe(false);
   });
 
+  it("does not present ohne-Speicher charging as an unsimulated capacity", () => {
+    const evInput = commuterEvInput();
+    const year = resolveEvLoadComponentForYear({ evInput, year: 2018 });
+    year.meta.phaseMode = "automatic";
+    const ev = buildEvCalculationMeta({ 2018: year.meta }, [2018], evInput, {
+      averageHomeWithoutStorageKwh: 10,
+      referenceStorageKwh: 38,
+      referenceStorageSimulated: false,
+    });
+    const view = deriveEvReportView(ev);
+    expect(view.derivedRows.map((row) => row.label)).toEqual([
+      "Jährlicher EV-Energiebedarf",
+    ]);
+    expect(view.derivedRows.some((row) => row.label === "Zu Hause geladen")).toBe(
+      false,
+    );
+    expect(
+      view.inputRows.some((row) => row.value.includes("nicht simuliert")),
+    ).toBe(true);
+  });
+
   it("labels a new all-day window and shows unmet driving energy", () => {
     const window = evWindowBounded(evClock(0, 0), evClock(24, 0));
     const evInput = commuterEvInput({

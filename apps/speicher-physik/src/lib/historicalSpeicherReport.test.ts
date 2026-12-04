@@ -402,6 +402,32 @@ describe("resolveHistoricalSpeicherReport", () => {
   });
 });
 
+describe("open robustness continuation", () => {
+  it("does not present a short cohort as the finished analysis", () => {
+    const snapshot = {
+      ...(rowFromInsert().result_snapshot as Record<string, unknown>),
+      robustnessContinuation: {
+        batchSize: 4,
+        householdCount: 27,
+        wasserWasserCount: 0,
+        bdewTechnicalSizeKwh: 6,
+        energyCapacityKwh: 8,
+        productionTechnicalSizeKwh: null,
+      },
+    };
+    const outcome = resolveHistoricalSpeicherReport({
+      requestedId: CALC_ID,
+      row: rowFromInsert({ result_snapshot: snapshot }),
+    });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.report.robustness).toBeNull();
+    expect(outcome.report.robustnessPending).toBe(true);
+    expect(outcome.report.displayAddress).toBe("Musterstraße 1, 80331 München");
+    expect(outcome.report.speicherGrenz.averageLoadKwhAnnual).toBe(4000);
+  });
+});
+
 describe("historical reader has no physics rerun path", () => {
   it("does not import calculation or PVGIS entry points", () => {
     const source = readFileSync(

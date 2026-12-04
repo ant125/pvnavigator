@@ -64,6 +64,29 @@ export function pdfContentDisposition(filename: string): string {
   return `attachment; filename="${asciiFilename(filename)}"; filename*=UTF-8''${encoded}`;
 }
 
+const PDF_HEADER = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+const PDF_EOF = [0x25, 0x25, 0x45, 0x4f, 0x46]; // %%EOF
+
+/** A finished PDF begins with %PDF- and carries %%EOF in its trailing window. */
+export function pdfBytesAreComplete(bytes: Uint8Array): boolean {
+  if (bytes.length < PDF_HEADER.length + PDF_EOF.length) return false;
+  for (let index = 0; index < PDF_HEADER.length; index += 1) {
+    if (bytes[index] !== PDF_HEADER[index]) return false;
+  }
+  const start = Math.max(0, bytes.length - 1024);
+  for (let index = bytes.length - PDF_EOF.length; index >= start; index -= 1) {
+    let matches = true;
+    for (let mark = 0; mark < PDF_EOF.length; mark += 1) {
+      if (bytes[index + mark] !== PDF_EOF[mark]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return true;
+  }
+  return false;
+}
+
 export function filenameFromContentDisposition(header: string | null): string | null {
   if (!header) return null;
   const star = /filename\*=(?:UTF-8|utf-8)''([^;]+)/.exec(header);

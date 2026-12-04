@@ -116,6 +116,7 @@ export function getPublicMethodologySections(): PublicMethodologySection[] {
   const wpuqHeatPump = requireSource("wpuq-wasserwasser-heatpump");
   const htw = requireSource("htw-berlin-unabhaengigkeitsrechner");
   const ise = requireSource("fraunhofer-ise");
+  const wallbox = requireSource("wallbox-inspektion-2025");
 
   const sections: PublicMethodologySection[] = [
     {
@@ -277,6 +278,21 @@ export function getPublicMethodologySections(): PublicMethodologySection[] {
           bullets: [],
           links: linksFrom(["htw-berlin-unabhaengigkeitsrechner"], {
             "htw-berlin-unabhaengigkeitsrechner": "HTW Berlin Unabhängigkeitsrechner",
+          }),
+        },
+        {
+          id: "public-wallbox-inspektion-2025",
+          title: wallbox.title,
+          organization: wallbox.organization,
+          description:
+            "Laboruntersuchung von Wallboxen durch die HTW Berlin mit Messungen des Fraunhofer ISE. SPEICHERGRENZE nutzt die dort beschriebenen Mindestleistungen und die Phasenumschaltung. Der Wallbox-Performance-Index geht nicht in die Rechnung ein. Die Reihenfolge Heimspeicher vor Elektroauto ist eine eigene Modellannahme: im Prüfaufbau war kein Heimspeicher enthalten.",
+          bullets: [
+            "Mindestleistung 6 A: 1,38 kW einphasig und 4,14 kW dreiphasig",
+            "Automatische Umschaltung: einphasig höchstens 3,68 kW",
+            "Kapitel 1, Seite 7; Abschnitt 2.2, Seite 18; Abschnitt 3.1–3.2, Seiten 31–32",
+          ],
+          links: linksFrom(["wallbox-inspektion-2025"], {
+            "wallbox-inspektion-2025": "Wallbox-Inspektion 2025",
           }),
         },
       ],

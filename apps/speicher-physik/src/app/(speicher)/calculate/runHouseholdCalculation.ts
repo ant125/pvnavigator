@@ -14,7 +14,10 @@ import type {
   TechnicalYearSeriesCapture,
 } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
-import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
+import type {
+  RobustnessContinuation,
+  WpuqRobustnessPayload,
+} from "@/lib/wpuqRobustnessStats";
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
 import type { SolarDaysPreparation } from "@/lib/prepareHorizontalSolarDays";
@@ -34,7 +37,12 @@ import { withValidatedAnnualConsumption } from "../utils/annualConsumption";
 export type HouseholdCalculationPayload = {
   verifiedResult: VerifiedResult;
   speicherGrenz: SpeicherGrenzPayload;
-  robustness: WpuqRobustnessPayload;
+  robustness: WpuqRobustnessPayload | null;
+  /**
+   * Present when the 27 household profiles, and a Wasser/Wasser cohort,
+   * are fetched in later requests. Absent once they are included.
+   */
+  robustnessContinuation?: RobustnessContinuation | null;
   /** Null unless production technology is Wasser/Wasser. */
   wasserWasserRobustness: WwRobustnessPayload | null;
   displayAddress: string;
@@ -143,6 +151,23 @@ export type HouseholdCalculationInput = {
 };
 
 /**
+ * PV-Überschussladen mit Phasenzuteilung defers the 27-household cohort.
+ * Standardladen and a surplus profile without a wallbox mode stay in the
+ * main request.
+ */
+export function defersHouseholdRobustness(
+  ev: EvCalculationInput | null | undefined,
+): boolean {
+  return (
+    ev?.enabled === true &&
+    ev.chargingStrategy === "pv-surplus" &&
+    (ev.phaseMode === "single" ||
+      ev.phaseMode === "three" ||
+      ev.phaseMode === "automatic")
+  );
+}
+
+/**
  * Same calculation as the server action. Optional onProgress is reporting only.
  */
 export async function runHouseholdCalculation(
@@ -181,18 +206,8 @@ export async function runHouseholdCalculation(
   await onProgress?.({ stage: "location" });
 
   try {
-    const {
-      verifiedResult,
-      speicherGrenz,
-      robustness,
-      wasserWasserRobustness,
-      heatPump,
-      ev,
-      dayProfiles,
-      yearSeries,
-      householdLoadPipeline,
-      solarDays,
-    } = await calculateSpeicherResult({
+    const deferRobustness = defersHouseholdRobustness(params.ev);
+    const calculationInput = {
       annualConsumptionKWh: params.annualConsumptionKWh,
       pvSystemKwP: params.pvSystemKwP,
       latitude,
@@ -207,8 +222,29 @@ export async function runHouseholdCalculation(
       ev: params.ev,
       backupReserveKwh: params.backupReserveKwh,
       onProgress,
-      includeHorizontalSolar: true,
-    });
+      includeHorizontalSolar: true as const,
+    };
+    const {
+      verifiedResult,
+      speicherGrenz,
+      robustness,
+      robustnessContinuation,
+      wasserWasserRobustness,
+      heatPump,
+      ev,
+      dayProfiles,
+      yearSeries,
+      householdLoadPipeline,
+      solarDays,
+    } = deferRobustness
+      ? await calculateSpeicherResult({
+          ...calculationInput,
+          householdRobustness: "separate",
+        })
+      : await calculateSpeicherResult({
+          ...calculationInput,
+          householdRobustness: "included",
+        });
 
     if (solarDays.status === "ready") {
       console.info(
@@ -225,6 +261,7 @@ export async function runHouseholdCalculation(
         verifiedResult: setVerifiedResult(verifiedResult),
         speicherGrenz,
         robustness,
+        ...(robustnessContinuation ? { robustnessContinuation } : {}),
         wasserWasserRobustness,
         displayAddress,
         heatPump,

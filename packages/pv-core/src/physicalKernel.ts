@@ -124,6 +124,13 @@ export type PhysicalKernelBatteryYearResult = {
   eigenverbrauchsquote: number;
   /** Present only when hourly collection is enabled for this size. */
   hourly?: PhysicalKernelHourlySeries;
+  /**
+   * Home-charging energy of PV-Überschussladen at this capacity.
+   * Absent on Standardladen and on kernels without that strategy.
+   */
+  evHomeKwh?: number;
+  evSurplusKwh?: number;
+  evGridKwh?: number;
 };
 
 export type PhysicalKernelYearResult = {
@@ -142,6 +149,10 @@ export type PhysicalKernelYearResult = {
    */
   hourlyLoadKwh?: number[];
   batteries: PhysicalKernelBatteryYearResult[];
+  /** PV-Überschussladen without a home battery. Absent otherwise. */
+  evHomeWithoutStorageKwh?: number;
+  evSurplusWithoutStorageKwh?: number;
+  evGridWithoutStorageKwh?: number;
 };
 
 export type PhysicalKernelMeta = {
@@ -196,6 +207,19 @@ export type PhysicalKernelAggregates = {
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
+  /**
+   * Present only for PV-Überschussladen mit Bedarfsabsicherung.
+   * `averageLoadKwhAnnual` stays the inflexible load. Home charging is
+   * added per capacity so the comparison uses the same strategy.
+   */
+  storageFirstEv?: {
+    averageHomeWithoutStorageKwh: number;
+    averageSurplusWithoutStorageKwh: number;
+    averageGridWithoutStorageKwh: number;
+    averageHomeKwh: Record<number, number>;
+    averageSurplusKwh: Record<number, number>;
+    averageGridKwh: Record<number, number>;
+  };
 };
 
 /**
@@ -219,6 +243,24 @@ export type RunPhysicalKernelParams = {
   batterySizes?: ReadonlyArray<number>;
   getLoadForYear: (year: number) => number[];
   getPvForYear: (year: number) => number[];
+  /**
+   * Optional EV grid top-up inside that year's load. The battery does not
+   * serve it. Omit for the unmanaged load path.
+   */
+  getEvGridOnlyForYear?: (year: number) => number[] | undefined;
+  /**
+   * PV-Überschussladen after the home battery. `usableCapacityKwh` null
+   * is the same strategy without a battery. Do not combine with
+   * `getEvGridOnlyForYear`.
+   */
+  applyStorageFirstEv?: (request: {
+    year: number;
+    usableCapacityKwh: number | null;
+    residualKwh: readonly number[];
+  }) => {
+    surplusKwh: readonly number[];
+    gridKwh: readonly number[];
+  };
   batterySpec?: BatterySpec;
   backupReserveKwh?: number;
   /**
@@ -355,6 +397,76 @@ function toBatteryYearResult(
   return out;
 }
 
+function sumSeries(values: readonly number[]): number {
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) sum += values[i];
+  return sum;
+}
+
+function assertAllocationSeries(
+  values: readonly number[],
+  steps: number,
+  label: string
+): void {
+  if (values.length !== steps) {
+    throw new Error(`${label} length must match the simulation`);
+  }
+  for (let i = 0; i < steps; i++) {
+    const value = values[i];
+    if (!Number.isFinite(value) || value < -1e-9) {
+      throw new Error(`${label}[${i}] must be finite and ≥ 0`);
+    }
+  }
+}
+
+/**
+ * Move EV surplus from export into self-consumption and add the grid
+ * top-up to grid import. The battery SoC ledger is left unchanged.
+ */
+function applyStorageFirstToBattery(
+  result: BatterySimulationResult,
+  allocation: { surplusKwh: readonly number[]; gridKwh: readonly number[] },
+  steps: number
+): { homeKwh: number; surplusKwh: number; gridKwh: number } {
+  assertAllocationSeries(allocation.surplusKwh, steps, "EV surplus");
+  assertAllocationSeries(allocation.gridKwh, steps, "EV grid");
+  const exportSeries = result.gridExportSeriesKwh;
+  if (!exportSeries || exportSeries.length !== steps) {
+    throw new Error("storage-first EV requires the battery export series");
+  }
+  let surplus = 0;
+  let grid = 0;
+  for (let i = 0; i < steps; i++) {
+    const taken = allocation.surplusKwh[i];
+    if (taken > exportSeries[i] + 1e-6) {
+      throw new Error("EV surplus exceeds the residual after the home battery");
+    }
+    surplus += taken;
+    grid += allocation.gridKwh[i];
+    if (result.hourlyGridExportKwh) {
+      result.hourlyGridExportKwh[i] -= taken;
+    }
+    if (result.hourlyGridImportKwh) {
+      result.hourlyGridImportKwh[i] += allocation.gridKwh[i];
+    }
+  }
+  result.selfConsumptionWithStorage += surplus;
+  result.gridExportKwh -= surplus;
+  result.gridToHouseholdKwh += grid;
+  return { homeKwh: surplus + grid, surplusKwh: surplus, gridKwh: grid };
+}
+
+function residualWithoutStorage(
+  pvKwh: readonly number[],
+  loadKwh: readonly number[]
+): number[] {
+  const residual = new Array<number>(pvKwh.length);
+  for (let i = 0; i < pvKwh.length; i++) {
+    residual[i] = Math.max(0, pvKwh[i] - loadKwh[i]);
+  }
+  return residual;
+}
+
 function pickHourly(
   result: BatterySimulationResult
 ): PhysicalKernelHourlySeries | undefined {
@@ -438,6 +550,13 @@ export function runPhysicalKernel(
     ? batterySizes.filter((s) => hourlySizeSet.has(s))
     : [];
 
+  const applyStorageFirstEv = params.applyStorageFirstEv;
+  if (applyStorageFirstEv && params.getEvGridOnlyForYear) {
+    throw new Error(
+      "PV-Überschussladen cannot combine storage-first dispatch with evGridOnly"
+    );
+  }
+
   if (years.length === 0) {
     throw new Error("years must contain at least one year");
   }
@@ -467,7 +586,39 @@ export function runPhysicalKernel(
 
     const loadSum = sumFinite(loadKwhYear);
     const pvSum = sumFinite(pvProfile);
-    const ev0 = calculateEigenverbrauch(loadKwhYear, pvProfile);
+    let ev0 = calculateEigenverbrauch(loadKwhYear, pvProfile);
+    let evHomeWithoutStorageKwh: number | undefined;
+    let evSurplusWithoutStorageKwh: number | undefined;
+    let evGridWithoutStorageKwh: number | undefined;
+    if (applyStorageFirstEv) {
+      const withoutStorage = applyStorageFirstEv({
+        year,
+        usableCapacityKwh: null,
+        residualKwh: residualWithoutStorage(pvProfile, loadKwhYear),
+      });
+      assertAllocationSeries(
+        withoutStorage.surplusKwh,
+        stepsPerYear,
+        "EV surplus without storage"
+      );
+      assertAllocationSeries(
+        withoutStorage.gridKwh,
+        stepsPerYear,
+        "EV grid without storage"
+      );
+      const surplus = sumSeries(withoutStorage.surplusKwh);
+      const grid = sumSeries(withoutStorage.gridKwh);
+      const residualSum = sumSeries(
+        residualWithoutStorage(pvProfile, loadKwhYear)
+      );
+      if (surplus > residualSum + 1e-6) {
+        throw new Error("EV surplus exceeds PV left after inflexible load");
+      }
+      ev0 += surplus;
+      evSurplusWithoutStorageKwh = surplus;
+      evGridWithoutStorageKwh = grid;
+      evHomeWithoutStorageKwh = surplus + grid;
+    }
 
     yearlyLoadKwh[year] = loadSum;
     yearlyPvYieldKwh[year] = pvSum;
@@ -479,6 +630,7 @@ export function runPhysicalKernel(
     for (const size of batterySizes) {
       const collectHourlyForSize =
         includeHourly && hourlySizeSet.has(size);
+      const evGridOnlyKwh = params.getEvGridOnlyForYear?.(year);
       const result = calculateBatterySimulation(
         loadKwhYear,
         pvProfile,
@@ -488,23 +640,48 @@ export function runPhysicalKernel(
         {
           includeHourly: collectHourlyForSize,
           timeStepHours,
+          includeGridExportSeries: applyStorageFirstEv != null,
+          ...(evGridOnlyKwh ? { evGridOnlyKwh } : {}),
         }
       );
+      let evAtSize:
+        | { homeKwh: number; surplusKwh: number; gridKwh: number }
+        | undefined;
+      if (applyStorageFirstEv) {
+        const series = result.gridExportSeriesKwh;
+        if (!series) {
+          throw new Error("battery simulation did not return the export series");
+        }
+        evAtSize = applyStorageFirstToBattery(
+          result,
+          applyStorageFirstEv({
+            year,
+            usableCapacityKwh: size,
+            residualKwh: series,
+          }),
+          stepsPerYear
+        );
+        result.gridExportSeriesKwh = undefined;
+      }
       if (result.batteryModelVersion !== BATTERY_MODEL_VERSION) {
         throw new Error(
           `Battery model version mismatch: expected ${BATTERY_MODEL_VERSION}, got ${result.batteryModelVersion}`
         );
       }
       sizeMap[size] = result.selfConsumptionWithStorage;
-      batteries.push(
-        toBatteryYearResult(
-          size,
-          result,
-          loadSum,
-          pvSum,
-          collectHourlyForSize ? pickHourly(result) : undefined
-        )
+      const batteryRow = toBatteryYearResult(
+        size,
+        result,
+        evAtSize ? loadSum + evAtSize.homeKwh : loadSum,
+        pvSum,
+        collectHourlyForSize ? pickHourly(result) : undefined
       );
+      if (evAtSize) {
+        batteryRow.evHomeKwh = evAtSize.homeKwh;
+        batteryRow.evSurplusKwh = evAtSize.surplusKwh;
+        batteryRow.evGridKwh = evAtSize.gridKwh;
+      }
+      batteries.push(batteryRow);
     }
 
     yearly[year] = sizeMap;
@@ -515,6 +692,13 @@ export function runPhysicalKernel(
       loadKwh: loadSum,
       selfConsumptionWithoutStorageKwh: ev0,
       batteries,
+      ...(evHomeWithoutStorageKwh != null
+        ? {
+            evHomeWithoutStorageKwh,
+            evSurplusWithoutStorageKwh,
+            evGridWithoutStorageKwh,
+          }
+        : {}),
     };
     if (includeHourly) {
       yearRow.hourlyPvKwh = pvProfile;
@@ -658,6 +842,54 @@ export function runPhysicalKernel(
     ),
     averagePvYieldKwhAnnual: averageFiniteYears(years, yearlyPvYieldKwh),
     averageLoadKwhAnnual: averageFiniteYears(years, yearlyLoadKwh),
+    ...(applyStorageFirstEv
+      ? {
+          storageFirstEv: {
+            averageHomeWithoutStorageKwh: averageFiniteYears(
+              years,
+              Object.fromEntries(
+                yearResults.map((year) => [
+                  year.year,
+                  year.evHomeWithoutStorageKwh ?? 0,
+                ])
+              )
+            ),
+            averageSurplusWithoutStorageKwh: averageFiniteYears(
+              years,
+              Object.fromEntries(
+                yearResults.map((year) => [
+                  year.year,
+                  year.evSurplusWithoutStorageKwh ?? 0,
+                ])
+              )
+            ),
+            averageGridWithoutStorageKwh: averageFiniteYears(
+              years,
+              Object.fromEntries(
+                yearResults.map((year) => [
+                  year.year,
+                  year.evGridWithoutStorageKwh ?? 0,
+                ])
+              )
+            ),
+            averageHomeKwh: averageBySize(
+              yearResults,
+              batterySizes,
+              (battery) => battery.evHomeKwh
+            ),
+            averageSurplusKwh: averageBySize(
+              yearResults,
+              batterySizes,
+              (battery) => battery.evSurplusKwh
+            ),
+            averageGridKwh: averageBySize(
+              yearResults,
+              batterySizes,
+              (battery) => battery.evGridKwh
+            ),
+          },
+        }
+      : {}),
     batteryModelVersion: BATTERY_MODEL_VERSION,
   };
 
