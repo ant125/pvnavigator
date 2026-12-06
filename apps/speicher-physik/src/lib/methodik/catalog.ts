@@ -63,6 +63,18 @@ export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
     status: "aktuell",
     groupId: "load",
   },
+  {
+    slug: "pv-erzeugung",
+    title: "PV-Erzeugung und Wetterdaten",
+    navTitle: "PV-Erzeugung und Wetterdaten",
+    summary:
+      "Wissenschaftliche Datengrundlage, zeitliche Aufbereitung und Verwendung historischer PVGIS-Erzeugungszeitreihen in der physikalischen Speichersimulation.",
+    version: "1.0",
+    publishedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+    status: "aktuell",
+    groupId: "weather",
+  },
 ] as const;
 
 export const METHODIK_STATUS_LABEL: Record<MethodikStatus, string> = {

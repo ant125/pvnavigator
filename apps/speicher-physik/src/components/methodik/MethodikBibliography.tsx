@@ -3,6 +3,7 @@ import {
   referenzCiteAnchor,
   referenzSourceAnchor,
   resolveReferenzSourceLinks,
+  type ReferenzSource,
 } from "@/lib/methodik/referenzSources";
 
 export type MethodikBacklink = {
@@ -19,12 +20,14 @@ const linkClass =
  */
 export function MethodikBibliography({
   backlinks,
+  sources = REFERENZ_SOURCES,
 }: {
   backlinks: readonly MethodikBacklink[];
+  sources?: readonly ReferenzSource[];
 }) {
   return (
     <ol className="methodik-bibliography max-w-reading list-none space-y-6 p-0">
-      {REFERENZ_SOURCES.map((source) => {
+      {sources.map((source) => {
         const resourceLinks = resolveReferenzSourceLinks(source.registryId);
         const sites = backlinks.filter(
           (link) => link.sourceNumber === source.number

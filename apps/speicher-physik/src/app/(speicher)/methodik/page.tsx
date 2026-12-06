@@ -58,6 +58,17 @@ export default function MethodikIndexPage() {
           weder eine Wetterprognose noch einen Alterungsverlauf des
           Batteriespeichers dar.
         </MethodikP>
+        <MethodikP>
+          Die wissenschaftliche Datengrundlage, zeitliche Aufbereitung und
+          Verwendung der PV-Erzeugungszeitreihen sind im Dokument{" "}
+          <a
+            href="/methodik/pv-erzeugung"
+            className="font-semibold text-accent underline underline-offset-4"
+          >
+            PV-Erzeugung und Wetterdaten
+          </a>{" "}
+          beschrieben.
+        </MethodikP>
       </MethodikSection>
 
       <MethodikSection title="Simulation in 15-Minuten-Schritten">

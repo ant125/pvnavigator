@@ -72,6 +72,108 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     addedAt: "2026-11-22",
     updatedAt: "2026-11-22",
   },
+  {
+    id: "pvgis-52-release",
+    category: "weather",
+    title: "PVGIS 5.2",
+    organization: "European Commission – Joint Research Centre (JRC)",
+    description:
+      "Offizielle Beschreibung der PVGIS-5.2-Veröffentlichung und der verfügbaren Strahlungsdatenbanken, einschließlich SARAH-2 für 2005–2020.",
+    url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-previous-releases/pvgis-52_en",
+    official: true,
+    sourceType: "documentation",
+    version: "PVGIS 5.2",
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "pvgis-api-non-interactive",
+    category: "weather",
+    title: "PVGIS API non-interactive service",
+    organization: "European Commission – Joint Research Centre (JRC)",
+    description:
+      "Dokumentation des nicht-interaktiven PVGIS-API-Dienstes, einschließlich Azimutkonvention und stündlicher seriescalc-Ausgabe.",
+    url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/api-non-interactive-service_en",
+    official: true,
+    sourceType: "documentation",
+    version: "PVGIS 5 API",
+    links: {
+      relevantPage: {
+        url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/api-non-interactive-service_en",
+        pageNote: "Abschnitt 2.5 – Hourly radiation.",
+      },
+    },
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "pvgis-hourly-radiation",
+    category: "weather",
+    title: "PVGIS – Hourly radiation",
+    organization: "European Commission – Joint Research Centre (JRC)",
+    description:
+      "Definition der UTC-Zeitstempel und der PV-Ausgangsleistung P in Watt im Output-Format der stündlichen PVGIS-Daten.",
+    url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-tools/hourly-radiation_en",
+    official: true,
+    sourceType: "documentation",
+    version: null,
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "cmsaf-sarah-2-1",
+    category: "weather",
+    title: "Surface Radiation Data Set – Heliosat (SARAH) – Edition 2.1",
+    organization: "CM SAF / EUMETSAT",
+    description:
+      "Originaldatensatz SARAH Edition 2.1 (Pfeifroth et al., 2019). Grundlage der in PVGIS als PVGIS-SARAH2 bereitgestellten satellitenbasierten Strahlungsdaten.",
+    url: "https://doi.org/10.5676/EUM_SAF_CM/SARAH/V002_01",
+    official: true,
+    sourceType: "dataset",
+    version: "Edition 2.1",
+    links: {
+      doi: "10.5676/EUM_SAF_CM/SARAH/V002_01",
+      datasetUrl: "https://doi.org/10.5676/EUM_SAF_CM/SARAH/V002_01",
+    },
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "era5-cds",
+    category: "weather",
+    title: "ERA5 hourly data on single levels from 1940 to present",
+    organization: "Copernicus Climate Change Service / ECMWF",
+    description:
+      "Atmosphärische Reanalyse ERA5. In der überprüften PVGIS-5.2-SARAH2-Antwort als meteorologische Datenquelle (meteo_db) ausgewiesen.",
+    url: "https://doi.org/10.24381/cds.adbb2d47",
+    official: true,
+    sourceType: "dataset",
+    version: "ERA5",
+    links: {
+      doi: "10.24381/cds.adbb2d47",
+      datasetUrl: "https://doi.org/10.24381/cds.adbb2d47",
+    },
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "beck-2016-temporal-resolution-pv-battery",
+    category: "research",
+    title:
+      "Assessing the influence of the temporal resolution of electrical load and PV generation profiles on self-consumption and sizing of PV-battery systems",
+    organization: "Applied Energy / Beck et al.",
+    description:
+      "Wissenschaftliche Einordnung der Bedeutung zeitlicher Auflösung für Eigenverbrauchs- und Speichersimulationen. Keine direkte Validierung des SPEICHERGRENZE-Verfahrens.",
+    url: "https://doi.org/10.1016/j.apenergy.2016.04.050",
+    official: true,
+    sourceType: "research",
+    version: "Applied Energy 173 (2016)",
+    links: {
+      doi: "10.1016/j.apenergy.2016.04.050",
+    },
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
 
   // ── Load profiles ────────────────────────────────────────────────────────
   {

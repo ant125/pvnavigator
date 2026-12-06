@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ElektroautoLadeprofilArticle } from "../_articles/elektroauto-ladeprofil";
 import { HaushaltslastprofilH25Article } from "../_articles/haushaltslastprofil-h25";
+import { PvErzeugungArticle } from "../_articles/pv-erzeugung";
 import {
   METHODIK_ARTICLES,
   getMethodikArticle,
@@ -47,6 +48,10 @@ export default async function MethodikArticlePage({
     return (
       <ElektroautoLadeprofilArticle article={article} example={example} />
     );
+  }
+
+  if (article.slug === "pv-erzeugung") {
+    return <PvErzeugungArticle article={article} />;
   }
 
   notFound();

@@ -38,19 +38,31 @@ function HeadingSubSection({
 HeadingSubSection.methodikLevel = 3 as const;
 
 describe("methodik catalog", () => {
-  it("publishes the H25 article and the EV article", () => {
+  it("publishes the H25, EV and PV-Erzeugung articles", () => {
     expect(METHODIK_ARTICLES.map((article) => article.slug)).toEqual([
       "haushaltslastprofil-h25",
       "elektroauto-ladeprofil",
+      "pv-erzeugung",
     ]);
     expect(getMethodikArticle("elektroauto-ladeprofil")?.title).toBe(
       "Elektroauto-Ladeprofil (EV v1)"
     );
-    expect(getMethodikArticlesByGroup()).toEqual([
-      expect.objectContaining({
-        group: expect.objectContaining({ id: "load" }),
-      }),
-    ]);
+    expect(getMethodikArticle("pv-erzeugung")?.title).toBe(
+      "PV-Erzeugung und Wetterdaten"
+    );
+    expect(getMethodikArticlesByGroup()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          group: expect.objectContaining({ id: "load" }),
+        }),
+        expect.objectContaining({
+          group: expect.objectContaining({ id: "weather" }),
+          articles: expect.arrayContaining([
+            expect.objectContaining({ slug: "pv-erzeugung" }),
+          ]),
+        }),
+      ])
+    );
     expect(formatMethodikMonthYear("2026-09-01")).toBe("September 2026");
   });
 });
