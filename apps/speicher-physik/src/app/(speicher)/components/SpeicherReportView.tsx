@@ -77,7 +77,10 @@ import {
   wwOverviewSentence,
 } from "@/lib/robustnessReportCopy";
 import { PdfDownloadButton } from "./PdfDownloadButton";
-import { ROBUSTNESS_PENDING_SENTENCE } from "@/lib/wpuqRobustnessStats";
+import {
+  RobustnessPendingPanel,
+  type RobustnessPendingProgress,
+} from "../calculate/RobustnessPendingPanel";
 import { type ReportAccessKind } from "@pv-access/core";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
@@ -250,6 +253,11 @@ export type SpeicherReportViewProps = {
   wasserWasserRobustness: WwRobustnessPayload | null;
   /** Open follow-up cohort. The chapter states that it is not finished. */
   robustnessPending?: boolean;
+  /**
+   * Live deferred-cohort progress for the Robustheit chapter.
+   * Counts must reflect persisted batch completion, not a fake animation.
+   */
+  robustnessProgress?: RobustnessPendingProgress | null;
   ev: HouseholdCalculationPayload["ev"];
   heatPumpCitation: ReportHeatPumpCitation;
   displayAddress: string | null;
@@ -312,6 +320,7 @@ export function SpeicherReportView({
   robustness,
   wasserWasserRobustness,
   robustnessPending = false,
+  robustnessProgress = null,
   ev,
   heatPumpCitation,
   displayAddress,
@@ -1618,9 +1627,20 @@ export function SpeicherReportView({
                 }}
               />
             ) : robustnessPending ? (
-              <p className="max-w-3xl text-sm leading-relaxed text-ink-secondary">
-                {ROBUSTNESS_PENDING_SENTENCE}
-              </p>
+              robustnessProgress ? (
+                <RobustnessPendingPanel progress={robustnessProgress} />
+              ) : (
+                <RobustnessPendingPanel
+                  progress={{
+                    householdCompleted: 0,
+                    householdTotal: SMART_METER_HOUSEHOLD_COUNT,
+                    wwCompleted: 0,
+                    wwTotal: 0,
+                    running: false,
+                    failed: false,
+                  }}
+                />
+              )
             ) : null;
 
   const assessmentBody = (

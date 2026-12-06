@@ -958,9 +958,6 @@ export function SpeicherCalculateForm({
             Berechnung läuft …
           </p>
         ) : null}
-        {!showSubmit && onEditInputs ? null : (
-          <p className={`${FORM_HELP} mt-2`}>Dauer ca. 40 Sekunden.</p>
-        )}
       </div>
     </form>
   );

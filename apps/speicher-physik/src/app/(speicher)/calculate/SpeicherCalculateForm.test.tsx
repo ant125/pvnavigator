@@ -366,7 +366,7 @@ describe("SpeicherCalculateForm C3+C4", () => {
     expect(html).toContain("bg-danger-soft p-4");
     expect(html).toContain("Testfehler");
     expect(html).toContain("Berechnung starten");
-    expect(html).toContain("Dauer ca. 40 Sekunden.");
+    expect(html).not.toContain("Dauer ca. 40 Sekunden.");
     expect(html).not.toContain("Pflichtfelder sind mit");
     expect(html).not.toContain("Methodik und Quellen");
   });

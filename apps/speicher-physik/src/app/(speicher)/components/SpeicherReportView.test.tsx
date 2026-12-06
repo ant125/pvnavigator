@@ -675,3 +675,33 @@ describe("SpeicherReportView Trustpilot invitation", () => {
     }
   });
 });
+
+describe("SpeicherReportView deferred Robustheit", () => {
+  it("shows progress copy while the individual report remains available", () => {
+    const html = renderToStaticMarkup(
+      <SpeicherReportView
+        mode="live"
+        variant="workspace"
+        {...sharedProps}
+        robustness={null}
+        robustnessPending
+        robustnessProgress={{
+          householdCompleted: 12,
+          householdTotal: 27,
+          wwCompleted: 0,
+          wwTotal: 0,
+          running: true,
+          failed: false,
+        }}
+        pdfCalculationId="calc-pending"
+      />,
+    );
+    expect(html).toContain("Erweiterte Robustheitsanalyse");
+    expect(html).toContain("12 von 27 Haushaltsprofilen analysiert");
+    expect(html).toContain(
+      "Sie können Ihre individuellen Ergebnisse währenddessen bereits ansehen.",
+    );
+    expect(html).toContain("PDF herunterladen");
+    expect(html).not.toContain("Die Robustheitsanalyse ist nicht abgeschlossen.");
+  });
+});
