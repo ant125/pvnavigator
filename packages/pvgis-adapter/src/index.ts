@@ -395,48 +395,92 @@ type ExtractedHourly = {
   source: "hourly" | "hourly_fixed" | "time_series";
 };
 
-function extractRawHourlyFromPvgisJson(data: unknown): ExtractedHourly {
+const RAW_DATA_ERROR_MESSAGE =
+  "Die PV-Erzeugungsdaten konnten nicht vollständig oder fehlerfrei geladen werden. Eine zuverlässige Speicherberechnung ist mit diesen Daten nicht möglich. Bitte versuchen Sie es erneut.";
+
+class PvgisDataError extends Error {
+  constructor(readonly diagnostic: string) {
+    super(RAW_DATA_ERROR_MESSAGE);
+    this.name = "PvgisDataError";
+  }
+}
+
+function extractRawHourlyFromPvgisJson(data: unknown): {
+  rows: unknown[];
+  source: ExtractedHourly["source"];
+} {
   const outputs =
     typeof data === "object" && data !== null
       ? (data as { outputs?: Record<string, unknown> }).outputs
       : undefined;
-
-  const hourly = outputs?.hourly ?? outputs?.hourly_fixed;
-  if (Array.isArray(hourly)) {
-    return {
-      rows: hourly as PvgisRawHourlyRow[],
-      source: outputs?.hourly ? "hourly" : "hourly_fixed",
-    };
+  const source = outputs?.hourly !== undefined ? "hourly"
+    : outputs?.hourly_fixed !== undefined ? "hourly_fixed"
+    : "time_series";
+  const rows = source === "time_series"
+    ? (outputs?.time_series as { data?: unknown } | null)?.data
+    : outputs?.[source];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new PvgisDataError(`Missing, malformed or empty ${source} rows`);
   }
+  return { rows, source };
+}
 
-  const timeSeries =
-    typeof outputs?.time_series === "object" &&
-    outputs.time_series !== null &&
-    Array.isArray((outputs.time_series as { data?: unknown }).data)
-      ? ((outputs.time_series as { data: PvgisRawHourlyRow[] }).data)
+const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
+const PVGIS_TIMESTAMP = /^([0-9]{4})([0-9]{2})([0-9]{2}):([0-9]{2})([0-9]{2})$/;
+
+/** Check the raw UTC grid before Berlin alignment can fill or combine hours. */
+function validateRawUtcRows(
+  rows: unknown[],
+  startYear: number,
+  endYear: number
+): asserts rows is PvgisRawHourlyRow[] {
+  const start = Date.UTC(startYear, 0, 1);
+  const end = Date.UTC(endYear + 1, 0, 1);
+  const seenHours = new Uint8Array((end - start) / MILLISECONDS_PER_HOUR);
+
+  for (const [index, raw] of rows.entries()) {
+    const row = raw as { time?: unknown; P?: unknown } | null | undefined;
+    const time = row?.time;
+    const match = typeof time === "string" && time.length === 13
+      ? PVGIS_TIMESTAMP.exec(time)
       : null;
+    if (!match) {
+      throw new PvgisDataError(`Invalid UTC timestamp format at row ${index}`);
+    }
 
-  if (timeSeries) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const utc = new Date(Date.UTC(year, month, day, hour, minute));
     if (
-      timeSeries.some((row) => {
-        const v = typeof row?.P === "number" ? row.P / 1000 : NaN;
-        return !Number.isFinite(v);
-      })
+      utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month ||
+      utc.getUTCDate() !== day || utc.getUTCHours() !== hour ||
+      utc.getUTCMinutes() !== minute
     ) {
-      throw new Error("PVGIS hourly data contains invalid values");
+      throw new PvgisDataError(`Invalid UTC calendar timestamp at row ${index}`);
     }
-    if (
-      timeSeries.some((row) => {
-        const v = typeof row?.P === "number" ? row.P / 1000 : 0;
-        return v < 0;
-      })
-    ) {
-      throw new Error("PVGIS hourly data contains negative values");
+
+    const hourIndex = Math.floor((utc.getTime() - start) / MILLISECONDS_PER_HOUR);
+    if (hourIndex < 0 || hourIndex >= seenHours.length) {
+      throw new PvgisDataError(`UTC timestamp outside requested period at row ${index}`);
     }
-    return { rows: timeSeries, source: "time_series" };
+    if (seenHours[hourIndex]) {
+      throw new PvgisDataError(`Duplicate UTC hour at row ${index}`);
+    }
+    const power = row?.P;
+    if (typeof power !== "number" || !Number.isFinite(power) || power < 0) {
+      throw new PvgisDataError(`Invalid PV power at row ${index}`);
+    }
+    seenHours[hourIndex] = 1;
   }
 
-  throw new Error("PVGIS response does not contain usable hourly data");
+  const missingHour = seenHours.indexOf(0);
+  if (missingHour !== -1) {
+    const utc = new Date(start + missingHour * MILLISECONDS_PER_HOUR);
+    throw new PvgisDataError(`Missing UTC hour ${utc.toISOString()}`);
+  }
 }
 
 async function fetchPvgisRawHourly(
@@ -445,11 +489,27 @@ async function fetchPvgisRawHourly(
   const { url, startYear, endYear } = buildSeriescalcUrl(params);
   const timeoutMs = pvgisFetchTimeoutMs(startYear, endYear);
   const res = await fetchWithRetry(url, undefined, 3, timeoutMs);
-  if (!res.ok) {
-    throw new Error(`PVGIS request failed: ${res.status}`);
+  try {
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new PvgisDataError("Malformed JSON response");
+    }
+    const { rows, source } = extractRawHourlyFromPvgisJson(data);
+    validateRawUtcRows(rows, startYear, endYear);
+    return { rows, source };
+  } catch (error) {
+    if (error instanceof PvgisDataError) {
+      console.error("[PVGIS] Invalid hourly response", {
+        startYear,
+        endYear,
+        reason: error.diagnostic,
+      });
+    }
+    throw error;
   }
-  const data = await res.json();
-  return extractRawHourlyFromPvgisJson(data);
 }
 
 /**
