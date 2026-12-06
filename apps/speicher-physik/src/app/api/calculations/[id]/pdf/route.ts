@@ -7,6 +7,7 @@ import { loadPdfYearSources } from "@/pdf/loadPdfYearSources";
 import {
   PDF_INCOMPATIBLE_MESSAGE,
   PDF_NOT_FOUND_MESSAGE,
+  PDF_ROBUSTNESS_PENDING_MESSAGE,
   PDF_UNAUTHENTICATED_MESSAGE,
   decidePdfAccess,
   pdfFailureResponse,
@@ -65,6 +66,9 @@ export async function GET(
   }
   if (decision.status === "incompatible") {
     return jsonMessage(PDF_INCOMPATIBLE_MESSAGE, 422);
+  }
+  if (decision.status === "robustness_pending") {
+    return jsonMessage(PDF_ROBUSTNESS_PENDING_MESSAGE, 409);
   }
 
   try {

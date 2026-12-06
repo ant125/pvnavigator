@@ -1927,7 +1927,10 @@ export function SpeicherReportView({
               {chapters}
             </div>
             <div className="mt-8 flex min-w-0 flex-col gap-2">
-              <PdfDownloadButton calculationId={pdfCalculationId} />
+              <PdfDownloadButton
+                calculationId={pdfCalculationId}
+                blocked={robustnessPending}
+              />
               <p className="min-w-0 text-xs leading-relaxed text-ink-muted">
                 Kostenloser Bericht. Auch für die gewerbliche Nutzung.
               </p>

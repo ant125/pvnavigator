@@ -4,6 +4,7 @@ import {
   resolveHistoricalSpeicherReport,
   type CalculationHistoryRow,
 } from "@/lib/historicalSpeicherReport";
+import { readRobustnessContinuation } from "@/lib/wpuqRobustnessStats";
 
 export type CalculationPdfRow = CalculationHistoryRow & {
   user_id: string;
@@ -13,7 +14,20 @@ export type PdfAccessDecision =
   | { status: "unauthenticated" }
   | { status: "not_found" }
   | { status: "incompatible" }
+  | { status: "robustness_pending" }
   | { status: "ok"; row: CalculationPdfRow };
+
+function snapshotHasOpenRobustness(row: CalculationPdfRow): boolean {
+  const snapshot = row.result_snapshot;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    return false;
+  }
+  return (
+    readRobustnessContinuation(
+      (snapshot as Record<string, unknown>).robustnessContinuation,
+    ) != null
+  );
+}
 
 /**
  * Own report only. A foreign id and a missing id share the same not_found
@@ -37,6 +51,9 @@ export function decidePdfAccess(args: {
   });
   if (outcome.status === "not_found") return { status: "not_found" };
   if (outcome.status === "incompatible") return { status: "incompatible" };
+  if (snapshotHasOpenRobustness(args.row)) {
+    return { status: "robustness_pending" };
+  }
   return { status: "ok", row: args.row };
 }
 
@@ -45,6 +62,8 @@ export const PDF_UNAUTHENTICATED_MESSAGE =
 export const PDF_NOT_FOUND_MESSAGE = "Dieser Bericht ist nicht verfügbar.";
 export const PDF_INCOMPATIBLE_MESSAGE =
   "Dieser gespeicherte Bericht kann mit der aktuellen Version nicht als PDF erstellt werden.";
+export const PDF_ROBUSTNESS_PENDING_MESSAGE =
+  "Der vollständige PDF-Bericht steht nach Abschluss der Robustheitsanalyse zum Download bereit.";
 export const PDF_GENERATION_ERROR_MESSAGE =
   "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.";
 

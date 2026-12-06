@@ -8,6 +8,10 @@ import {
   pdfBytesAreComplete,
 } from "@/pdf/pdfDownload";
 
+/** Keep in sync with PDF_ROBUSTNESS_PENDING_MESSAGE in pdfAccess.ts. */
+export const PDF_ROBUSTNESS_PENDING_HINT =
+  "Der vollständige PDF-Bericht steht nach Abschluss der Robustheitsanalyse zum Download bereit.";
+
 type Phase = "idle" | "loading" | "error";
 
 const PDF_FAILED = "Das PDF konnte nicht erstellt werden. Bitte versuchen Sie es erneut.";
@@ -35,15 +39,18 @@ async function errorMessage(response: Response): Promise<string> {
 
 export function PdfDownloadButton({
   calculationId,
+  blocked = false,
 }: {
   calculationId: string | null;
+  /** Open Robustheitsanalyse — button stays visible but inactive. */
+  blocked?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const busy = useRef(false);
 
   async function download() {
-    if (busy.current) return;
+    if (busy.current || blocked) return;
     if (!calculationId) {
       setPhase("error");
       setMessage(
@@ -104,20 +111,28 @@ export function PdfDownloadButton({
         ? "Erneut versuchen"
         : "PDF herunterladen";
 
+  const inactive = blocked || phase === "loading";
+
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
       <button
         type="button"
-        className={BTN_SECONDARY}
+        className={`${BTN_SECONDARY} disabled:cursor-not-allowed disabled:opacity-60`}
         onClick={() => {
           void download();
         }}
-        disabled={phase === "loading"}
+        disabled={inactive}
         aria-busy={phase === "loading" || undefined}
+        aria-disabled={blocked || undefined}
       >
         {label}
       </button>
-      {phase === "error" && message ? (
+      {blocked ? (
+        <p className="max-w-sm text-sm leading-relaxed text-ink-muted">
+          {PDF_ROBUSTNESS_PENDING_HINT}
+        </p>
+      ) : null}
+      {!blocked && phase === "error" && message ? (
         <p role="alert" className="max-w-sm text-sm leading-relaxed text-warning">
           {message}
         </p>

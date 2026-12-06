@@ -622,9 +622,8 @@ export default function SpeicherCalculatePage({
 
   useEffect(() => {
     if (autoResumeStartedRef.current) return;
-    if (!saved?.robustnessPending) return;
-    if (!saved.robustnessContinuation || !saved.id) return;
-    if (robustness || !robustnessPending) return;
+    if (!saved?.id || !saved.robustnessContinuation) return;
+    if (!robustnessPending) return;
     autoResumeStartedRef.current = true;
     void runDeferredRobustness({
       calculationId: saved.id,
@@ -633,9 +632,7 @@ export default function SpeicherCalculatePage({
     });
   }, [
     saved?.id,
-    saved?.robustnessPending,
     saved?.robustnessContinuation,
-    robustness,
     robustnessPending,
     runDeferredRobustness,
   ]);

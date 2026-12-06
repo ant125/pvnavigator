@@ -403,7 +403,9 @@ export function parseHistoricalSpeicherReport(
       speicherGrenz: speicherGrenz as unknown as SpeicherGrenzPayload,
       robustness,
       wasserWasserRobustness,
-      robustnessPending: robustnessContinuation != null && robustness == null,
+      // Continuation is removed only after every household window and, when
+      // required, every Wasser/Wasser window has been stored.
+      robustnessPending: robustnessContinuation != null,
       robustnessContinuation,
       ev,
       heatPump,

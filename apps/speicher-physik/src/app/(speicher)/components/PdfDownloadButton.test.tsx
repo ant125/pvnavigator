@@ -104,4 +104,18 @@ describe("PdfDownloadButton download handoff", () => {
       "Das PDF konnte nicht erstellt werden",
     );
   });
+
+  it("keeps the button visible but inactive while Robustheit is open", async () => {
+    await act(async () => {
+      root.render(<PdfDownloadButton calculationId={CALC_ID} blocked />);
+    });
+    const button = host.querySelector("button");
+    expect(button?.textContent).toBe("PDF herunterladen");
+    expect(button?.disabled).toBe(true);
+    expect(host.textContent).toContain(
+      "Der vollständige PDF-Bericht steht nach Abschluss der Robustheitsanalyse zum Download bereit.",
+    );
+    await clickDownload();
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

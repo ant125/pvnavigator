@@ -702,6 +702,10 @@ describe("SpeicherReportView deferred Robustheit", () => {
       "Sie können Ihre individuellen Ergebnisse währenddessen bereits ansehen.",
     );
     expect(html).toContain("PDF herunterladen");
+    expect(html).toContain('disabled=""');
+    expect(html).toContain(
+      "Der vollständige PDF-Bericht steht nach Abschluss der Robustheitsanalyse zum Download bereit.",
+    );
     expect(html).not.toContain("Die Robustheitsanalyse ist nicht abgeschlossen.");
   });
 });

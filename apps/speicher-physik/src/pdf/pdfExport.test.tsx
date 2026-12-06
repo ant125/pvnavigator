@@ -28,6 +28,7 @@ import {
   PDF_GENERATION_ERROR_MESSAGE,
   PDF_INCOMPATIBLE_MESSAGE,
   PDF_NOT_FOUND_MESSAGE,
+  PDF_ROBUSTNESS_PENDING_MESSAGE,
   decidePdfAccess,
   pdfFailureResponse,
   type CalculationPdfRow,
@@ -214,6 +215,50 @@ describe("decidePdfAccess", () => {
         row: ownedRow(historyRow()),
       }).status,
     ).toBe("ok");
+  });
+
+  it("blocks download while a robustness continuation is still open", () => {
+    const row = historyRow();
+    const snapshot = {
+      ...(row.result_snapshot as Record<string, unknown>),
+      robustnessContinuation: {
+        batchSize: 4,
+        householdCount: 27,
+        wasserWasserCount: 0,
+        bdewTechnicalSizeKwh: 6,
+        energyCapacityKwh: 8,
+        productionTechnicalSizeKwh: null,
+      },
+    };
+    const decision = decidePdfAccess({
+      userId: USER_ID,
+      requestedId: CALC_ID,
+      row: ownedRow(historyRow({ result_snapshot: snapshot })),
+    });
+    expect(decision.status).toBe("robustness_pending");
+    expect(PDF_ROBUSTNESS_PENDING_MESSAGE).toContain("Robustheitsanalyse");
+  });
+
+  it("blocks download when household results exist but Wasser/Wasser is still open", () => {
+    const row = historyRow();
+    const snapshot = {
+      ...(row.result_snapshot as Record<string, unknown>),
+      robustnessContinuation: {
+        batchSize: 4,
+        householdCount: 27,
+        wasserWasserCount: 24,
+        bdewTechnicalSizeKwh: 6,
+        energyCapacityKwh: 8,
+        productionTechnicalSizeKwh: 6,
+      },
+    };
+    expect(
+      decidePdfAccess({
+        userId: USER_ID,
+        requestedId: CALC_ID,
+        row: ownedRow(historyRow({ result_snapshot: snapshot })),
+      }).status,
+    ).toBe("robustness_pending");
   });
 });
 
@@ -443,7 +488,8 @@ describe("PdfDownloadButton", () => {
       <PdfDownloadButton calculationId={CALC_ID} />,
     );
     expect(html).toContain("PDF herunterladen");
-    expect(html).not.toContain("disabled");
+    expect(html).not.toContain('disabled=""');
+    expect(html).not.toContain(PDF_ROBUSTNESS_PENDING_MESSAGE);
     const stored = {
       street: "Branderstraße",
       houseNumber: "44",
