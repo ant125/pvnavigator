@@ -20,6 +20,8 @@ import {
 import { persistCompletedCalculation } from "@/lib/persistCompletedCalculation";
 import { storeRecordedYearSeries } from "@/lib/yearSeriesStore";
 import { storeRecordedSolarDays } from "@/lib/solarDaysStore";
+import { encodePvWeather } from "@/lib/pvWeatherArtifact";
+import { storeRecordedPvWeather } from "@/lib/pvWeatherStore";
 import {
   freezeReportAttribution,
   parseReportClient,
@@ -239,7 +241,20 @@ export async function POST(request: Request): Promise<Response> {
           setImmediate(resolve);
         });
       })
-        .then(async ({ payload, yearSeries, solarDays }) => {
+        .then(async ({ payload, yearSeries, solarDays, pvWeather }) => {
+          let encodedPvWeather: ReturnType<typeof encodePvWeather> | null = null;
+          if (payload.robustnessContinuation && pvWeather) {
+            try {
+              encodedPvWeather = encodePvWeather(pvWeather);
+              payload.robustnessContinuation = {
+                ...payload.robustnessContinuation,
+                pvWeatherFormat: encodedPvWeather.formatVersion,
+                pvWeatherSha256: encodedPvWeather.sha256,
+              };
+            } catch (error) {
+              console.error("PV weather encode failed", error);
+            }
+          }
           // Only a successful run reaches the record step; a failed run never
           // pins the free address or consumes a subscription address.
           const recorded = await persistCompletedCalculation({
@@ -297,6 +312,18 @@ export async function POST(request: Request): Promise<Response> {
               recorded.calculationId,
               error,
             );
+          }
+          if (encodedPvWeather) {
+            const weatherStored = await storeRecordedPvWeather(supabase, {
+              calculationId: recorded.calculationId,
+              encoded: encodedPvWeather,
+            });
+            if (weatherStored.status !== "stored") {
+              console.error(
+                "PV weather store failed",
+                recorded.calculationId,
+              );
+            }
           }
           send({
             type: "complete",

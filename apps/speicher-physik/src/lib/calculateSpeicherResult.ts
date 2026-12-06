@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
+import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   adaptPvToTimeStep,
   DEFAULT_MULTI_YEAR_YEARS,
@@ -8,6 +9,7 @@ import {
   loadHourlyPvByYear,
   simulateMultiYearSpeicherGrenz,
 } from "@/lib/multiYearSimulation";
+import type { PvWeatherCapture } from "@/lib/pvWeatherArtifact";
 import {
   buildHeatPumpLoadComponent,
   type HeatPumpCalculationMeta,
@@ -276,6 +278,12 @@ export type CalculateSpeicherResultOutput = {
    * Server-side only. It is not part of the snapshot and not sent to the browser.
    */
   yearSeries: TechnicalYearSeriesCapture | null;
+  /**
+   * Combined 15-minute PV series this run actually used, one array per
+   * weather year. Server-side only. Not part of the snapshot.
+   * Null when the run did not cover the production weather years.
+   */
+  pvWeather: PvWeatherCapture | null;
   /**
    * Which H25 series this run used. Not written into snapshots yet.
    * The public calculation path does not copy this field.
@@ -758,6 +766,36 @@ export async function calculateSpeicherResult(
     : null;
 
   const solarDays = await solarDaysPromise;
+  const productionYears = DEFAULT_MULTI_YEAR_YEARS;
+  const capturedAllProductionYears =
+    years.length === productionYears.length &&
+    years.every((year, index) => year === productionYears[index]);
+  let pvWeather: PvWeatherCapture | null = null;
+  if (
+    capturedAllProductionYears &&
+    Number.isFinite(input.latitude) &&
+    Number.isFinite(input.longitude)
+  ) {
+    const seriesByYear: Record<number, number[]> = {};
+    let complete = true;
+    for (const year of years) {
+      const series = capturedPvByYear[year];
+      if (!series || series.length !== STEPS_PER_NON_LEAP_YEAR_15) {
+        complete = false;
+        break;
+      }
+      seriesByYear[year] = series;
+    }
+    if (complete) {
+      pvWeather = {
+        weatherDatabase: DEFAULT_WEATHER_DATABASE,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        surfaceCount: pvSurfaces.length,
+        seriesByYear,
+      };
+    }
+  }
 
   const verifiedResult: CalculateSpeicherResultOutput["verifiedResult"] = {
     energy: {
@@ -814,6 +852,7 @@ export async function calculateSpeicherResult(
         : null,
     dayProfiles: yearDetail.profiles,
     yearSeries: yearDetail.series,
+    pvWeather,
     householdLoadPipeline,
     solarDays,
   };

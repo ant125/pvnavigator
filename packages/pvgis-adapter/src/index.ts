@@ -107,23 +107,65 @@ function isRetryableNetworkError(err: unknown): boolean {
   return false;
 }
 
+const RETRYABLE_HTTP_STATUS = new Set([429, 529]);
+
+/** Base backoff before jitter for attempt index 0..n-2. */
+const RETRY_BACKOFF_MS = [500, 1000, 2000] as const;
+
+function retryDelayMs(attemptIndex: number): number {
+  const base =
+    RETRY_BACKOFF_MS[Math.min(attemptIndex, RETRY_BACKOFF_MS.length - 1)]!;
+  // Full jitter in [0.5, 1.5) × base so concurrent roofs do not retry in lockstep.
+  const jitter = 0.5 + Math.random();
+  return Math.round(base * jitter);
+}
+
+/**
+ * Fetch with timeout. Retries network failures and HTTP 429 / 529 with
+ * bounded backoff + jitter. Non-retryable HTTP statuses fail immediately.
+ */
 async function fetchWithRetry(
   url: string,
   init?: RequestInit,
   attempts: number = 3,
   timeoutMs: number = PVGIS_TIMEOUT_MS_SINGLE_YEAR
 ): Promise<Response> {
-  const delays = [500, 1000];
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...init, signal: controller.signal });
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      if (response.ok) return response;
+      const status = response.status;
+      // Drain the body so the socket can be reused on retry.
+      try {
+        await response.arrayBuffer();
+      } catch {
+        /* ignore */
+      }
+      if (
+        i < attempts - 1 &&
+        RETRYABLE_HTTP_STATUS.has(status)
+      ) {
+        const wait = retryDelayMs(i);
+        console.warn(
+          `[PVGIS] HTTP ${status} (attempt ${i + 1}/${attempts}), retry in ${wait}ms`
+        );
+        await sleep(wait);
+        continue;
+      }
+      throw new Error(`PVGIS request failed: ${status}`);
     } catch (err) {
       lastErr = err;
+      if (
+        err instanceof Error &&
+        /^PVGIS request failed:/.test(err.message)
+      ) {
+        throw err;
+      }
       if (i === attempts - 1 || !isRetryableNetworkError(err)) throw err;
-      const wait = delays[i] ?? delays[delays.length - 1];
+      const wait = retryDelayMs(i);
       console.warn(
         `[PVGIS] fetch failed (attempt ${i + 1}/${attempts}), retry in ${wait}ms:`,
         err instanceof Error ? err.message : err

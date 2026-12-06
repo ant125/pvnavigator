@@ -21,6 +21,7 @@ import type {
 import type { WwRobustnessPayload } from "@/lib/wpuqWwRobustnessStats";
 import type { CalculationProgressHandler } from "@/lib/calculationProgress";
 import type { SolarDaysPreparation } from "@/lib/prepareHorizontalSolarDays";
+import type { PvWeatherCapture } from "@/lib/pvWeatherArtifact";
 import type { PvSurfaceInput } from "../types/speicher";
 import type {
   HeatPumpCalculationMeta,
@@ -74,6 +75,11 @@ export type HouseholdCalculationRun = {
    * persisted until a later local migration.
    */
   solarDays: SolarDaysPreparation;
+  /**
+   * Combined PV series for later robustness batches.
+   * Not placed on `payload` and not written into the snapshot.
+   */
+  pvWeather: PvWeatherCapture | null;
 };
 
 function getGeocodeStatus(error: unknown): string | null {
@@ -236,6 +242,7 @@ export async function runHouseholdCalculation(
       yearSeries,
       householdLoadPipeline,
       solarDays,
+      pvWeather,
     } = deferRobustness
       ? await calculateSpeicherResult({
           ...calculationInput,
@@ -271,6 +278,7 @@ export async function runHouseholdCalculation(
       },
       yearSeries,
       solarDays,
+      pvWeather,
     };
   } catch (error) {
     throw toGermanEvError(error);

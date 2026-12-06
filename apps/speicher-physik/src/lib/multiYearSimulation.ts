@@ -120,12 +120,65 @@ export function sumHourlyProfiles(
 }
 
 /**
+ * Default concurrent PVGIS seriescalc requests for one Hauptberechnung.
+ *
+ * Commit 21edc7d serialised roofs because two in-flight 15-year JSON documents
+ * exhausted the Vercel function memory limit. Local benches show concurrency 2
+ * is faster, but Vercel peak RSS under Fluid Compute is not yet verified, so
+ * production stays sequential unless `PVGIS_ROOF_FETCH_CONCURRENCY` raises it.
+ * This cap is per request, not a global multi-tenant rate limit.
+ */
+export const PVGIS_ROOF_FETCH_CONCURRENCY_DEFAULT = 1;
+
+const PVGIS_ROOF_FETCH_CONCURRENCY_MAX = 3;
+
+/**
+ * Effective roof-fetch concurrency.
+ * Env `PVGIS_ROOF_FETCH_CONCURRENCY` (1–3) overrides the safe default of 1.
+ */
+export function resolvePvgisRoofFetchConcurrency(
+  envValue: string | undefined = process.env.PVGIS_ROOF_FETCH_CONCURRENCY
+): number {
+  if (envValue == null || envValue.trim() === "") {
+    return PVGIS_ROOF_FETCH_CONCURRENCY_DEFAULT;
+  }
+  const parsed = Number.parseInt(envValue, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return PVGIS_ROOF_FETCH_CONCURRENCY_DEFAULT;
+  }
+  return Math.min(PVGIS_ROOF_FETCH_CONCURRENCY_MAX, parsed);
+}
+
+/** @deprecated Use {@link resolvePvgisRoofFetchConcurrency}; kept for call sites/tests. */
+export const PVGIS_ROOF_FETCH_CONCURRENCY = resolvePvgisRoofFetchConcurrency();
+
+async function mapPoolIndexed<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await fn(items[i]!, i);
+    }
+  }
+  const n = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: n }, () => worker()));
+  return results;
+}
+
+/**
  * One PVGIS range request per roof surface covering `years`, then combine
  * hourly PV (8760 h) year-by-year (UI azimuth each).
  *
  * Request count = number of surfaces (not surfaces × years).
- * Surfaces are fetched one after another. A 15-year JSON document for two
- * roofs at once is what pushed the calculation function to its memory limit.
+ * Roofs are fetched with a small concurrency cap. Results are stored by the
+ * original surface index so summation order matches the sequential path even
+ * when HTTP responses finish out of order.
  * Production then expands the combined hourly arrays to 35040
  * (sum surfaces hourly first, then split — lower memory than expand-then-sum).
  */
@@ -133,7 +186,8 @@ export async function loadCombinedHourlyPvByYear(
   latitude: number,
   longitude: number,
   years: readonly number[],
-  surfaces: readonly SpeicherPvSurfaceUi[]
+  surfaces: readonly SpeicherPvSurfaceUi[],
+  options?: { concurrency?: number }
 ): Promise<Record<number, number[]>> {
   if (years.length === 0) {
     throw new Error("loadCombinedHourlyPvByYear: years must be non-empty");
@@ -144,13 +198,17 @@ export async function loadCombinedHourlyPvByYear(
 
   const startYear = Math.min(...years);
   const endYear = Math.max(...years);
+  const concurrency = Math.max(
+    1,
+    options?.concurrency ?? resolvePvgisRoofFetchConcurrency()
+  );
 
-  const perSurface: Record<number, number[]>[] = [];
-  for (const surface of surfaces) {
-    // Await each roof before the next request so the previous JSON document
-    // can be collected. The summed hourly series below are small.
-    perSurface.push(
-      await loadPVGISHourlyProfilesByYear({
+  // Index-stable: slot i always belongs to surfaces[i], regardless of finish order.
+  const perSurface = await mapPoolIndexed(
+    surfaces,
+    concurrency,
+    async (surface) =>
+      loadPVGISHourlyProfilesByYear({
         latitude,
         longitude,
         systemSizeKwP: surface.systemSizeKwP,
@@ -159,14 +217,13 @@ export async function loadCombinedHourlyPvByYear(
         startYear,
         endYear,
       })
-    );
-  }
+  );
 
   const out: Record<number, number[]> = {};
   for (const year of years) {
     const profiles: number[][] = [];
     for (let s = 0; s < perSurface.length; s++) {
-      const profile = perSurface[s][year];
+      const profile = perSurface[s]![year];
       if (!profile) {
         throw new Error(
           `PVGIS multi-year response missing year ${year} for surface ${s}`

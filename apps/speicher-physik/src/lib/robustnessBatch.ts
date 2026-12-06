@@ -1,13 +1,14 @@
 import "server-only";
 
-import { buildAddressString, geocodeAddress } from "@geocoding/core";
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
+import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   prepareEvSurplusYear,
   type EvSurplusYearContext,
 } from "@ev-profile/loader";
-import { toGermanGeocodeError } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHouseholdCalculation";
+import type { AccessRpcClient } from "@/lib/calculationAccess";
+import { PV_WEATHER_CORRUPT_MESSAGE } from "@/lib/pvWeatherFormat";
 import {
   buildHeatPumpLoadComponent,
   type HeatPumpTechnologyProduction,
@@ -20,26 +21,39 @@ import {
 import {
   DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
   DEFAULT_MULTI_YEAR_YEARS,
-  loadHourlyPvByYear,
 } from "@/lib/multiYearSimulation";
-import { simulateWpuqHouseholdRobustness } from "@/lib/wpuqRobustness";
 import {
+  finalizeRobustnessCohort,
+  mergeRobustnessBatch,
+  type RobustnessBatchKind,
+} from "@/lib/robustnessSnapshotStore";
+import {
+  simulateWpuqHouseholdRobustness,
+  wpuqHouseholdIdsInWindow,
+} from "@/lib/wpuqRobustness";
+import {
+  buildWpuqRobustnessPayload,
   foldHouseholdRobustnessWindow,
   mergeRowsByKey,
+  orderRowsByKeys,
   readRobustnessContinuation,
   type RobustnessContinuation,
   type WpuqHouseKpis,
   type WpuqRobustnessPayload,
 } from "@/lib/wpuqRobustnessStats";
-import { simulateWpuqWasserWasserRobustness } from "@/lib/wpuqWwRobustness";
+import {
+  simulateWpuqWasserWasserRobustness,
+  wpuqWwProfileIdsInWindow,
+} from "@/lib/wpuqWwRobustness";
 import {
   buildWwRobustnessPayload,
   type WwRobustnessPayload,
   type WwRobustnessProfileKpis,
 } from "@/lib/wpuqWwRobustnessStats";
+import { WPUQ_WW_ROBUSTNESS_SIZE } from "@/lib/wpuqWwRobustnessCohort";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
 
-export type RobustnessBatchKind = "household" | "wasserwasser";
+export type { RobustnessBatchKind };
 
 export type RobustnessBatchResult = {
   completed: number;
@@ -106,21 +120,39 @@ function asWwList(value: unknown): WwRobustnessProfileKpis[] {
   return Array.isArray(value) ? (value as WwRobustnessProfileKpis[]) : [];
 }
 
+function householdCohortOrder(count: number): string[] {
+  return wpuqHouseholdIdsInWindow(0, count);
+}
+
+function wwCohortOrder(count: number): string[] {
+  return wpuqWwProfileIdsInWindow(0, count);
+}
+
+export type ComputedRobustnessBatch = {
+  kind: RobustnessBatchKind;
+  offset: number;
+  continuation: RobustnessContinuation;
+  incoming: WpuqHouseKpis[] | WwRobustnessProfileKpis[];
+  expectedKeys: string[];
+  cohortKeyOrder: string[];
+  householdAnnualKwh: number;
+  heatPumpAnnualKwh: number | null;
+};
+
 /**
- * One window of a deferred robustness cohort. The physics match the main
- * calculation: same roof, same charging strategy, same capacity.
- * Houses already stored for this window are replaced, not duplicated.
+ * Runs one robustness window in memory. Does not read or write the database
+ * snapshot beyond the continuation already loaded by the caller.
  */
-export async function runStoredRobustnessBatch(args: {
+export async function computeRobustnessBatchWindow(args: {
   input: unknown;
   snapshot: unknown;
   kind: RobustnessBatchKind;
   offset: number;
-}): Promise<{ snapshot: Snapshot; result: RobustnessBatchResult }> {
+  pvByYear: Readonly<Record<number, readonly number[]>>;
+}): Promise<ComputedRobustnessBatch> {
   const continuation = isRecord(args.snapshot)
     ? readRobustnessContinuation(args.snapshot.robustnessContinuation)
     : null;
-  const snapshot: Snapshot = isRecord(args.snapshot) ? { ...args.snapshot } : {};
   if (!continuation) {
     throw new Error("Für diese Berechnung liegt keine offene Robustheitsanalyse vor.");
   }
@@ -150,39 +182,22 @@ export async function runStoredRobustnessBatch(args: {
     throw new Error("Die Robustheitsanalyse gehört nicht zu dieser Ladestrategie.");
   }
 
-  const address = buildAddressString({
-    street: input.street,
-    houseNumber: input.houseNumber,
-    postalCode: input.postalCode,
-    city: input.city,
-  });
-  let latitude: number;
-  let longitude: number;
-  try {
-    const geocoded = await geocodeAddress(address, {
-      requireExactAddress: true,
-      expectedPostalCode: input.postalCode,
-    });
-    latitude = geocoded.latitude;
-    longitude = geocoded.longitude;
-  } catch (error) {
-    throw toGermanGeocodeError(error);
-  }
-
   const years = [...DEFAULT_MULTI_YEAR_YEARS];
-  const hourly = await loadHourlyPvByYear({
-    latitude,
-    longitude,
-    years,
-    pvSurfaces: input.pvSurfaces,
-    pvSystemKwP: input.pvSystemKwP,
-    tiltDeg: input.tiltDeg,
-    azimuthDeg: input.azimuthDeg,
-  });
+  for (const year of years) {
+    const series = args.pvByYear[year];
+    if (!series || series.length !== STEPS_PER_NON_LEAP_YEAR_15) {
+      throw new Error(PV_WEATHER_CORRUPT_MESSAGE);
+    }
+    for (let step = 0; step < series.length; step += 1) {
+      if (!Number.isFinite(series[step])) {
+        throw new Error(PV_WEATHER_CORRUPT_MESSAGE);
+      }
+    }
+  }
   const getPvForYear = (year: number) => {
-    const profile = hourly[year];
-    if (!profile) throw new Error(`Missing PV profile for year ${year}`);
-    return profile;
+    const profile = args.pvByYear[year];
+    if (!profile) throw new Error(PV_WEATHER_CORRUPT_MESSAGE);
+    return profile as number[];
   };
   const surplusYearContext = new Map<number, EvSurplusYearContext>();
   const applyStorageFirstEv = (request: {
@@ -216,7 +231,6 @@ export async function runStoredRobustnessBatch(args: {
         })
       : null;
 
-  const partial = isRecord(snapshot.robustnessPartial) ? snapshot.robustnessPartial : {};
   const shared = {
     householdAnnualKwh: input.annualConsumptionKWh,
     applyStorageFirstEv,
@@ -235,28 +249,19 @@ export async function runStoredRobustnessBatch(args: {
       heatPumpComponent: heatPump?.component ?? null,
       bdewTechnicalSizeKwh: continuation.bdewTechnicalSizeKwh,
     });
-    const folded = foldHouseholdRobustnessWindow({
-      existing: asHouseList(partial.houses),
-      incoming,
-      householdCount: continuation.householdCount,
-      householdAnnualKwh: input.annualConsumptionKWh,
-      bdewTechnicalSizeKwh: continuation.bdewTechnicalSizeKwh,
-      energyCapacityKwh: continuation.energyCapacityKwh,
-    });
-    const robustness = folded.robustness;
-    snapshot.robustnessPartial = { ...partial, houses: folded.houses };
-    if (robustness) snapshot.robustness = robustness;
-    else delete snapshot.robustness;
+    const expectedKeys = wpuqHouseholdIdsInWindow(args.offset, continuation.batchSize);
     return {
-      snapshot: finishSnapshot(snapshot, continuation),
-      result: {
-        completed: Math.min(folded.houses.length, continuation.householdCount),
-        total: continuation.householdCount,
-        robustness,
-        wasserWasserRobustness: isRecord(snapshot.wasserWasserRobustness)
-          ? (snapshot.wasserWasserRobustness as WwRobustnessPayload)
+      kind: "household",
+      offset: args.offset,
+      continuation,
+      incoming,
+      expectedKeys,
+      cohortKeyOrder: householdCohortOrder(continuation.householdCount),
+      householdAnnualKwh: input.annualConsumptionKWh,
+      heatPumpAnnualKwh:
+        typeof input.heatPumpConsumptionKWh === "number"
+          ? input.heatPumpConsumptionKWh
           : null,
-      },
     };
   }
 
@@ -283,36 +288,15 @@ export async function runStoredRobustnessBatch(args: {
     },
     productionTechnicalSizeKwh: continuation.productionTechnicalSizeKwh,
   });
-  const profiles = mergeRowsByKey(
-    asWwList(partial.wwProfiles),
-    incoming,
-    (profile) => profile.profileId,
-  );
-  if (profiles.length > continuation.wasserWasserCount) {
-    throw new Error("Die Robustheitsanalyse enthält ein Wasser/Wasser-Profil doppelt.");
-  }
-  const done = profiles.length === continuation.wasserWasserCount;
-  const wasserWasserRobustness = done
-    ? buildWwRobustnessPayload({
-        profiles,
-        heatPumpAnnualKwh: input.heatPumpConsumptionKWh,
-        productionTechnicalSizeKwh: continuation.productionTechnicalSizeKwh,
-        energyCapacityKwh: continuation.energyCapacityKwh,
-      })
-    : null;
-  snapshot.robustnessPartial = { ...partial, wwProfiles: profiles };
-  if (wasserWasserRobustness) snapshot.wasserWasserRobustness = wasserWasserRobustness;
-  else delete snapshot.wasserWasserRobustness;
   return {
-    snapshot: finishSnapshot(snapshot, continuation),
-    result: {
-      completed: Math.min(profiles.length, continuation.wasserWasserCount),
-      total: continuation.wasserWasserCount,
-      robustness: isRecord(snapshot.robustness)
-        ? (snapshot.robustness as WpuqRobustnessPayload)
-        : null,
-      wasserWasserRobustness,
-    },
+    kind: "wasserwasser",
+    offset: args.offset,
+    continuation,
+    incoming,
+    expectedKeys: wpuqWwProfileIdsInWindow(args.offset, continuation.batchSize),
+    cohortKeyOrder: wwCohortOrder(continuation.wasserWasserCount),
+    householdAnnualKwh: input.annualConsumptionKWh,
+    heatPumpAnnualKwh: input.heatPumpConsumptionKWh,
   };
 }
 
@@ -335,4 +319,282 @@ function finishSnapshot(snapshot: Snapshot, continuation: RobustnessContinuation
     delete snapshot.robustnessPartial;
   }
   return snapshot;
+}
+
+/**
+ * In-memory merge used by unit tests that do not touch Postgres.
+ * Production persistence uses {@link persistComputedRobustnessBatch}.
+ */
+export function applyComputedRobustnessBatchLocally(args: {
+  snapshot: unknown;
+  computed: ComputedRobustnessBatch;
+}): { snapshot: Snapshot; result: RobustnessBatchResult } {
+  const snapshot: Snapshot = isRecord(args.snapshot) ? { ...args.snapshot } : {};
+  const continuation = args.computed.continuation;
+  const partial = isRecord(snapshot.robustnessPartial) ? { ...snapshot.robustnessPartial } : {};
+
+  if (args.computed.kind === "household") {
+    const incoming = args.computed.incoming as WpuqHouseKpis[];
+    const folded = foldHouseholdRobustnessWindow({
+      existing: asHouseList(partial.houses),
+      incoming,
+      householdCount: continuation.householdCount,
+      householdAnnualKwh: args.computed.householdAnnualKwh,
+      bdewTechnicalSizeKwh: continuation.bdewTechnicalSizeKwh,
+      energyCapacityKwh: continuation.energyCapacityKwh,
+    });
+    const houses = orderRowsByKeys(
+      folded.houses,
+      args.computed.cohortKeyOrder,
+      (house) => house.houseId,
+    );
+    const robustness =
+      houses.length === continuation.householdCount
+        ? buildWpuqRobustnessPayload({
+            houses,
+            householdAnnualKwh: args.computed.householdAnnualKwh,
+            bdewTechnicalSizeKwh: continuation.bdewTechnicalSizeKwh,
+            energyCapacityKwh: continuation.energyCapacityKwh,
+          })
+        : null;
+    snapshot.robustnessPartial = { ...partial, houses };
+    if (robustness) snapshot.robustness = robustness;
+    else delete snapshot.robustness;
+    return {
+      snapshot: finishSnapshot(snapshot, continuation),
+      result: {
+        completed: Math.min(houses.length, continuation.householdCount),
+        total: continuation.householdCount,
+        robustness,
+        wasserWasserRobustness: isRecord(snapshot.wasserWasserRobustness)
+          ? (snapshot.wasserWasserRobustness as WwRobustnessPayload)
+          : null,
+      },
+    };
+  }
+
+  const incoming = args.computed.incoming as WwRobustnessProfileKpis[];
+  const profiles = orderRowsByKeys(
+    mergeRowsByKey(asWwList(partial.wwProfiles), incoming, (profile) => profile.profileId),
+    args.computed.cohortKeyOrder,
+    (profile) => profile.profileId,
+  );
+  if (profiles.length > continuation.wasserWasserCount) {
+    throw new Error("Die Robustheitsanalyse enthält ein Wasser/Wasser-Profil doppelt.");
+  }
+  const done = profiles.length === continuation.wasserWasserCount;
+  if (
+    done &&
+    (continuation.productionTechnicalSizeKwh == null ||
+      args.computed.heatPumpAnnualKwh == null)
+  ) {
+    throw new Error("Die Wasser/Wasser-Robustheitsanalyse ist unvollständig.");
+  }
+  const wasserWasserRobustness = done
+    ? buildWwRobustnessPayload({
+        profiles,
+        heatPumpAnnualKwh: args.computed.heatPumpAnnualKwh!,
+        productionTechnicalSizeKwh: continuation.productionTechnicalSizeKwh!,
+        energyCapacityKwh: continuation.energyCapacityKwh,
+      })
+    : null;
+  snapshot.robustnessPartial = { ...partial, wwProfiles: profiles };
+  if (wasserWasserRobustness) snapshot.wasserWasserRobustness = wasserWasserRobustness;
+  else delete snapshot.wasserWasserRobustness;
+  return {
+    snapshot: finishSnapshot(snapshot, continuation),
+    result: {
+      completed: Math.min(profiles.length, continuation.wasserWasserCount),
+      total: continuation.wasserWasserCount,
+      robustness: isRecord(snapshot.robustness)
+        ? (snapshot.robustness as WpuqRobustnessPayload)
+        : null,
+      wasserWasserRobustness,
+    },
+  };
+}
+
+/**
+ * One window of a deferred robustness cohort with local snapshot merge.
+ * Prefer {@link runPersistedRobustnessBatch} on the API route.
+ */
+export async function runStoredRobustnessBatch(args: {
+  input: unknown;
+  snapshot: unknown;
+  kind: RobustnessBatchKind;
+  offset: number;
+  pvByYear: Readonly<Record<number, readonly number[]>>;
+}): Promise<{ snapshot: Snapshot; result: RobustnessBatchResult }> {
+  const computed = await computeRobustnessBatchWindow(args);
+  return applyComputedRobustnessBatchLocally({
+    snapshot: args.snapshot,
+    computed,
+  });
+}
+
+/**
+ * Simulate one window, then merge/finalize against the live database row.
+ * The simulation does not hold a database lock.
+ */
+export async function runPersistedRobustnessBatch(args: {
+  supabase: AccessRpcClient;
+  calculationId: string;
+  input: unknown;
+  snapshot: unknown;
+  kind: RobustnessBatchKind;
+  offset: number;
+  pvByYear: Readonly<Record<number, readonly number[]>>;
+}): Promise<RobustnessBatchResult> {
+  const snapshotRecord = isRecord(args.snapshot) ? args.snapshot : null;
+  const openContinuation = snapshotRecord
+    ? readRobustnessContinuation(snapshotRecord.robustnessContinuation)
+    : null;
+  if (!openContinuation) {
+    const robustness = isRecord(snapshotRecord?.robustness)
+      ? (snapshotRecord.robustness as WpuqRobustnessPayload)
+      : null;
+    const wasserWasserRobustness = isRecord(snapshotRecord?.wasserWasserRobustness)
+      ? (snapshotRecord.wasserWasserRobustness as WwRobustnessPayload)
+      : null;
+    if (args.kind === "household" && robustness) {
+      return {
+        completed: robustness.cohortSize,
+        total: robustness.cohortSize,
+        robustness,
+        wasserWasserRobustness,
+      };
+    }
+    if (args.kind === "wasserwasser" && wasserWasserRobustness) {
+      return {
+        completed: wasserWasserRobustness.cohortSize,
+        total: wasserWasserRobustness.cohortSize,
+        robustness,
+        wasserWasserRobustness,
+      };
+    }
+    throw new Error("Für diese Berechnung liegt keine offene Robustheitsanalyse vor.");
+  }
+
+  const computed = await computeRobustnessBatchWindow({
+    input: args.input,
+    snapshot: args.snapshot,
+    kind: args.kind,
+    offset: args.offset,
+    pvByYear: args.pvByYear,
+  });
+
+  const merged = await mergeRobustnessBatch(args.supabase, {
+    calculationId: args.calculationId,
+    kind: computed.kind,
+    offset: computed.offset,
+    incoming: computed.incoming,
+    expectedKeys: computed.expectedKeys,
+    cohortKeyOrder: computed.cohortKeyOrder,
+    continuation: computed.continuation,
+  });
+
+  let robustness: WpuqRobustnessPayload | null = null;
+  let wasserWasserRobustness: WwRobustnessPayload | null = null;
+
+  if (merged.status === "already_complete") {
+    return {
+      completed: merged.completed,
+      total: merged.total,
+      robustness: merged.robustness,
+      wasserWasserRobustness: merged.wasserWasserRobustness,
+    };
+  }
+
+  if (computed.kind === "household") {
+    const houses = orderRowsByKeys(
+      merged.houses,
+      computed.cohortKeyOrder,
+      (house) => house.houseId,
+    );
+    if (merged.householdReady) {
+      robustness = buildWpuqRobustnessPayload({
+        houses,
+        householdAnnualKwh: computed.householdAnnualKwh,
+        bdewTechnicalSizeKwh: computed.continuation.bdewTechnicalSizeKwh,
+        energyCapacityKwh: computed.continuation.energyCapacityKwh,
+      });
+      const finalized = await finalizeRobustnessCohort(args.supabase, {
+        calculationId: args.calculationId,
+        kind: "household",
+        payload: robustness,
+        continuation: computed.continuation,
+      });
+      robustness = finalized.robustness ?? robustness;
+      wasserWasserRobustness = finalized.wasserWasserRobustness;
+    } else {
+      wasserWasserRobustness = merged.hasWwRobustness
+        ? buildWwRobustnessPayload({
+            profiles: orderRowsByKeys(
+              merged.wwProfiles,
+              wwCohortOrder(computed.continuation.wasserWasserCount || WPUQ_WW_ROBUSTNESS_SIZE),
+              (profile) => profile.profileId,
+            ),
+            heatPumpAnnualKwh: computed.heatPumpAnnualKwh ?? 0,
+            productionTechnicalSizeKwh:
+              computed.continuation.productionTechnicalSizeKwh ?? 0,
+            energyCapacityKwh: computed.continuation.energyCapacityKwh,
+          })
+        : null;
+    }
+    return {
+      completed: Math.min(houses.length, computed.continuation.householdCount),
+      total: computed.continuation.householdCount,
+      robustness,
+      wasserWasserRobustness,
+    };
+  }
+
+  const profiles = orderRowsByKeys(
+    merged.wwProfiles,
+    computed.cohortKeyOrder,
+    (profile) => profile.profileId,
+  );
+  if (merged.wwReady) {
+    if (
+      computed.heatPumpAnnualKwh == null ||
+      computed.continuation.productionTechnicalSizeKwh == null
+    ) {
+      throw new Error("Die Wasser/Wasser-Robustheitsanalyse ist unvollständig.");
+    }
+    wasserWasserRobustness = buildWwRobustnessPayload({
+      profiles,
+      heatPumpAnnualKwh: computed.heatPumpAnnualKwh,
+      productionTechnicalSizeKwh: computed.continuation.productionTechnicalSizeKwh,
+      energyCapacityKwh: computed.continuation.energyCapacityKwh,
+    });
+    const finalized = await finalizeRobustnessCohort(args.supabase, {
+      calculationId: args.calculationId,
+      kind: "wasserwasser",
+      payload: wasserWasserRobustness,
+      continuation: computed.continuation,
+    });
+    robustness = finalized.robustness;
+    wasserWasserRobustness =
+      finalized.wasserWasserRobustness ?? wasserWasserRobustness;
+  } else {
+    robustness = merged.hasRobustness
+      ? buildWpuqRobustnessPayload({
+          houses: orderRowsByKeys(
+            merged.houses,
+            householdCohortOrder(computed.continuation.householdCount),
+            (house) => house.houseId,
+          ),
+          householdAnnualKwh: computed.householdAnnualKwh,
+          bdewTechnicalSizeKwh: computed.continuation.bdewTechnicalSizeKwh,
+          energyCapacityKwh: computed.continuation.energyCapacityKwh,
+        })
+      : null;
+  }
+
+  return {
+    completed: Math.min(profiles.length, computed.continuation.wasserWasserCount),
+    total: computed.continuation.wasserWasserCount,
+    robustness,
+    wasserWasserRobustness,
+  };
 }

@@ -14,7 +14,22 @@ describe("split calculation routes", () => {
     const config = source("next.config.ts");
     expect(route).toContain("export const maxDuration = 300");
     expect(route).toContain('export const runtime = "nodejs"');
+    expect(route).toContain("loadRecordedPvWeather");
+    expect(route).toContain("runPersistedRobustnessBatch");
+    expect(route).toContain('record.mode === "status"');
+    expect(route).toContain("readRobustnessCalculationStatus");
+    expect(route).not.toMatch(/\.update\(\{\s*result_snapshot/);
+    expect(route).not.toMatch(/loadHourlyPvByYear|geocodeAddress|seriescalc/);
     expect(config).toContain('"/api/calculate/robustness": ["./data/wpuq/**/*"]');
+    const batch = source("src/lib/robustnessBatch.ts");
+    expect(batch).not.toMatch(/loadHourlyPvByYear|geocodeAddress|seriescalc/);
+    const calculate = source("src/app/api/calculate/route.ts");
+    expect(calculate.indexOf("encodePvWeather(pvWeather)")).toBeLessThan(
+      calculate.indexOf("await persistCompletedCalculation"),
+    );
+    expect(calculate.indexOf("storeRecordedPvWeather(supabase")).toBeLessThan(
+      calculate.lastIndexOf('type: "complete"'),
+    );
   });
 
   it("builds the PDF from the stored report", () => {

@@ -1,3 +1,5 @@
+import { PV_WEATHER_FORMAT_VERSION } from "@/lib/pvWeatherFormat";
+
 export type WpuqHouseKpis = {
   houseId: string;
   technicalSpeichergrenzeKwh: number;
@@ -42,6 +44,13 @@ export type RobustnessContinuation = {
   energyCapacityKwh: number | null;
   /** Set when the Wasser/Wasser cohort is still outstanding. */
   productionTechnicalSizeKwh: number | null;
+  /**
+   * Format and checksum of the stored PV series for this calculation.
+   * Absent on reports stored before the series was kept.
+   * The series itself is not in the snapshot.
+   */
+  pvWeatherFormat?: string;
+  pvWeatherSha256?: string;
 };
 
 export type WpuqRobustnessPayload = {
@@ -165,6 +174,27 @@ export function mergeRowsByKey<T>(
 }
 
 /**
+ * Places merged rows into a fixed cohort order so concurrent batch completion
+ * cannot change the final payload house/profile sequence.
+ */
+export function orderRowsByKeys<T>(
+  rows: readonly T[],
+  keys: readonly string[],
+  keyOf: (row: T) => string,
+): T[] {
+  const byKey = new Map<string, T>();
+  for (const row of rows) {
+    byKey.set(keyOf(row), row);
+  }
+  const ordered: T[] = [];
+  for (const key of keys) {
+    const row = byKey.get(key);
+    if (row) ordered.push(row);
+  }
+  return ordered;
+}
+
+/**
  * Adds one finished window. The same household replaces its previous row.
  * The cohort payload exists only when every expected household is present.
  */
@@ -216,6 +246,8 @@ export function readRobustnessContinuation(value: unknown): RobustnessContinuati
   }
   const energy = record.energyCapacityKwh;
   const production = record.productionTechnicalSizeKwh;
+  const format = record.pvWeatherFormat;
+  const sha = record.pvWeatherSha256;
   return {
     batchSize,
     householdCount,
@@ -224,6 +256,10 @@ export function readRobustnessContinuation(value: unknown): RobustnessContinuati
     energyCapacityKwh: typeof energy === "number" && Number.isFinite(energy) ? energy : null,
     productionTechnicalSizeKwh:
       typeof production === "number" && Number.isFinite(production) ? production : null,
+    ...(format === PV_WEATHER_FORMAT_VERSION ? { pvWeatherFormat: format } : {}),
+    ...(typeof sha === "string" && /^[0-9a-f]{64}$/.test(sha)
+      ? { pvWeatherSha256: sha }
+      : {}),
   };
 }
 

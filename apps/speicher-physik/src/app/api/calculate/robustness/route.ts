@@ -1,9 +1,16 @@
 import { getServerUser } from "@/lib/auth";
 import {
-  runStoredRobustnessBatch,
+  runPersistedRobustnessBatch,
   type RobustnessBatchKind,
 } from "@/lib/robustnessBatch";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { loadRecordedPvWeather } from "@/lib/pvWeatherStore";
+import {
+  PV_WEATHER_CORRUPT_MESSAGE,
+  PV_WEATHER_MISSING_MESSAGE,
+} from "@/lib/pvWeatherFormat";
+import { readRobustnessContinuation } from "@/lib/wpuqRobustnessStats";
+import { readRobustnessCalculationStatus } from "@/lib/robustnessStatus";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -33,8 +40,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const record = body as Record<string, unknown>;
   const calculationId = record.calculationId;
-  const offset = record.offset;
-  if (typeof calculationId !== "string" || !isKind(record.kind) || typeof offset !== "number") {
+  if (typeof calculationId !== "string") {
     return Response.json({ message: "Ungültige Anfrage." }, { status: 400 });
   }
 
@@ -51,25 +57,53 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  if (record.mode === "status") {
+    return Response.json(readRobustnessCalculationStatus(loaded.data.result_snapshot));
+  }
+
+  const offset = record.offset;
+  if (!isKind(record.kind) || typeof offset !== "number") {
+    return Response.json({ message: "Ungültige Anfrage." }, { status: 400 });
+  }
+
   try {
-    const updated = await runStoredRobustnessBatch({
+    const snapshot = loaded.data.result_snapshot;
+    const continuation =
+      snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
+        ? readRobustnessContinuation(
+            (snapshot as Record<string, unknown>).robustnessContinuation,
+          )
+        : null;
+    let pvByYear: Record<number, number[]> = {};
+    if (continuation) {
+      const weather = await loadRecordedPvWeather(supabase, calculationId);
+      if (weather.status === "unauthenticated") {
+        return Response.json({ message: UNAUTHENTICATED_MESSAGE }, { status: 401 });
+      }
+      if (weather.status === "missing") {
+        return Response.json({ message: PV_WEATHER_MISSING_MESSAGE }, { status: 409 });
+      }
+      if (weather.status !== "ready") {
+        return Response.json({ message: PV_WEATHER_CORRUPT_MESSAGE }, { status: 409 });
+      }
+      if (
+        continuation.pvWeatherSha256 &&
+        continuation.pvWeatherSha256 !== weather.sha256
+      ) {
+        return Response.json({ message: PV_WEATHER_CORRUPT_MESSAGE }, { status: 409 });
+      }
+      pvByYear = weather.document.seriesByYear;
+    }
+    const result = await runPersistedRobustnessBatch({
+      supabase,
+      calculationId,
       input: loaded.data.input,
-      snapshot: loaded.data.result_snapshot,
+      snapshot,
       kind: record.kind,
       offset,
+      pvByYear,
     });
-    const saved = await supabase
-      .from("calculations")
-      .update({ result_snapshot: updated.snapshot })
-      .eq("id", calculationId);
-    if (saved.error) {
-      console.error("Failed to store a robustness batch");
-      return Response.json(
-        { message: "Die Robustheitsanalyse konnte nicht gespeichert werden." },
-        { status: 503 },
-      );
-    }
-    return Response.json(updated.result);
+    return Response.json(result);
   } catch (error) {
     return Response.json(
       {

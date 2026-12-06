@@ -110,6 +110,15 @@ export type RunWpuqWasserWasserRobustnessParams = {
   profileLimit?: number;
 };
 
+export function wpuqWwProfileIdsInWindow(
+  offset?: number,
+  limit?: number,
+): string[] {
+  return cohortWindow(loadWpuqWwRobustnessCohort().profiles, offset, limit).map(
+    (profile) => profile.profileId,
+  );
+}
+
 function cohortWindow<T>(
   profiles: readonly T[],
   offset: number | undefined,
