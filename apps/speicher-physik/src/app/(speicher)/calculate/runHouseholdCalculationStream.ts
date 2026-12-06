@@ -117,6 +117,8 @@ export async function runHouseholdCalculationStream(
       Accept: "text/event-stream",
     },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new CalculationNoticeError("unavailable", GENERIC_FAILURE_MESSAGE);
   });
 
   if (response.status === 401) {

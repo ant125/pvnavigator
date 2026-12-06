@@ -209,6 +209,17 @@ describe("EvInputSection compact layout", () => {
     expect(html).not.toContain('id="evHomeWindowSu-start"');
   });
 
+  it("omits the Standardladen time for all-day PV surplus charging", () => {
+    const html = renderEv({
+      evEnabled: true,
+      evChargingStrategy: "pv-surplus",
+      evHomeWindowWd: { start: "", end: "", availability: "allDay" },
+    });
+
+    expect(html).toContain("Ganztägig zu Hause angeschlossen");
+    expect(html).not.toContain("Angenommene Ladezeit: 11:00–16:00 Uhr");
+  });
+
   it("shows the home-charging complement for a weekday trip", () => {
     const html = renderEv({
       evEnabled: true,

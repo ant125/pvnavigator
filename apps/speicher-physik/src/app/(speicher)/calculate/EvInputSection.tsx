@@ -488,6 +488,7 @@ export function EvInputSection({
               <HomeWindowRow
                 dayKey="evHomeWindowWd"
                 day="WD"
+                showAssumedChargeTime={formData.evChargingStrategy !== "pv-surplus"}
                 label={EV_FORM_COPY.weekdayRow}
                 ariaDay={EV_FORM_COPY.weekdayAria}
                 window={formData.evHomeWindowWd}
@@ -500,6 +501,7 @@ export function EvInputSection({
               <HomeWindowRow
                 dayKey="evHomeWindowSa"
                 day="SA"
+                showAssumedChargeTime={formData.evChargingStrategy !== "pv-surplus"}
                 label={EV_FORM_COPY.saturdayRow}
                 ariaDay={EV_FORM_COPY.saturdayAria}
                 window={formData.evHomeWindowSa}
@@ -512,6 +514,7 @@ export function EvInputSection({
               <HomeWindowRow
                 dayKey="evHomeWindowSu"
                 day="SU"
+                showAssumedChargeTime={formData.evChargingStrategy !== "pv-surplus"}
                 label={EV_FORM_COPY.sundayRow}
                 ariaDay={EV_FORM_COPY.sundayAria}
                 window={formData.evHomeWindowSu}
@@ -735,6 +738,7 @@ function HomeWindowRow({
   describedBy,
   onChange,
   syncFieldError,
+  showAssumedChargeTime,
   last = false,
 }: {
   dayKey: "evHomeWindowWd" | "evHomeWindowSa" | "evHomeWindowSu";
@@ -747,6 +751,7 @@ function HomeWindowRow({
   describedBy?: string;
   onChange: (patch: Partial<SpeicherInput>) => void;
   syncFieldError: (field: SpeicherFieldErrorKey, active: boolean) => void;
+  showAssumedChargeTime: boolean;
   last?: boolean;
 }) {
   const startId = `${dayKey}-start`;
@@ -869,7 +874,7 @@ function HomeWindowRow({
         ) : (
           <div className="border-t border-line px-2 py-1.5">
             <p className="text-sm text-ink">{choiceLabel}</p>
-            {availability === "allDay" ? (
+            {availability === "allDay" && showAssumedChargeTime ? (
               <p className="mt-1 text-sm text-ink">
                 {EV_FORM_COPY.allDayAssumedCharge}
               </p>

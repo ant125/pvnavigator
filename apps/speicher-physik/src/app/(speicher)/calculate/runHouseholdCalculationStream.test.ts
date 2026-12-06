@@ -25,6 +25,14 @@ afterEach(() => {
 });
 
 describe("runHouseholdCalculationStream", () => {
+  it("classifies a failed connection as service unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    const error = await rejection(runHouseholdCalculationStream({}, () => {}));
+    expect(error).toBeInstanceOf(CalculationNoticeError);
+    expect(error).toMatchObject({ kind: "unavailable" });
+  });
+
   it("surfaces the server's access explanation on 403", async () => {
     vi.stubGlobal(
       "fetch",

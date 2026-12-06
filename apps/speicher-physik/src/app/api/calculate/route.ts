@@ -335,6 +335,15 @@ export async function POST(request: Request): Promise<Response> {
           });
         })
         .catch((error: unknown) => {
+          if (error instanceof TypeError && error.message === "fetch failed") {
+            console.error("Calculation upstream request failed", error);
+            send({
+              type: "error",
+              message: "Die Berechnung konnte einen benötigten Dienst nicht erreichen. Bitte versuchen Sie es erneut.",
+              code: SERVICE_UNAVAILABLE_CODE,
+            });
+            return;
+          }
           send({
             type: "error",
             message:
