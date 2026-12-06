@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { technicalDayStepAuxiliaryKwh } from "./technicalDayProfiles";
 import { EvProfileError } from "@ev-profile/loader";
-import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
+import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH, STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
 import * as multiYearSimulation from "./multiYearSimulation";
@@ -196,6 +197,71 @@ describe("SpeicherGrenze EV integration", () => {
     },
     180_000
   );
+
+  it("counts storage-first EV only in the dynamic load", async () => {
+    const pv = syntheticPv15().map((value) => value * 5);
+    const progressStages: string[] = [];
+    const result = await calculateSpeicherResult({
+      ...BASE_INPUT,
+      annualConsumptionKWh: 3750,
+      heatPumpEnabled: true,
+      heatPumpConsumptionKWh: 3500,
+      ev: commuterEvInput({ chargingStrategy: "pv-surplus", phaseMode: "automatic" }),
+      getPvForYear: () => pv,
+      years: [2012],
+      batterySizes: DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+      householdRobustness: "separate",
+      onProgress: (event) => {
+        progressStages.push(event.stage);
+      },
+    });
+
+    const sweep = result.speicherGrenz;
+    expect(sweep.averageLoadKwhAnnual).toBeCloseTo(7250, 6);
+    expect(progressStages.filter((stage) => stage === "ev")).toEqual(["ev"]);
+    expect(progressStages.indexOf("ev")).toBeLessThan(progressStages.indexOf("physics"));
+    expect(sweep.storageFirstEv?.averageHomeWithoutStorageKwh).toBeGreaterThan(0);
+    for (const size of [10, 13]) {
+      const evKwh = sweep.storageFirstEv!.averageHomeKwh[size];
+      expect(evKwh).toBeGreaterThan(0);
+      const supply =
+        sweep.averagePvYieldKwhAnnual +
+        sweep.averageGridToHouseholdKwh[size] +
+        sweep.averageGridToAuxiliaryKwh[size] +
+        sweep.averageBatteryDischargedKwh[size];
+      const demand =
+        7250 + evKwh +
+        sweep.averageAuxiliaryConsumptionKwh[size] +
+        sweep.averageBatteryChargedKwh[size] +
+        sweep.averageGridExportKwh[size];
+      expect(supply - demand).toBeCloseTo(0, 6);
+      expect(sweep.averageEnergyBalanceErrorKwh[size]).toBeCloseTo(0, 6);
+    }
+
+    const year = result.yearSeries!;
+    expect(year).not.toBeNull();
+    expect(result.dayProfiles.status).toBe("ready");
+    expect(sum(year.householdKwh!)).toBeCloseTo(3750, 6);
+    expect(sum(year.heatPumpKwh!)).toBeCloseTo(3500, 6);
+    const dynamicEv = sum(year.evKwh!);
+    expect(dynamicEv).toBeGreaterThan(0);
+    expect(result.ev?.averageHomeChargedKwh).toBeCloseTo(dynamicEv, 6);
+    expect(year.ledger.loadKwh).toBeCloseTo(7250 + dynamicEv, 6);
+    expect(sum(year.loadKwh)).toBeCloseTo(year.ledger.loadKwh, 6);
+    const auxiliary = technicalDayStepAuxiliaryKwh();
+    let maxLoadError = 0;
+    let maxAcError = 0;
+    for (let step = 0; step < year.loadKwh.length; step += 1) {
+      const load = year.loadKwh[step];
+      const components = year.householdKwh![step] + year.heatPumpKwh![step] + year.evKwh![step];
+      const supply = year.pvKwh[step] + year.gridImportKwh[step] + year.batteryDischargeKwh[step];
+      const demand = load + auxiliary + year.gridExportKwh[step] + year.batteryChargeKwh[step];
+      maxLoadError = Math.max(maxLoadError, Math.abs(load - components));
+      maxAcError = Math.max(maxAcError, Math.abs(supply - demand));
+    }
+    expect(maxLoadError).toBeLessThan(1e-8);
+    expect(maxAcError).toBeLessThan(1e-8);
+  }, 60_000);
 
   it("infeasible EV fails before PVGIS / weather work", async () => {
     const pvgis = vi.spyOn(multiYearSimulation, "loadHourlyPvByYear");

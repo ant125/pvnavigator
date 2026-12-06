@@ -510,8 +510,7 @@ export async function calculateSpeicherResult(
         extras,
       });
     }
-    await report?.({ stage: "ev" });
-  } else if (evConfig) {
+  } else if (evConfig && !storageFirst) {
     for (const year of years) {
       const household = householdByYear[year];
       if (!household) {
@@ -534,6 +533,8 @@ export async function calculateSpeicherResult(
         extras,
       });
     }
+  }
+  if (evConfig) {
     await report?.({ stage: "ev" });
   }
 
