@@ -168,12 +168,6 @@ describe("solar days through the local Supabase API", () => {
     checksumBefore = await query(
       "select count(*)::text || ' ' || md5(coalesce(string_agg(c.id::text || '|' || c.updated_at::text || '|' || md5(c.result_snapshot::text), ',' order by c.id), '')) from public.calculations c left join auth.users u on u.id = c.user_id where u.email is null or u.email not like '%@example.com';",
     );
-    const legacy = await query(
-      "select id || ' ' || md5(result_snapshot::text) from public.calculations order by created_at limit 1;",
-    );
-    const [id, snapshot] = legacy.split(" ");
-    legacyId = id ?? "";
-    legacySnapshot = snapshot ?? "";
 
     const signUp = async (email: string) => {
       const client = createClient(url, anonKey, {
@@ -190,6 +184,37 @@ describe("solar days through the local Supabase API", () => {
     };
     owner = await signUp(emailA);
     other = await signUp(emailB);
+
+    // Seed an older sibling report in this suite so the delete-isolation check
+    // does not depend on leftover rows from a previous local database.
+    const older = await recordCompletedCalculation(asAccess(owner), {
+      address: calculationAddress({
+        ...input,
+        houseNumber: "1",
+        street: "Solarprüfung-Alt",
+      }),
+      row: {
+        product_key: "speicher_grenze",
+        name: "Solarprüfung Alt",
+        input: {},
+        result_snapshot: { legacyReport: true, marker: `older-${stamp}` },
+        input_schema_version: "speicher-grenze-input/v1",
+        result_schema_version: "speicher-grenze-result/v2",
+        summary_address: "Solarprüfung-Alt 1, 86150 Augsburg",
+        summary_pv_kwp: 7,
+        summary_consumption_kwh: 4500,
+      },
+    });
+    if (older.status !== "recorded") {
+      throw new Error(`older report was not recorded (${older.status})`);
+    }
+    legacyId = older.calculationId;
+    legacySnapshot = await query(
+      `select md5(result_snapshot::text) from public.calculations where id = '${legacyId}';`,
+    );
+    if (!legacyId || !legacySnapshot) {
+      throw new Error("older report seed is missing id or snapshot checksum");
+    }
 
     const recorded = await recordCompletedCalculation(asAccess(owner), {
       address: calculationAddress(input),
