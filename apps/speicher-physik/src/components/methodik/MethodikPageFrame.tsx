@@ -4,6 +4,7 @@ import type { MethodikArticleMeta } from "@/lib/methodik/catalog";
 import { METHODIK_ARTICLES } from "@/lib/methodik/catalog";
 
 import { MethodikMobileNav, MethodikSideNav } from "./MethodikNav";
+import { MethodikStickyChrome } from "./MethodikStickyChrome";
 
 export function MethodikPageFrame({
   currentSlug,
@@ -19,27 +20,27 @@ export function MethodikPageFrame({
   );
 
   return (
-    <div className="methodik-docs max-w-docs mx-auto px-4 sm:px-6 lg:px-8">
+    <MethodikStickyChrome>
       <MethodikMobileNav currentArticle={currentArticle} />
       <div
         className={
           toc
-            ? "lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[15rem_minmax(0,46rem)_13rem] xl:gap-12"
-            : "lg:grid lg:grid-cols-[14rem_minmax(0,46rem)] lg:gap-10"
+            ? "methodik-layout methodik-layout-with-toc"
+            : "methodik-layout"
         }
       >
-        <div className="hidden lg:block print:hidden">
-          <div className="sticky top-24 py-8">
+        <aside className="methodik-side hidden lg:block print:hidden">
+          <div className="methodik-side-sticky">
             <MethodikSideNav currentSlug={currentSlug} />
           </div>
-        </div>
-        <div className="min-w-0 py-8 lg:py-10">{children}</div>
+        </aside>
+        <div className="methodik-main">{children}</div>
         {toc ? (
-          <div className="hidden xl:block print:hidden">
-            <div className="sticky top-24 py-8">{toc}</div>
-          </div>
+          <aside className="methodik-toc-rail hidden xl:block print:hidden">
+            <div className="methodik-toc-sticky">{toc}</div>
+          </aside>
         ) : null}
       </div>
-    </div>
+    </MethodikStickyChrome>
   );
 }

@@ -14,15 +14,12 @@ export function MethodikSection({ id, title, children }: SectionProps) {
   return (
     <section
       aria-labelledby={headingId}
-      className="mt-14 border-t border-line pt-10 print:break-inside-avoid-page"
+      className="mt-8 border-t border-line pt-6 print:break-inside-avoid-page lg:mt-10 lg:pt-8"
     >
-      <h2
-        id={headingId}
-        className="scroll-mt-28 text-[1.85rem] font-semibold tracking-tight text-ink sm:text-[2rem]"
-      >
+      <h2 id={headingId} className="methodik-h2">
         {title}
       </h2>
-      <div className="mt-5 space-y-5">{children}</div>
+      <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
 }
@@ -37,10 +34,7 @@ export function MethodikSubSection({ id, title, children }: SectionProps) {
       aria-labelledby={headingId}
       className="methodik-subsection !mt-3 border-l border-line pl-4 pt-1 sm:pl-5"
     >
-      <h3
-        id={headingId}
-        className="scroll-mt-28 text-base font-semibold tracking-tight text-ink sm:text-lg"
-      >
+      <h3 id={headingId} className="methodik-h3">
         {title}
       </h3>
       <div className="mt-2.5 space-y-4">{children}</div>
@@ -55,10 +49,7 @@ export function MethodikMinorHeading({ id, title, children }: SectionProps) {
 
   return (
     <section aria-labelledby={headingId} className="pt-2">
-      <h3
-        id={headingId}
-        className="scroll-mt-28 text-lg font-semibold tracking-tight text-ink sm:text-xl"
-      >
+      <h3 id={headingId} className="methodik-h3 text-lg sm:text-xl">
         {title}
       </h3>
       {children ? <div className="mt-3 space-y-4">{children}</div> : null}
@@ -67,29 +58,20 @@ export function MethodikMinorHeading({ id, title, children }: SectionProps) {
 }
 
 export function MethodikKickerHeading({ title }: { title: string }) {
-  return (
-    <h4 className="text-base font-semibold tracking-tight text-ink">{title}</h4>
-  );
+  return <h4 className="text-base font-semibold tracking-tight text-ink">{title}</h4>;
 }
 
 export function MethodikP({ children }: { children: ReactNode }) {
-  return (
-    <p className="max-w-reading text-base leading-[1.7] text-ink-secondary">
-      {children}
-    </p>
-  );
+  return <p className="methodik-body">{children}</p>;
 }
 
 export function MethodikList({ items }: { items: readonly string[] }) {
   return (
     <ul className="max-w-reading space-y-2">
       {items.map((item) => (
-        <li
-          key={item}
-          className="flex items-start gap-2.5 text-base leading-[1.7] text-ink-secondary"
-        >
+        <li key={item} className="methodik-body flex items-start gap-2.5">
           <span
-            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+            className="mt-[0.65em] h-1 w-1 shrink-0 rounded-full bg-accent"
             aria-hidden
           />
           <span>{item}</span>

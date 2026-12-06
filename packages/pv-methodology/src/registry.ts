@@ -21,8 +21,14 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "documentation",
     version: "PVGIS 5.2 API",
+    links: {
+      relevantPage: {
+        url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-user-manual_en",
+        pageNote: "PVGIS 5 User Manual, Abschnitt 9: Hourly solar radiation and PV power.",
+      },
+    },
     addedAt: "2026-08-29",
-    updatedAt: "2026-08-29",
+    updatedAt: "2026-12-06",
   },
   {
     id: "pvgis-sarah2",
@@ -121,8 +127,18 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "methodology",
     version: "H25 2025, Dynamisierung v1",
+    links: {
+      pdf: "https://www.bdew.de/media/documents/2025-03-17_AWH_Aktualisierte_SLP_Strom_2025_Ver%C3%B6ffentlichung.pdf",
+      relevantPage: {
+        url: "https://www.bdew.de/media/documents/2025-03-17_AWH_Aktualisierte_SLP_Strom_2025_Ver%C3%B6ffentlichung.pdf#page=4",
+        printPage: "3–4",
+        pdfPage: 4,
+        pageNote:
+          "Anwendungshilfe vom 17. März 2025, Abschnitt 2.1, Druckseiten 3–4. Der PDF-Viewer-Parameter #page=4 öffnet den Beginn dieses Abschnitts in der veröffentlichten Ausgabe.",
+      },
+    },
     addedAt: "2026-11-20",
-    updatedAt: "2026-11-21",
+    updatedAt: "2026-12-06",
   },
   {
     id: "thermbuild-fordatis-486",
@@ -547,8 +563,18 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "2013, Gleichung 4.9",
+    links: {
+      pdf: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf",
+      relevantPage: {
+        url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=31",
+        printPage: "30–31",
+        pdfPage: 31,
+        pageNote:
+          "Kapitel 4.1, Druckseiten 30–31 (Gleichungen 4.1, 4.2, 4.3 und 4.9). Der PDF-Viewer-Parameter #page=31 öffnet die Druckseite 31 in dieser Ausgabe.",
+      },
+    },
     addedAt: "2026-11-22",
-    updatedAt: "2026-11-23",
+    updatedAt: "2026-12-06",
   },
   {
     id: "htw-berlin-stromspeicher-inspektion-2026",
@@ -561,8 +587,18 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "2026, Seite 49",
+    links: {
+      pdf: "https://solar.htw-berlin.de/wp-content/uploads/HTW-aquu-Stromspeicher-Inspektion-2026.pdf",
+      relevantPage: {
+        url: "https://solar.htw-berlin.de/wp-content/uploads/HTW-aquu-Stromspeicher-Inspektion-2026.pdf#page=49",
+        printPage: "49",
+        pdfPage: 49,
+        pageNote:
+          "Druckseite 49; der PDF-Viewer-Parameter #page=49 öffnet dieselbe Seitenzahl in dieser Ausgabe.",
+      },
+    },
     addedAt: "2026-11-22",
-    updatedAt: "2026-11-23",
+    updatedAt: "2026-12-06",
   },
   {
     id: "figgener-2024-nature-energy-home-storage",
@@ -575,8 +611,11 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "Nature Energy, 2024",
+    links: {
+      doi: "10.1038/s41560-024-01620-9",
+    },
     addedAt: "2026-11-22",
-    updatedAt: "2026-11-22",
+    updatedAt: "2026-12-06",
   },
   {
     id: "orth-2022-auslegung-solarstromspeicher",
@@ -617,8 +656,11 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "Version 1.0, Dezember 2025",
+    links: {
+      pdf: "https://solar.htw-berlin.de/wp-content/uploads/HTW_Wallbox_Inspektion_2025.pdf",
+    },
     addedAt: "2026-12-02",
-    updatedAt: "2026-12-02",
+    updatedAt: "2026-12-06",
   },
   {
     id: "fraunhofer-ise",
@@ -645,11 +687,70 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "Sci Data 9, 56 (2022)",
+    links: {
+      doi: "10.1038/s41597-022-01156-1",
+      datasetUrl: "https://doi.org/10.5281/zenodo.5642902",
+    },
     addedAt: "2026-08-30",
-    updatedAt: "2026-08-30",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "bipm-si-brochure",
+    category: "standards",
+    title: "The International System of Units (SI)",
+    organization: "Bureau International des Poids et Mesures (BIPM)",
+    description:
+      "Offizielle SI Brochure. SPEICHERGRENZE orientiert physikalische Einheiten, SI-Präfixe und Schreibweisen an diesem Referenzwerk.",
+    url: "https://www.bipm.org/en/publications/si-brochure",
+    official: true,
+    sourceType: "standard",
+    version: "SI Brochure",
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "pvgis-data-sources-calculation-methods",
+    category: "weather",
+    title: "PVGIS – Data Sources and Calculation Methods",
+    organization: "European Commission – Joint Research Centre (JRC)",
+    description:
+      "Dokumentation der PVGIS-Datenquellen und Berechnungsmethoden, einschließlich der Standard-Testbedingungen für die PV-Nennleistung.",
+    url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/general-information/data-sources-calculation-methods_en",
+    official: true,
+    sourceType: "documentation",
+    version: null,
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "pvmet-energy-rating",
+    category: "standards",
+    title: "PVMet – Energy Rating",
+    organization: "PVMet",
+    description:
+      "Referenz zu Energy Rating und Standard-Testbedingungen einschließlich Referenzspektrum AM1.5G. Kontext für die Interpretation von Wp/kWp.",
+    url: "https://wiki.pvmet.org/index.php?title=Energy_Rating",
+    official: true,
+    sourceType: "documentation",
+    version: null,
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
+  },
+  {
+    id: "nist-si-appendix-b8",
+    category: "standards",
+    title: "NIST Guide to the SI, Appendix B.8 – Conversion Factors",
+    organization: "National Institute of Standards and Technology (NIST)",
+    description:
+      "Umwandlungsfaktoren elektrischer Energieeinheiten (unter anderem Wh, kWh, Joule). Ergänzende Quelle zur SI-konformen Darstellung.",
+    url: "https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8",
+    official: true,
+    sourceType: "documentation",
+    version: "Special Publication 811, Appendix B.8",
+    addedAt: "2026-12-06",
+    updatedAt: "2026-12-06",
   },
 
-  // standards: intentionally empty until production logic cites VDI/DIN
   // economics: intentionally empty until tariff / cost assumptions are registered
 ] as const;
 

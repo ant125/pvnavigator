@@ -24,6 +24,37 @@ export type MethodologySourceType =
   | "methodology"
   | "warranty";
 
+/**
+ * Optional verified deep links beyond the primary `url`.
+ * Only register links that have been checked against the official publisher.
+ */
+export type MethodologyRelevantPageLink = {
+  url: string;
+  /** Printed page number(s) as cited in the document (e.g. "49", "30–31"). */
+  printPage?: string;
+  /**
+   * 1-based PDF viewer page for `#page=N`.
+   * Set only when verified; may differ from the printed page number.
+   */
+  pdfPage?: number;
+  /**
+   * Required explanation when print page and PDF viewer page differ,
+   * or when the locator is a section rather than a page.
+   */
+  pageNote?: string;
+};
+
+export type MethodologyResourceLinks = {
+  /** Full-text PDF from the official publisher, when available. */
+  pdf?: string;
+  /** Deep link to the cited page or section. */
+  relevantPage?: MethodologyRelevantPageLink;
+  /** DOI without URL scheme, e.g. 10.1038/…. */
+  doi?: string;
+  /** Dataset landing page or DOI URL. */
+  datasetUrl?: string;
+};
+
 export type MethodologySource = {
   /** Stable unique id (kebab-case). */
   id: string;
@@ -38,6 +69,8 @@ export type MethodologySource = {
   sourceType: MethodologySourceType;
   /** Human-readable version or edition label when known. */
   version: string | null;
+  /** Optional verified PDF / page / DOI / dataset links. */
+  links?: MethodologyResourceLinks;
   /** ISO date when the entry was first registered (YYYY-MM-DD). */
   addedAt: string;
   /** ISO date when the entry was last reviewed or updated (YYYY-MM-DD). */
@@ -66,6 +99,7 @@ export type MethodologySourcePdfEntry = {
   official: boolean;
   sourceType: MethodologySourceType;
   version: string | null;
+  links?: MethodologyResourceLinks;
   addedAt: string;
   updatedAt: string;
 };

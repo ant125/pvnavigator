@@ -9,6 +9,8 @@
 export type {
   MethodologyCategory,
   MethodologyCategoryId,
+  MethodologyRelevantPageLink,
+  MethodologyResourceLinks,
   MethodologySource,
   MethodologySourcePdfEntry,
   MethodologySourceType,

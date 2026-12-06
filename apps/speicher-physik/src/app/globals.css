@@ -60,7 +60,8 @@
   --container-sheet: 64rem;
   --container-form: 52rem;
   --container-reading: 42rem;
-  --container-docs: 86rem;
+  /* Docs share the same outer frame as Header/Footer — never wider. */
+  --container-docs: 80rem;
 
   /* Compact /calculate header: py-2 + min-h-11 account/CTA + border ≈ 60px.
      Used by sticky result tabs. Do not reuse the preview pin offset below. */
@@ -394,8 +395,319 @@ summary:focus:not(:focus-visible),
   }
 }
 
+/*
+  Methodik technical handbook.
+  Outer width matches Header/Footer (max-w-frame). Do not set overflow here —
+  overflow-x/y other than visible creates a scrollport and breaks position:sticky
+  for the side rails. Typography matches /calculate + report chrome: Inter for
+  prose, IBM Plex Mono for technical labels, versions and figures.
+*/
 .methodik-docs {
-  --methodik-kv-label-width: 22rem;
+  --font-sans: var(--font-speicher-ui), "Inter", ui-sans-serif, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-speicher-mono), "IBM Plex Mono", ui-monospace,
+    monospace;
+  --methodik-kv-label-width: 18rem;
+  --methodik-sticky-top: 3.75rem;
+  --methodik-side-width: 12.5rem;
+  --methodik-toc-width: 11.25rem;
+  --methodik-gap: 1.75rem;
+  --methodik-gap-lg: 2rem;
+  --methodik-sticky-bottom-gap: 1.25rem;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+
+.methodik-frame {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--container-frame);
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+  .methodik-frame {
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .methodik-frame {
+    padding-inline: 2rem;
+  }
+}
+
+/*
+  Sticky rails require stretched grid tracks. align-items/start (or
+  align-self:start on the asides) shrinks each rail to the nav height, so the
+  sticky containing block has no travel distance and the menus scroll away
+  with the page. Default stretch keeps the asides as tall as the article;
+  sticky then pins under the Header until the aside ends above the Footer.
+*/
+.methodik-layout {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .methodik-layout {
+    display: grid;
+    grid-template-columns: var(--methodik-side-width) minmax(0, 1fr);
+    column-gap: var(--methodik-gap);
+    align-items: stretch;
+  }
+}
+
+@media (min-width: 1280px) {
+  .methodik-layout {
+    column-gap: var(--methodik-gap-lg);
+  }
+
+  .methodik-layout-with-toc {
+    grid-template-columns:
+      var(--methodik-side-width) minmax(0, 1fr) var(--methodik-toc-width);
+  }
+}
+
+.methodik-side,
+.methodik-toc-rail {
+  min-width: 0;
+  min-height: 0;
+}
+
+.methodik-side-sticky,
+.methodik-toc-sticky {
+  position: sticky;
+  top: var(--methodik-sticky-top);
+  z-index: 20;
+  max-height: calc(
+    100dvh - var(--methodik-sticky-top) - var(--methodik-sticky-bottom-gap)
+  );
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 1rem;
+  padding-bottom: 1.25rem;
+  scrollbar-width: thin;
+}
+
+.methodik-main {
+  min-width: 0;
+  padding-block: 1.5rem 2rem;
+}
+
+@media (min-width: 1024px) {
+  .methodik-main {
+    padding-block: 1.75rem 2.5rem;
+  }
+}
+
+.methodik-mobile-nav {
+  margin-inline: -1rem;
+}
+
+@media (min-width: 640px) {
+  .methodik-mobile-nav {
+    margin-inline: -1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .methodik-mobile-nav {
+    margin-inline: 0;
+  }
+}
+
+.methodik-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-accent-text);
+}
+
+.methodik-kicker-muted {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.methodik-title {
+  font-family: var(--font-sans);
+  font-size: clamp(1.5rem, 1.3rem + 0.7vw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.methodik-lede {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--color-ink-secondary);
+}
+
+.methodik-h2 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.125rem, 1.05rem + 0.3vw, 1.3125rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+}
+
+.methodik-h3 {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+}
+
+.methodik-body {
+  max-width: var(--container-reading);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--color-ink);
+}
+
+.methodik-metric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.methodik-formula {
+  max-width: var(--container-reading);
+  border: 1px solid var(--color-line-soft);
+  background: var(--color-surface-muted);
+  padding: 0.7rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.methodik-formula-math {
+  font-family: var(--font-sans);
+  font-variant-numeric: normal;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.methodik-formula-math .katex-display {
+  margin: 0;
+}
+
+.methodik-math-inline .katex {
+  font-size: 1.05em;
+}
+
+.methodik-cite {
+  font-family: var(--font-mono);
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+}
+
+.methodik-cite-link {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.methodik-cite-link:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.methodik-metric-block {
+  margin-top: 1.25rem;
+  padding-top: 0.25rem;
+}
+
+.methodik-metric-title {
+  font-family: var(--font-sans);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.methodik-metric-unit {
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-ink-muted);
+}
+
+.methodik-bibliography a {
+  overflow-wrap: anywhere;
+}
+
+.methodik-panel {
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.methodik-panel-muted {
+  border: 1px solid var(--color-line);
+  background: color-mix(in oklab, var(--color-surface-muted) 70%, transparent);
+}
+
+.methodik-nav-link {
+  display: block;
+  border-left: 2px solid transparent;
+  padding: 0.3rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--color-ink-secondary);
+  transition: color 120ms ease, background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.methodik-nav-link:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-muted);
+}
+
+.methodik-nav-link-active {
+  border-left-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 600;
+  color: var(--color-ink);
 }
 
 .methodik-toc-list {
@@ -403,30 +715,72 @@ summary:focus:not(:focus-visible),
   margin: 0;
   padding: 0;
   counter-reset: methodik-toc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.methodik-toc-list-inline {
+  display: grid;
+  gap: 0.4rem;
+}
+
+@media (min-width: 640px) {
+  .methodik-toc-list-inline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .methodik-toc-list > li {
   counter-increment: methodik-toc;
 }
 
+.methodik-toc-link {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--color-ink-secondary);
+  transition: color 120ms ease;
+}
+
+.methodik-toc-link:hover {
+  color: var(--color-ink);
+}
+
+.methodik-toc-link-active {
+  font-weight: 600;
+  color: var(--color-accent-text);
+}
+
+.methodik-toc-link-sub {
+  font-size: 0.625rem;
+  color: var(--color-ink-muted);
+}
+
+.methodik-toc-link-sub.methodik-toc-link-active {
+  color: var(--color-ink-secondary);
+}
+
 .methodik-toc-link::before {
   content: counter(methodik-toc) ". ";
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
 .methodik-toc-sub {
   list-style: none;
-  margin: 0.35rem 0 0.15rem;
-  padding: 0 0 0 1rem;
+  margin: 0.25rem 0 0.05rem;
+  padding: 0 0 0 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
   counter-reset: methodik-toc-sub;
 }
 
 .methodik-toc-sub > li {
   counter-increment: methodik-toc-sub;
-}
-
-.methodik-toc-sub > li + li {
-  margin-top: 0.2rem;
 }
 
 .methodik-toc-sub .methodik-toc-link::before {

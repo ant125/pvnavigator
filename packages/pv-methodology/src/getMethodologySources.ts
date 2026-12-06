@@ -43,6 +43,7 @@ export function getMethodologySources(): MethodologySourcePdfEntry[] {
       official: s.official,
       sourceType: s.sourceType,
       version: s.version,
+      ...(s.links ? { links: s.links } : {}),
       addedAt: s.addedAt,
       updatedAt: s.updatedAt,
     }));

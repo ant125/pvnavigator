@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { MethodikComputeVolumeDemo } from "@/components/methodik/MethodikComputeVolumeDemo";
 import { MethodikDocCard } from "@/components/methodik/MethodikDocCard";
+import { MethodikFormula } from "@/components/methodik/MethodikFormula";
 import { MethodikOverviewStats } from "@/components/methodik/MethodikOverviewStats";
 import { MethodikPageFrame } from "@/components/methodik/MethodikPageFrame";
 import {
@@ -19,14 +20,6 @@ export const metadata: Metadata = {
   description:
     "Wie SPEICHERGRENZE rechnet: physikalische Speichersimulation, Wetterjahre, Lastprofile und technische Speichergrenze.",
 };
-
-function MethodikFormula({ children }: { children: string }) {
-  return (
-    <p className="max-w-reading rounded-sm border border-line-soft bg-surface-muted px-4 py-3 font-mono text-sm font-medium leading-relaxed tabular-nums text-ink">
-      {children}
-    </p>
-  );
-}
 
 export default function MethodikIndexPage() {
   const sections = (
@@ -440,12 +433,9 @@ export default function MethodikIndexPage() {
     <MethodikPageFrame toc={<MethodikToc headings={headings} variant="aside" />}>
       <article className="methodik-print-wide">
         <header>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            Methodik
-          </h1>
-          <p className="mt-3 text-lg font-medium tracking-tight text-ink-secondary sm:text-xl">
-            Wie SPEICHERGRENZE rechnet
-          </p>
+          <p className="methodik-kicker">Dokumentation</p>
+          <h1 className="methodik-title mt-2">Methodik</h1>
+          <p className="methodik-lede mt-3">Wie SPEICHERGRENZE rechnet</p>
           <div className="mt-5 space-y-4">
             <MethodikP>
               Die sinnvolle Größe eines Batteriespeichers lässt sich nicht allein

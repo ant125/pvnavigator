@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 
 import type { MethodikTocItem } from "@/lib/methodik/headings";
 
@@ -21,25 +27,66 @@ function groupHeadings(headings: readonly MethodikTocItem[]): TocGroup[] {
   return groups;
 }
 
+function readStickyOffset(): number {
+  const docs = document.querySelector(".methodik-docs");
+  if (docs instanceof HTMLElement) {
+    const raw = getComputedStyle(docs)
+      .getPropertyValue("--methodik-sticky-top")
+      .trim();
+    if (raw.endsWith("px")) return Number.parseFloat(raw);
+    if (raw.endsWith("rem")) return Number.parseFloat(raw) * 16;
+  }
+  const header = document.querySelector("header");
+  if (header instanceof HTMLElement) {
+    return Math.ceil(header.getBoundingClientRect().height);
+  }
+  return 60;
+}
+
+function resolveActiveId(headings: readonly MethodikTocItem[]): string {
+  if (headings.length === 0) return "";
+  const probe = readStickyOffset() + 12;
+  let current = headings[0].id;
+  for (const heading of headings) {
+    const element = document.getElementById(heading.id);
+    if (!element) continue;
+    if (element.getBoundingClientRect().top <= probe) {
+      current = heading.id;
+    }
+  }
+  return current;
+}
+
 function TocLink({
   heading,
   active,
   quiet = false,
+  onNavigate,
 }: {
   heading: MethodikTocItem;
   active: boolean;
   quiet?: boolean;
+  onNavigate: (id: string) => void;
 }) {
   const className = quiet
     ? active
-      ? "methodik-toc-link methodik-toc-link-sub text-[13px] leading-snug font-medium text-ink-secondary"
-      : "methodik-toc-link methodik-toc-link-sub text-[13px] leading-snug text-ink-muted transition-colors hover:text-ink-secondary"
+      ? "methodik-toc-link methodik-toc-link-sub methodik-toc-link-active"
+      : "methodik-toc-link methodik-toc-link-sub"
     : active
-      ? "methodik-toc-link text-sm font-medium text-ink"
-      : "methodik-toc-link text-sm text-ink-secondary transition-colors hover:text-ink";
+      ? "methodik-toc-link methodik-toc-link-active"
+      : "methodik-toc-link";
 
   return (
-    <a href={`#${heading.id}`} className={className}>
+    <a
+      href={`#${heading.id}`}
+      className={className}
+      aria-current={active ? "location" : undefined}
+      data-toc-id={heading.id}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+        onNavigate(heading.id);
+      }}
+    >
       {heading.title}
     </a>
   );
@@ -53,32 +100,63 @@ export function MethodikToc({
   variant: "inline" | "aside";
 }) {
   const [activeId, setActiveId] = useState<string>(headings[0]?.id ?? "");
+  const navRef = useRef<HTMLElement>(null);
   const groups = groupHeadings(headings);
+
+  const navigateTo = useCallback((id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    const url = new URL(window.location.href);
+    url.hash = id;
+    window.history.pushState(null, "", url);
+    setActiveId(id);
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
 
   useEffect(() => {
     if (headings.length === 0) return undefined;
 
-    const observers: IntersectionObserver[] = [];
-    for (const heading of headings) {
-      const element = document.getElementById(heading.id);
-      if (!element) continue;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const visible = entries.find((entry) => entry.isIntersecting);
-          if (visible?.target.id) {
-            setActiveId(visible.target.id);
-          }
-        },
-        { rootMargin: "-20% 0px -70% 0px", threshold: 0 }
-      );
-      observer.observe(element);
-      observers.push(observer);
-    }
+    const syncFromScroll = () => {
+      setActiveId(resolveActiveId(headings));
+    };
 
+    const syncFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (hash && headings.some((heading) => heading.id === hash)) {
+        setActiveId(hash);
+        const target = document.getElementById(hash);
+        if (target && typeof target.scrollIntoView === "function") {
+          requestAnimationFrame(() => {
+            target.scrollIntoView({ behavior: "auto", block: "start" });
+          });
+        }
+        return;
+      }
+      syncFromScroll();
+    };
+
+    syncFromHash();
+    window.addEventListener("scroll", syncFromScroll, { passive: true });
+    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("resize", syncFromScroll);
     return () => {
-      for (const observer of observers) observer.disconnect();
+      window.removeEventListener("scroll", syncFromScroll);
+      window.removeEventListener("hashchange", syncFromHash);
+      window.removeEventListener("resize", syncFromScroll);
     };
   }, [headings]);
+
+  useEffect(() => {
+    if (variant !== "aside" || !activeId || !navRef.current) return;
+    const activeLink = navRef.current.querySelector<HTMLElement>(
+      `[data-toc-id="${activeId}"]`
+    );
+    if (typeof activeLink?.scrollIntoView === "function") {
+      activeLink.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [activeId, variant]);
 
   if (headings.length === 0) return null;
 
@@ -86,15 +164,19 @@ export function MethodikToc({
     <ol
       className={
         variant === "aside"
-          ? "methodik-toc-list space-y-2"
-          : "methodik-toc-list grid gap-2 sm:grid-cols-2"
+          ? "methodik-toc-list"
+          : "methodik-toc-list methodik-toc-list-inline"
       }
     >
       {groups.map((group) => {
         const active = group.heading.id === activeId;
         return (
           <li key={group.heading.id}>
-            <TocLink heading={group.heading} active={active} />
+            <TocLink
+              heading={group.heading}
+              active={active}
+              onNavigate={navigateTo}
+            />
             {group.children.length > 0 ? (
               <ol className="methodik-toc-sub">
                 {group.children.map((child) => (
@@ -103,6 +185,7 @@ export function MethodikToc({
                       heading={child}
                       active={child.id === activeId}
                       quiet
+                      onNavigate={navigateTo}
                     />
                   </li>
                 ))}
@@ -116,10 +199,12 @@ export function MethodikToc({
 
   if (variant === "aside") {
     return (
-      <nav aria-label="Auf dieser Seite" className="methodik-toc-aside hidden xl:block">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          Auf dieser Seite
-        </p>
+      <nav
+        ref={navRef}
+        aria-label="Auf dieser Seite"
+        className="methodik-toc-aside"
+      >
+        <p className="methodik-kicker-muted mb-2.5">Auf dieser Seite</p>
         {list}
       </nav>
     );
@@ -128,11 +213,9 @@ export function MethodikToc({
   return (
     <nav
       aria-label="Inhalt"
-      className="mt-8 border-t border-line pt-6 xl:hidden"
+      className="methodik-toc-inline mt-7 border-t border-line pt-5 xl:hidden"
     >
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-        Inhalt
-      </p>
+      <p className="methodik-kicker-muted mb-2.5">Inhalt</p>
       {list}
     </nav>
   );

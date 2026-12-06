@@ -23,12 +23,8 @@ export function MethodikArticle({
     >
       <article className="methodik-print-wide">
         <header>
-          <p className="text-xs font-semibold uppercase tracking-wide text-accent-text">
-            Methodik
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            {article.title}
-          </h1>
+          <p className="methodik-kicker">Methodik</p>
+          <h1 className="methodik-title mt-2">{article.title}</h1>
         </header>
 
         <div className="mt-6">

@@ -10,7 +10,7 @@ export function MethodikDocCard({ article }: { article: MethodikArticleMeta }) {
   return (
     <Link
       href={`/methodik/${article.slug}`}
-      className="block border border-line bg-surface px-5 py-4 transition-colors hover:border-line-strong"
+      className="methodik-panel block px-5 py-4 transition-colors hover:border-line-strong"
     >
       <h2 className="text-lg font-semibold tracking-tight text-ink">
         {article.title}
@@ -27,7 +27,9 @@ export function MethodikDocCard({ article }: { article: MethodikArticleMeta }) {
         </div>
         <div>
           <dt className="text-ink-muted">Version</dt>
-          <dd className="mt-0.5 font-medium text-ink">{article.version}</dd>
+          <dd className="methodik-metric mt-0.5 text-xs font-medium">
+            {article.version}
+          </dd>
         </div>
         <div>
           <dt className="text-ink-muted">Stand</dt>

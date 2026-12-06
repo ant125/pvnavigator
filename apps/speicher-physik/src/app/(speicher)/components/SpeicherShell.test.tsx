@@ -221,5 +221,7 @@ describe("SpeicherShell overflow chain", () => {
     expect(footerHtml).toContain("Feedback geben");
     expect(footerHtml).toContain(`href="${getHubOrigin()}/feedback"`);
     expect(footerHtml).not.toContain("Kontakt");
+    // Methodik sticky rails need a visible overflow ancestor chain.
+    expect(html).not.toContain("overflow-x-clip");
   });
 });

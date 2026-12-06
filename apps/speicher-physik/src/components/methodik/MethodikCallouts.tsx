@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
-type CalloutTone = "info" | "warning" | "example" | "note";
+type CalloutTone =
+  | "info"
+  | "warning"
+  | "example"
+  | "note"
+  | "assumption"
+  | "limits"
+  | "source";
 
 const TONE: Record<
   CalloutTone,
@@ -26,6 +33,21 @@ const TONE: Record<
     bg: "bg-surface",
     label: "text-ink-muted",
   },
+  assumption: {
+    bar: "border-accent",
+    bg: "bg-surface",
+    label: "text-accent-text",
+  },
+  limits: {
+    bar: "border-line-strong",
+    bg: "bg-surface-muted",
+    label: "text-ink-secondary",
+  },
+  source: {
+    bar: "border-line",
+    bg: "bg-surface",
+    label: "text-ink-muted",
+  },
 };
 
 function Callout({
@@ -46,7 +68,7 @@ function Callout({
       className={`my-6 max-w-reading border-l-2 ${style.bar} ${style.bg} px-4 py-3 sm:px-5`}
     >
       <p
-        className={`text-xs font-semibold uppercase tracking-wide ${style.label}`}
+        className={`font-mono text-[11px] font-medium uppercase tracking-[0.14em] ${style.label}`}
       >
         {kicker}
       </p>
@@ -111,6 +133,48 @@ export function MethodikEngineeringNote({
 }) {
   return (
     <Callout tone="note" kicker="Engineering Note" title={title}>
+      {children}
+    </Callout>
+  );
+}
+
+export function MethodikAssumptionBox({
+  title,
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Callout tone="assumption" kicker="Modellannahme" title={title}>
+      {children}
+    </Callout>
+  );
+}
+
+export function MethodikLimitsBox({
+  title,
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Callout tone="limits" kicker="Modellgrenzen" title={title}>
+      {children}
+    </Callout>
+  );
+}
+
+export function MethodikSourceBox({
+  title,
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Callout tone="source" kicker="Quelle" title={title}>
       {children}
     </Callout>
   );

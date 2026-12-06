@@ -11,8 +11,8 @@ import {
 
 function navLinkClass(active: boolean): string {
   return active
-    ? "block rounded-md bg-accent-soft px-2.5 py-1.5 text-sm font-medium text-ink"
-    : "block rounded-md px-2.5 py-1.5 text-sm text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink";
+    ? "methodik-nav-link methodik-nav-link-active"
+    : "methodik-nav-link";
 }
 
 export function MethodikSideNav({
@@ -27,10 +27,8 @@ export function MethodikSideNav({
 
   return (
     <nav aria-label="Dokumentation" className="methodik-nav">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-        Dokumentation
-      </p>
-      <ul className="space-y-1">
+      <p className="methodik-kicker-muted mb-2.5">Dokumentation</p>
+      <ul className="space-y-0.5">
         <li>
           <Link href="/methodik" className={navLinkClass(overviewActive)}>
             Übersicht
@@ -43,11 +41,9 @@ export function MethodikSideNav({
         </li>
       </ul>
       {groups.map(({ group, articles }) => (
-        <div key={group.id} className="mt-6">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            {group.title}
-          </p>
-          <ul className="space-y-1">
+        <div key={group.id} className="mt-5">
+          <p className="methodik-kicker-muted mb-1.5">{group.title}</p>
+          <ul className="space-y-0.5">
             {articles.map((article) => (
               <li key={article.slug}>
                 <Link
@@ -80,17 +76,17 @@ export function MethodikMobileNav({
     <div className="methodik-mobile-nav lg:hidden">
       <button
         type="button"
-        className="flex w-full items-center justify-between border-b border-line bg-surface px-4 py-3 text-left text-sm font-medium text-ink"
+        className="flex w-full items-center justify-between border-b border-line bg-surface px-4 py-3 text-left text-sm font-medium text-ink sm:px-6"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span>{currentLabel}</span>
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+        <span className="min-w-0 truncate">{currentLabel}</span>
+        <span className="methodik-kicker-muted shrink-0">
           {open ? "Schließen" : "Menü"}
         </span>
       </button>
       {open ? (
-        <div className="border-b border-line bg-surface px-4 py-4">
+        <div className="border-b border-line bg-surface px-4 py-4 sm:px-6">
           <MethodikSideNav currentSlug={currentArticle?.slug} />
         </div>
       ) : null}

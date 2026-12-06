@@ -23,7 +23,7 @@ export function MethodikOverviewStats() {
       {OVERVIEW_STATS.map((stat) => (
         <div key={stat.label} className="min-w-0">
           <dt className="text-xs leading-snug text-ink-muted">{stat.label}</dt>
-          <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums tracking-tight text-ink">
+          <dd className="methodik-metric mt-1 text-2xl tracking-tight">
             {stat.value}
           </dd>
         </div>

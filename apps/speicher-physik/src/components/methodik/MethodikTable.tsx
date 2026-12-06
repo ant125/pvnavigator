@@ -20,7 +20,7 @@ export function MethodikTable({
   const isKeyValue = columns.length === 2;
 
   return (
-    <div className="my-6 overflow-x-auto">
+    <div className="my-6 min-w-0 overflow-x-auto">
       <table
         className={`w-full min-w-[28rem] border-collapse text-sm ${
           isKeyValue ? "table-fixed" : ""
@@ -28,12 +28,12 @@ export function MethodikTable({
       >
         {isKeyValue ? (
           <colgroup>
-            <col style={{ width: "var(--methodik-kv-label-width, 22rem)" }} />
+            <col style={{ width: "var(--methodik-kv-label-width, 18rem)" }} />
             <col />
           </colgroup>
         ) : null}
         {caption ? (
-          <caption className="mb-2 text-left text-xs font-medium uppercase tracking-wide text-ink-muted">
+          <caption className="methodik-kicker-muted mb-2 text-left">
             {caption}
           </caption>
         ) : null}
@@ -61,14 +61,12 @@ export function MethodikTable({
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr
-              key={rowIndex}
-              className="border-b border-line-soft"
-            >
+            <tr key={rowIndex} className="border-b border-line-soft">
               {row.map((cell, cellIndex) => {
                 const isHeader = rowHeaders && cellIndex === 0;
                 const valueCol = isKeyValue && cellIndex === 1;
-                const numeric = !valueCol && columns[cellIndex]?.numeric === true;
+                const numeric =
+                  !valueCol && columns[cellIndex]?.numeric === true;
                 const Cell = isHeader ? "th" : "td";
                 return (
                   <Cell
@@ -77,9 +75,11 @@ export function MethodikTable({
                     className={`px-3 py-2.5 align-top ${
                       isHeader
                         ? "text-left font-medium text-ink"
-                        : numeric
-                          ? "text-right tabular-nums text-ink-secondary"
-                          : "text-left text-ink-secondary"
+                        : numeric || (valueCol && columns[cellIndex]?.numeric)
+                          ? "text-right font-mono tabular-nums text-ink-secondary"
+                          : valueCol
+                            ? "text-left text-ink"
+                            : "text-left text-ink-secondary"
                     }`}
                   >
                     {cell}

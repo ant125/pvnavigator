@@ -18,12 +18,12 @@ export function MethodikVersionBox({
   article: MethodikArticleMeta;
 }) {
   return (
-    <aside className="border border-line bg-surface-muted/70 px-4 py-4 sm:px-5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-        Methodik-Version
-      </p>
+    <aside className="methodik-panel-muted px-4 py-4 sm:px-5">
+      <p className="methodik-kicker-muted">Methodik-Version</p>
       <dl className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-3">
-        <MetaItem label="Version">{article.version}</MetaItem>
+        <MetaItem label="Version" mono>
+          {article.version}
+        </MetaItem>
         <MetaItem label="Veröffentlicht">
           {formatMethodikMonthYear(article.publishedAt)}
         </MetaItem>
@@ -40,14 +40,24 @@ export function MethodikVersionBox({
 function MetaItem({
   label,
   children,
+  mono = false,
 }: {
   label: string;
   children: ReactNode;
+  mono?: boolean;
 }) {
   return (
     <div>
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium text-ink">{children}</dd>
+      <dd
+        className={
+          mono
+            ? "methodik-metric mt-0.5 text-sm font-medium"
+            : "mt-0.5 text-sm font-medium text-ink"
+        }
+      >
+        {children}
+      </dd>
     </div>
   );
 }
