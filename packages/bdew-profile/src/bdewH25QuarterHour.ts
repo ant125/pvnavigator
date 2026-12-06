@@ -5,9 +5,10 @@
  * hourly production path: Sunday → FT template, Saturday → SA, other days → WT.
  * Weekday public holidays are not remapped.
  *
- * Dynamisierung is opt-in (`dynamisierungApplied: true`). The default path
- * stays the undynamized production templates. SPEICHERGRENZE production
- * callers omit the option.
+ * Dynamisierung is opt-in at this package (`dynamisierungApplied: true`).
+ * Omitting the option keeps the undynamized templates — the library default.
+ * SPEICHERGRENZE product default is separate: new calculations select
+ * `h25-dynamized-v1` via householdLoadPipelineFromOption / buildHouseholdLoadForPipeline.
  */
 
 import {
@@ -127,7 +128,7 @@ function buildDynamizedH25QuarterHourWeightsForYear(year: number): number[] {
 /**
  * H25 quarter-hour weights for `year` (35040 steps, Feb 29 skipped).
  *
- * Default (`dynamisierungApplied` omitted or false): production templates
+ * Library default (`dynamisierungApplied` omitted or false): templates
  * already scaled so calendar 2025 sums to 1e6 kWh. Other years differ
  * slightly with the weekday mix.
  *
@@ -159,8 +160,10 @@ export function buildBdewH25QuarterHourWeightsForYear(
  * so `sum(result) === annualKWh` within floating-point error.
  * Customer values are not rounded to 3 decimal places.
  *
- * Default omits Dynamisierung. Pass `{ dynamisierungApplied: true }` to
- * dynamize on the XLSX reference scale before this normalisation.
+ * Library default omits Dynamisierung. Pass `{ dynamisierungApplied: true }`
+ * to dynamize on the XLSX reference scale before this normalisation.
+ * SPEICHERGRENZE product callers pass that flag when the stored pipeline is
+ * `h25-dynamized-v1`.
  */
 export function createUserLoadProfile15MinForYear(
   annualKWh: number,

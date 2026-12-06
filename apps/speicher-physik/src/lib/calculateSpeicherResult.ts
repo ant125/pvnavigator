@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   adaptPvToTimeStep,
@@ -64,7 +63,7 @@ import {
   type TechnicalYearSeriesCapture,
 } from "@/lib/technicalDayProfiles";
 import {
-  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  buildHouseholdLoadForPipeline,
   householdLoadPipelineFromOption,
   type HouseholdLoadPipeline,
 } from "@/lib/householdLoadPipeline";
@@ -73,20 +72,6 @@ export type {
   EvCalculationInput,
   EvCalculationMeta,
 } from "@/load/resolveEvLoadComponent";
-
-/** BDEW H25 15-min household series for one weather year (no heat pump). */
-function buildHouseholdLoadForYear(
-  year: number,
-  annualConsumptionKWh: number,
-  dynamisierungApplied: boolean | undefined
-): number[] {
-  if (dynamisierungApplied === true) {
-    return createUserLoadProfile15MinForYear(annualConsumptionKWh, year, {
-      dynamisierungApplied: true,
-    });
-  }
-  return createUserLoadProfile15MinForYear(annualConsumptionKWh, year);
-}
 
 /**
  * Select the heat-pump component once per scenario. The same series is
@@ -220,9 +205,11 @@ export type CalculateSpeicherResultInput = {
   /** Optional progress reporting. Does not change results. */
   onProgress?: CalculationProgressHandler;
   /**
-   * Opt-in BDEW H25 Dynamisierung for this run only.
-   * Omitted or false keeps the production undynamized household series,
-   * including the technical day profiles built from the same series.
+   * Controls which H25 household series this run uses.
+   * Product default (omit / true): `h25-dynamized-v1` via
+   * {@link householdLoadPipelineFromOption}.
+   * Explicit `false`: historical undynamized series.
+   * Snapshot reads stay separate: a missing stored token remains undynamized.
    */
   dynamisierungApplied?: boolean;
   /**
@@ -429,18 +416,16 @@ export async function calculateSpeicherResult(
   const householdLoadPipeline = householdLoadPipelineFromOption(
     input.dynamisierungApplied
   );
-  const dynamisierungApplied =
-    householdLoadPipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1;
   const householdByYear: Record<number, number[]> = {};
   const loadByYear: Record<number, number[]> = {};
   const evComponentByYear: Record<number, LoadComponent> = {};
   const evMetaByYear: Record<number, EvProfileMeta> = {};
   for (const year of years) {
-    const household = buildHouseholdLoadForYear(
+    const household = buildHouseholdLoadForPipeline({
+      annualConsumptionKWh: input.annualConsumptionKWh,
       year,
-      input.annualConsumptionKWh,
-      dynamisierungApplied
-    );
+      pipeline: householdLoadPipeline,
+    });
     householdByYear[year] = household;
     const extras: LoadComponent[] = [];
     if (heatPumpComponent) {
@@ -762,6 +747,7 @@ export async function calculateSpeicherResult(
         bdewTechnicalSizeKwh,
         energyCapacityKwh: reportedEnergyCapacityKwh,
         productionTechnicalSizeKwh: runWwRobustness ? bdewTechnicalSizeKwh : null,
+        householdLoadPipeline,
       }
     : null;
 

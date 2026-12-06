@@ -10,10 +10,11 @@
  * Multi-year responses MUST be split by UTC year before alignment (local year is
  * ignored when indexing into the 8760 grid).
  *
- * PVGIS remains an hourly source. Optional quarter-hour energy is produced
- * after Berlin 8760 alignment by splitting each hour E into four equal
- * quarter-hours [E/4, E/4, E/4, E/4] ({@link expandAlignedPvgisHourlyToQuarterHours}).
- * That helper is not used by SpeicherGrenze production (still 8760 / Δt = 1 h).
+ * PVGIS remains an hourly source. SpeicherGrenze production expands aligned
+ * hourly energy after Berlin 8760 alignment by splitting each hour E into
+ * four equal quarter-hours [E/4, E/4, E/4, E/4]
+ * ({@link expandAlignedPvgisHourlyToQuarterHours}), then simulates at
+ * Δt = 0.25 h / 35 040 steps. This is not a 15-minute PVGIS API.
  */
 
 export type LoadPVGISParams = {

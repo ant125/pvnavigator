@@ -17,12 +17,9 @@
  * All output arrays have length 35040 (non-leap year).
  */
 
+import { type BdewH25QuarterHourOptions } from "../../../../packages/bdew-profile";
 import {
-  createUserLoadProfile15MinForYear,
-  type BdewH25QuarterHourOptions,
-} from "../../../../packages/bdew-profile";
-import {
-  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  buildHouseholdLoadForPipeline,
   householdLoadPipelineFromOption,
 } from "@/lib/householdLoadPipeline";
 import {
@@ -79,17 +76,11 @@ export function buildQuarterHourPhysicalInputsForYear(params: {
   const householdLoadPipeline = householdLoadPipelineFromOption(
     params.dynamisierungApplied
   );
-  const householdLoadKwh =
-    householdLoadPipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1
-      ? createUserLoadProfile15MinForYear(
-          params.annualConsumptionKWh,
-          params.year,
-          { dynamisierungApplied: true }
-        )
-      : createUserLoadProfile15MinForYear(
-          params.annualConsumptionKWh,
-          params.year
-        );
+  const householdLoadKwh = buildHouseholdLoadForPipeline({
+    annualConsumptionKWh: params.annualConsumptionKWh,
+    year: params.year,
+    pipeline: householdLoadPipeline,
+  });
   const pvKwh = expandAlignedPvgisHourlyToQuarterHours(params.hourlyPvKwh);
 
   let heatPump: LoadComponent | null = null;

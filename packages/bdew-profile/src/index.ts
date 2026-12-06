@@ -120,8 +120,9 @@ export type {
 } from "./bdewH25QuarterHour";
 
 /**
- * H25 Dynamisierung helpers. Production SPEICHERGRENZE stays undynamized
- * unless a caller opts in via `BdewH25QuarterHourOptions`.
+ * H25 Dynamisierung helpers. Library default stays undynamized unless a
+ * caller opts in via `BdewH25QuarterHourOptions`. SPEICHERGRENZE product
+ * default selects dynamized H25 through householdLoadPipelineFromOption.
  */
 export {
   applyBdewH25DynamizationToDay,

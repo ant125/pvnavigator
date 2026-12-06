@@ -4,7 +4,8 @@
  * PVGIS seriescalc stays hourly. DST / leap / year-boundary alignment is
  * unchanged and must already have produced 8760 hourly values.
  * This layer only splits each hour's energy uniformly into four
- * quarter-hours. It is not a 15-min PVGIS API and is not used by production.
+ * quarter-hours. It is not a 15-min PVGIS API. SpeicherGrenze production
+ * uses it via adaptPvToTimeStep (Δt = 0.25 h).
  *
  * Multi-roof: sum surfaces on the hourly grid, then expand once
  * (linear, lower memory than expand-each-then-sum).

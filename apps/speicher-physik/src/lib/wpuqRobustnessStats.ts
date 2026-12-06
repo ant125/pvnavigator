@@ -1,3 +1,8 @@
+import {
+  HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+  HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+  type HouseholdLoadPipeline,
+} from "@/lib/householdLoadPipeline";
 import { PV_WEATHER_FORMAT_VERSION } from "@/lib/pvWeatherFormat";
 
 export type WpuqHouseKpis = {
@@ -8,6 +13,8 @@ export type WpuqHouseKpis = {
   autarkiePct: number;
   netzbezugKwh: number;
   einspeisungKwh: number;
+  /** Present on new robustness rows; older stored houses omit it. */
+  dcFullCyclesPerYear?: number;
 };
 
 export type MetricRange = {
@@ -44,6 +51,11 @@ export type RobustnessContinuation = {
   energyCapacityKwh: number | null;
   /** Set when the Wasser/Wasser cohort is still outstanding. */
   productionTechnicalSizeKwh: number | null;
+  /**
+   * H25 pipeline of the Hauptberechnung that opened this continuation.
+   * Absent on older open reports; readers fall back to snapshot.householdLoadPipeline.
+   */
+  householdLoadPipeline?: HouseholdLoadPipeline;
   /**
    * Format and checksum of the stored PV series for this calculation.
    * Absent on reports stored before the series was kept.
@@ -248,6 +260,7 @@ export function readRobustnessContinuation(value: unknown): RobustnessContinuati
   const production = record.productionTechnicalSizeKwh;
   const format = record.pvWeatherFormat;
   const sha = record.pvWeatherSha256;
+  const pipeline = record.householdLoadPipeline;
   return {
     batchSize,
     householdCount,
@@ -256,6 +269,10 @@ export function readRobustnessContinuation(value: unknown): RobustnessContinuati
     energyCapacityKwh: typeof energy === "number" && Number.isFinite(energy) ? energy : null,
     productionTechnicalSizeKwh:
       typeof production === "number" && Number.isFinite(production) ? production : null,
+    ...(pipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1 ||
+    pipeline === HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED
+      ? { householdLoadPipeline: pipeline }
+      : {}),
     ...(format === PV_WEATHER_FORMAT_VERSION ? { pvWeatherFormat: format } : {}),
     ...(typeof sha === "string" && /^[0-9a-f]{64}$/.test(sha)
       ? { pvWeatherSha256: sha }

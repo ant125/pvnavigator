@@ -63,6 +63,9 @@ function continuationJson(continuation: RobustnessContinuation): Record<string, 
     bdewTechnicalSizeKwh: continuation.bdewTechnicalSizeKwh,
     energyCapacityKwh: continuation.energyCapacityKwh,
     productionTechnicalSizeKwh: continuation.productionTechnicalSizeKwh,
+    ...(continuation.householdLoadPipeline
+      ? { householdLoadPipeline: continuation.householdLoadPipeline }
+      : {}),
     ...(continuation.pvWeatherFormat
       ? { pvWeatherFormat: continuation.pvWeatherFormat }
       : {}),

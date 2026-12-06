@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   prepareEvSurplusYear,
@@ -9,6 +8,13 @@ import {
 import type { HouseholdCalculationInput } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import type { AccessRpcClient } from "@/lib/calculationAccess";
 import { PV_WEATHER_CORRUPT_MESSAGE } from "@/lib/pvWeatherFormat";
+import {
+  buildHouseholdLoadForPipeline,
+  readHouseholdLoadPipeline,
+  readWwHouseholdLoadPipelineProvenance,
+  WW_HOUSEHOLD_PIPELINE_MISMATCH_MESSAGE,
+  type HouseholdLoadPipeline,
+} from "@/lib/householdLoadPipeline";
 import {
   buildHeatPumpLoadComponent,
   type HeatPumpTechnologyProduction,
@@ -52,6 +58,54 @@ import {
 } from "@/lib/wpuqWwRobustnessStats";
 import { WPUQ_WW_ROBUSTNESS_SIZE } from "@/lib/wpuqWwRobustnessCohort";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
+
+const WW_PARTIAL_PIPELINE_KEY = "wwHouseholdLoadPipeline";
+
+function resolveDeferredHouseholdPipeline(args: {
+  snapshot: unknown;
+  continuation: RobustnessContinuation;
+}): HouseholdLoadPipeline {
+  if (args.continuation.householdLoadPipeline) {
+    return args.continuation.householdLoadPipeline;
+  }
+  const snapshot = isRecord(args.snapshot) ? args.snapshot : null;
+  return readHouseholdLoadPipeline(snapshot?.householdLoadPipeline);
+}
+
+/**
+ * Refuse to mix WW windows computed under different H25 pipelines.
+ * Tagged partials win. Untagged partials on a continuation that already
+ * records the Hauptlauf pipeline are trusted as that pipeline (post-fix
+ * writes). Untagged partials without continuation provenance are treated as
+ * undynamized — the pre-fix deferred WW path.
+ */
+function assertWwPartialPipelineCompatible(args: {
+  snapshot: unknown;
+  continuation: RobustnessContinuation;
+  pipeline: HouseholdLoadPipeline;
+}): void {
+  const snapshot = isRecord(args.snapshot) ? args.snapshot : null;
+  const partial = snapshot && isRecord(snapshot.robustnessPartial)
+    ? snapshot.robustnessPartial
+    : null;
+  const existing = asWwList(partial?.wwProfiles);
+  if (existing.length === 0) return;
+
+  let provenance: HouseholdLoadPipeline;
+  if (partial?.[WW_PARTIAL_PIPELINE_KEY] != null) {
+    provenance = readWwHouseholdLoadPipelineProvenance(
+      partial[WW_PARTIAL_PIPELINE_KEY]
+    );
+  } else if (args.continuation.householdLoadPipeline) {
+    provenance = args.continuation.householdLoadPipeline;
+  } else {
+    provenance = readWwHouseholdLoadPipelineProvenance(undefined);
+  }
+
+  if (provenance !== args.pipeline) {
+    throw new Error(WW_HOUSEHOLD_PIPELINE_MISMATCH_MESSAGE);
+  }
+}
 
 export type { RobustnessBatchKind };
 
@@ -137,6 +191,8 @@ export type ComputedRobustnessBatch = {
   cohortKeyOrder: string[];
   householdAnnualKwh: number;
   heatPumpAnnualKwh: number | null;
+  /** Set on Wasser/Wasser windows so partial merges keep H25 provenance. */
+  householdLoadPipeline?: HouseholdLoadPipeline;
 };
 
 /**
@@ -271,12 +327,22 @@ export async function computeRobustnessBatchWindow(args: {
   ) {
     throw new Error("Die Wasser/Wasser-Robustheitsanalyse ist unvollständig.");
   }
+  const householdLoadPipeline = resolveDeferredHouseholdPipeline({
+    snapshot: args.snapshot,
+    continuation,
+  });
+  assertWwPartialPipelineCompatible({
+    snapshot: args.snapshot,
+    continuation,
+    pipeline: householdLoadPipeline,
+  });
   const householdByYear: Record<number, number[]> = {};
   for (const year of years) {
-    householdByYear[year] = createUserLoadProfile15MinForYear(
-      input.annualConsumptionKWh,
+    householdByYear[year] = buildHouseholdLoadForPipeline({
+      annualConsumptionKWh: input.annualConsumptionKWh,
       year,
-    );
+      pipeline: householdLoadPipeline,
+    });
   }
   const incoming = await simulateWpuqWasserWasserRobustness({
     ...shared,
@@ -297,6 +363,7 @@ export async function computeRobustnessBatchWindow(args: {
     cohortKeyOrder: wwCohortOrder(continuation.wasserWasserCount),
     householdAnnualKwh: input.annualConsumptionKWh,
     heatPumpAnnualKwh: input.heatPumpConsumptionKWh,
+    householdLoadPipeline,
   };
 }
 
@@ -374,6 +441,17 @@ export function applyComputedRobustnessBatchLocally(args: {
   }
 
   const incoming = args.computed.incoming as WwRobustnessProfileKpis[];
+  const pipeline =
+    args.computed.householdLoadPipeline ??
+    resolveDeferredHouseholdPipeline({
+      snapshot: args.snapshot,
+      continuation,
+    });
+  assertWwPartialPipelineCompatible({
+    snapshot: args.snapshot,
+    continuation,
+    pipeline,
+  });
   const profiles = orderRowsByKeys(
     mergeRowsByKey(asWwList(partial.wwProfiles), incoming, (profile) => profile.profileId),
     args.computed.cohortKeyOrder,
@@ -398,7 +476,11 @@ export function applyComputedRobustnessBatchLocally(args: {
         energyCapacityKwh: continuation.energyCapacityKwh,
       })
     : null;
-  snapshot.robustnessPartial = { ...partial, wwProfiles: profiles };
+  snapshot.robustnessPartial = {
+    ...partial,
+    wwProfiles: profiles,
+    [WW_PARTIAL_PIPELINE_KEY]: pipeline,
+  };
   if (wasserWasserRobustness) snapshot.wasserWasserRobustness = wasserWasserRobustness;
   else delete snapshot.wasserWasserRobustness;
   return {

@@ -1,3 +1,5 @@
+import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
+
 /**
  * Identity of the household H25 series used for one calculation.
  *
@@ -5,6 +7,10 @@
  * `false`. The token is stored on new `speicher-grenze-result/v3` snapshots.
  * Absence on an older snapshot means the historical undynamized series.
  * Reading a snapshot never recomputes it and never rewrites the token.
+ *
+ * Package-level `createUserLoadProfile15MinForYear` still defaults to the
+ * undynamized templates when the option is omitted. The product default is
+ * decided here via {@link householdLoadPipelineFromOption}, not in bdew-profile.
  */
 export const HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED = "h25-undynamized" as const;
 export const HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1 = "h25-dynamized-v1" as const;
@@ -58,3 +64,39 @@ export function readHouseholdLoadPipeline(
   }
   return HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED;
 }
+
+/**
+ * Shared H25 year builder for Hauptberechnung, inline WW and deferred WW.
+ * The pipeline token decides Dynamisierung; annual energy is unchanged.
+ */
+export function buildHouseholdLoadForPipeline(params: {
+  annualConsumptionKWh: number;
+  year: number;
+  pipeline: HouseholdLoadPipeline;
+}): number[] {
+  if (params.pipeline === HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1) {
+    return createUserLoadProfile15MinForYear(
+      params.annualConsumptionKWh,
+      params.year,
+      { dynamisierungApplied: true }
+    );
+  }
+  return createUserLoadProfile15MinForYear(
+    params.annualConsumptionKWh,
+    params.year
+  );
+}
+
+/**
+ * Provenance of WW partial rows already stored on an open continuation.
+ * Missing tag means the undynamized H25 path (pre-fix deferred WW bug or
+ * a legacy undynamized Hauptlauf). Never invent dynamized for a missing tag.
+ */
+export function readWwHouseholdLoadPipelineProvenance(
+  value: unknown
+): HouseholdLoadPipeline {
+  return readHouseholdLoadPipeline(value);
+}
+
+export const WW_HOUSEHOLD_PIPELINE_MISMATCH_MESSAGE =
+  "Die Wasser/Wasser-Robustheitsanalyse wurde mit einem anderen Haushaltslastprofil begonnen. Bitte starten Sie die Berechnung erneut.";

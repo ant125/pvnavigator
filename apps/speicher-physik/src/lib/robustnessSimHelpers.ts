@@ -14,6 +14,8 @@ export type RobustnessMetricKpis = {
   autarkiePct: number;
   netzbezugKwh: number;
   einspeisungKwh: number;
+  /** Mean DC full cycles/year at the profile's technical Speichergrenze. */
+  dcFullCyclesPerYear?: number;
 };
 
 export function technicalSizeFromKernel(kernel: PhysicalKernelResult): number {
@@ -23,6 +25,23 @@ export function technicalSizeFromKernel(kernel: PhysicalKernelResult): number {
     averageDischargeLossBatteryToAcKwh:
       kernel.averageDischargeLossBatteryToAcKwh,
   }).technicalSizeKwh;
+}
+
+function dcCyclesAtTechnicalSize(kernel: PhysicalKernelResult): {
+  technicalSizeKwh: number;
+  dcFullCyclesPerYear: number;
+} {
+  const sizing = deriveDcFullCycleTechnicalSize({
+    batterySizes: kernel.batterySizes,
+    averageBatteryDischargedKwh: kernel.averageBatteryDischargedKwh,
+    averageDischargeLossBatteryToAcKwh:
+      kernel.averageDischargeLossBatteryToAcKwh,
+  });
+  const technicalSizeKwh = sizing.technicalSizeKwh;
+  return {
+    technicalSizeKwh,
+    dcFullCyclesPerYear: sizing.cyclesBySize[technicalSizeKwh] ?? Number.NaN,
+  };
 }
 
 const SIZE_MATCH_KWH = 1e-6;
@@ -84,14 +103,19 @@ export function energyKpisAtSize(
 export function kpisAtTechnicalSize(
   kernel: PhysicalKernelResult
 ): RobustnessMetricKpis {
-  const size = technicalSizeFromKernel(kernel);
+  const { technicalSizeKwh: size, dcFullCyclesPerYear } =
+    dcCyclesAtTechnicalSize(kernel);
   const energy = energyKpisAtSize(kernel, size);
   if (!energy) {
     throw new Error(
       `Technical size ${size} kWh is not a simulated robustness point`,
     );
   }
-  return { technicalSpeichergrenzeKwh: size, ...energy };
+  return {
+    technicalSpeichergrenzeKwh: size,
+    ...energy,
+    dcFullCyclesPerYear,
+  };
 }
 
 /**
@@ -111,6 +135,7 @@ export function robustnessMetricsAtEnergyCapacity(
   }
   return {
     technicalSpeichergrenzeKwh: technical.technicalSpeichergrenzeKwh,
+    dcFullCyclesPerYear: technical.dcFullCyclesPerYear,
     ...energy,
   };
 }

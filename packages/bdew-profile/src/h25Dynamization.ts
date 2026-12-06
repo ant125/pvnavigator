@@ -5,8 +5,10 @@
  * Standardlastprofilen Strom“ (17.03.2025), §2.1 H25 — same Dynamisierungs-
  * funktion as VDEW M-32/99 §8.2 / M-05/2000 Schritt 4b.
  *
- * Production assembly stays undynamized unless the caller passes
+ * Library H25 assembly stays undynamized unless the caller passes
  * `{ dynamisierungApplied: true }` to the H25 year builders.
+ * SPEICHERGRENZE product default applies Dynamisierung through its own
+ * householdLoadPipeline token, not through this package default.
  *
  * Rounding (AWH §2.1):
  *   - Dynamisierungsfaktor → 4 Nachkommastellen (empfohlen)

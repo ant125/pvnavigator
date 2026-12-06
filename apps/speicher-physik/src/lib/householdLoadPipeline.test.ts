@@ -8,10 +8,12 @@ import {
   getPublicMethodologySections,
 } from "@pv-methodology/registry";
 import { getReportMethodologySources } from "./reportMethodologySources";
+import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import {
   HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
   HOUSEHOLD_LOAD_PIPELINE_SOURCE_ID,
   HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+  buildHouseholdLoadForPipeline,
   householdLoadPipelineFromOption,
   readHouseholdLoadPipeline,
   requireHouseholdLoadPipeline,
@@ -100,6 +102,26 @@ describe("H25 variant metadata", () => {
     ).map((source) => source.id);
     expect(currentIds).toContain("bdew-h25-dynamized-v1");
     expect(currentIds).not.toContain("bdew-h25-undynamized");
+  });
+
+  it("builds H25 years from the pipeline token without inventing Dynamisierung", () => {
+    const dyn = buildHouseholdLoadForPipeline({
+      annualConsumptionKWh: 5000,
+      year: 2019,
+      pipeline: HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1,
+    });
+    const undyn = buildHouseholdLoadForPipeline({
+      annualConsumptionKWh: 5000,
+      year: 2019,
+      pipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+    });
+    expect(dyn).toEqual(
+      createUserLoadProfile15MinForYear(5000, 2019, {
+        dynamisierungApplied: true,
+      })
+    );
+    expect(undyn).toEqual(createUserLoadProfile15MinForYear(5000, 2019));
+    expect(dyn).not.toEqual(undyn);
   });
 
   it("keeps the public calculation on the product default inside calculateSpeicherResult", () => {
