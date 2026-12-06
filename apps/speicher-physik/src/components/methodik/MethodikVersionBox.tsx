@@ -18,7 +18,7 @@ export function MethodikVersionBox({
   article: MethodikArticleMeta;
 }) {
   return (
-    <aside className="methodik-panel-muted px-4 py-4 sm:px-5">
+    <aside className="methodik-version-box methodik-panel-muted px-4 py-4 sm:px-5">
       <p className="methodik-kicker-muted">Methodik-Version</p>
       <dl className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-3">
         <MetaItem label="Version" mono>

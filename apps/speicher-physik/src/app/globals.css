@@ -413,13 +413,27 @@ summary:focus:not(:focus-visible),
   --methodik-toc-width: 11.25rem;
   --methodik-gap: 1.75rem;
   --methodik-gap-lg: 2rem;
-  --methodik-sticky-bottom-gap: 1.25rem;
+  /* Clearance under sticky rails while pinned in the viewport (≥ 32px). */
+  --methodik-sticky-bottom-gap: 2rem;
+  /* Shared top inset under the Header for main + sticky rails (32px). */
+  --methodik-content-top: 2rem;
+  /* Space between the docs grid (content + sticky asides) and the Footer. */
+  --methodik-content-bottom: 3rem; /* 48px mobile */
+  /* Extra air so in-page anchors clear the sticky header inset. */
+  --methodik-anchor-gap: 0.75rem;
   min-width: 0;
+  padding-bottom: var(--methodik-content-bottom);
   font-family: var(--font-sans);
   font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.5;
   color: var(--color-ink);
+}
+
+@media (min-width: 1024px) {
+  .methodik-docs {
+    --methodik-content-bottom: 5.5rem; /* 88px desktop, within 80–96px */
+  }
 }
 
 .methodik-frame {
@@ -490,20 +504,42 @@ summary:focus:not(:focus-visible),
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-top: 1rem;
-  padding-bottom: 1.25rem;
+  /* Match .methodik-main so all three columns share the same top edge. */
+  padding-top: var(--methodik-content-top);
+  /* Keep the last TOC / nav item fully visible above the sticky bottom gap. */
+  padding-bottom: var(--methodik-sticky-bottom-gap);
   scrollbar-width: thin;
 }
 
 .methodik-main {
   min-width: 0;
-  padding-block: 1.5rem 2rem;
+  /* Top inset aligns with sticky rails; footer clearance is on .methodik-docs. */
+  padding-top: var(--methodik-content-top);
+  padding-bottom: 1.5rem;
 }
 
 @media (min-width: 1024px) {
   .methodik-main {
-    padding-block: 1.75rem 2.5rem;
+    padding-bottom: 1.75rem;
   }
+}
+
+/* Space after Methodik-Version / meta panel before TOC / article body. */
+.methodik-version-box {
+  margin-bottom: 1.5rem; /* 24px */
+}
+
+header:has(.methodik-version-box) + .methodik-toc-inline,
+.methodik-version-box + .methodik-toc-inline {
+  margin-top: 0;
+}
+
+/*
+  Document subtitle followed by a short technical meta line
+  (e.g. PV-Erzeugung und Wetterdaten).
+*/
+.methodik-article-body > .methodik-body:first-child + .methodik-body {
+  margin-top: 0.875rem; /* 14px, within 12–16px */
 }
 
 .methodik-mobile-nav {
@@ -571,7 +607,10 @@ summary:focus:not(:focus-visible),
   color: var(--color-ink);
   overflow-wrap: anywhere;
   hyphens: auto;
-  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+  scroll-margin-top: calc(
+    var(--methodik-sticky-top) + var(--methodik-content-top) +
+      var(--methodik-anchor-gap)
+  );
 }
 
 .methodik-h3 {
@@ -583,7 +622,10 @@ summary:focus:not(:focus-visible),
   color: var(--color-ink);
   overflow-wrap: anywhere;
   hyphens: auto;
-  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+  scroll-margin-top: calc(
+    var(--methodik-sticky-top) + var(--methodik-content-top) +
+      var(--methodik-anchor-gap)
+  );
 }
 
 .methodik-body {
@@ -637,7 +679,10 @@ summary:focus:not(:focus-visible),
   font-size: 0.72em;
   font-weight: 600;
   letter-spacing: 0.02em;
-  scroll-margin-top: calc(var(--methodik-sticky-top) + 0.75rem);
+  scroll-margin-top: calc(
+    var(--methodik-sticky-top) + var(--methodik-content-top) +
+      var(--methodik-anchor-gap)
+  );
 }
 
 .methodik-cite-link {
@@ -654,6 +699,17 @@ summary:focus:not(:focus-visible),
 .methodik-metric-block {
   margin-top: 1.25rem;
   padding-top: 0.25rem;
+  scroll-margin-top: calc(
+    var(--methodik-sticky-top) + var(--methodik-content-top) +
+      var(--methodik-anchor-gap)
+  );
+}
+
+.methodik-anchor-target {
+  scroll-margin-top: calc(
+    var(--methodik-sticky-top) + var(--methodik-content-top) +
+      var(--methodik-anchor-gap)
+  );
 }
 
 .methodik-metric-title {

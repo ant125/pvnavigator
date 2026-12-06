@@ -36,7 +36,7 @@ export function MethodikBibliography({
           <li
             key={source.number}
             id={referenzSourceAnchor(source.number)}
-            className="scroll-mt-[calc(var(--methodik-sticky-top)+0.75rem)]"
+            className="methodik-anchor-target"
           >
             <p className="text-sm font-semibold text-ink">
               <span className="font-mono tabular-nums text-accent-text">

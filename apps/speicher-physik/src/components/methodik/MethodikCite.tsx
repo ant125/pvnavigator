@@ -55,7 +55,7 @@ export function MethodikMetric({
     <section
       id={id}
       aria-labelledby={`${id}-heading`}
-      className="methodik-metric-block scroll-mt-[calc(var(--methodik-sticky-top)+0.75rem)]"
+      className="methodik-metric-block"
     >
       <h4 id={`${id}-heading`} className="methodik-metric-title">
         {title}

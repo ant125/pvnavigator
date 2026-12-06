@@ -42,4 +42,48 @@ describe("MethodikPageFrame", () => {
     expect(css).toContain("position: sticky");
     expect(css).toContain("top: var(--methodik-sticky-top)");
   });
+
+  it("keeps footer clearance below the docs grid and sticky rails", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    const docsBlock = css.slice(
+      css.indexOf(".methodik-docs {"),
+      css.indexOf(".methodik-frame {")
+    );
+
+    expect(docsBlock).toContain("--methodik-content-bottom: 3rem");
+    expect(docsBlock).toContain("--methodik-sticky-bottom-gap: 2rem");
+    expect(docsBlock).toContain(
+      "padding-bottom: var(--methodik-content-bottom)"
+    );
+    expect(docsBlock).toContain("--methodik-content-bottom: 5.5rem");
+    expect(css).toContain(
+      "100dvh - var(--methodik-sticky-top) - var(--methodik-sticky-bottom-gap)"
+    );
+  });
+
+  it("aligns top inset for main and sticky rails under the Header", () => {
+    const css = readFileSync(
+      resolve(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    const docsBlock = css.slice(
+      css.indexOf(".methodik-docs {"),
+      css.indexOf(".methodik-frame {")
+    );
+
+    expect(docsBlock).toContain("--methodik-content-top: 2rem");
+    expect(docsBlock).toContain("--methodik-anchor-gap: 0.75rem");
+    expect(css).toContain("padding-top: var(--methodik-content-top)");
+    expect(css).toContain(".methodik-version-box");
+    expect(css).toContain("margin-bottom: 1.5rem");
+    expect(css).toContain(
+      ".methodik-article-body > .methodik-body:first-child + .methodik-body"
+    );
+    expect(css).toContain("var(--methodik-content-top) +");
+  });
 });
+
+

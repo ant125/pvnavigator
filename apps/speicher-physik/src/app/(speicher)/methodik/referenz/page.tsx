@@ -74,7 +74,7 @@ export default function ReferenzPage() {
               Modellannahmen werden voneinander unterschieden.
             </MethodikP>
           </div>
-          <aside className="methodik-panel-muted mt-6 px-4 py-4 sm:px-5">
+          <aside className="methodik-version-box methodik-panel-muted mt-6 px-4 py-4 sm:px-5">
             <p className="methodik-kicker-muted">Gültigkeitsbereich</p>
             <dl className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-2">
               <div>

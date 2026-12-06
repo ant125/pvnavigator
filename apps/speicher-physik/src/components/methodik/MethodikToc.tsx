@@ -27,25 +27,37 @@ function groupHeadings(headings: readonly MethodikTocItem[]): TocGroup[] {
   return groups;
 }
 
-function readStickyOffset(): number {
+function readCssLengthPx(
+  element: HTMLElement,
+  property: string,
+  fallbackPx: number
+): number {
+  const raw = getComputedStyle(element).getPropertyValue(property).trim();
+  if (raw.endsWith("px")) return Number.parseFloat(raw);
+  if (raw.endsWith("rem")) return Number.parseFloat(raw) * 16;
+  return fallbackPx;
+}
+
+/** Viewport probe matching heading scroll-margin (header + top inset + gap). */
+function readScrollSpyProbe(): number {
   const docs = document.querySelector(".methodik-docs");
   if (docs instanceof HTMLElement) {
-    const raw = getComputedStyle(docs)
-      .getPropertyValue("--methodik-sticky-top")
-      .trim();
-    if (raw.endsWith("px")) return Number.parseFloat(raw);
-    if (raw.endsWith("rem")) return Number.parseFloat(raw) * 16;
+    return (
+      readCssLengthPx(docs, "--methodik-sticky-top", 60) +
+      readCssLengthPx(docs, "--methodik-content-top", 32) +
+      readCssLengthPx(docs, "--methodik-anchor-gap", 12)
+    );
   }
   const header = document.querySelector("header");
   if (header instanceof HTMLElement) {
-    return Math.ceil(header.getBoundingClientRect().height);
+    return Math.ceil(header.getBoundingClientRect().height) + 32 + 12;
   }
-  return 60;
+  return 60 + 32 + 12;
 }
 
 function resolveActiveId(headings: readonly MethodikTocItem[]): string {
   if (headings.length === 0) return "";
-  const probe = readStickyOffset() + 12;
+  const probe = readScrollSpyProbe();
   let current = headings[0].id;
   for (const heading of headings) {
     const element = document.getElementById(heading.id);

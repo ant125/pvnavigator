@@ -45,7 +45,7 @@ function GlossaryTerm({ term }: { term: ReferenzGlossaryTerm }) {
     <article
       id={term.id}
       data-glossary-term={term.id}
-      className="methodik-metric-block scroll-mt-[calc(var(--methodik-sticky-top)+0.75rem)]"
+      className="methodik-metric-block"
     >
       <h4 className="methodik-metric-title">{term.title}</h4>
       <div className="mt-2.5 space-y-4">
