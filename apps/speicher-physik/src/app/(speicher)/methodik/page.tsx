@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { MethodikComputeVolumeDemo } from "@/components/methodik/MethodikComputeVolumeDemo";
 import { MethodikDocCard } from "@/components/methodik/MethodikDocCard";
@@ -61,12 +62,12 @@ export default function MethodikIndexPage() {
         <MethodikP>
           Die wissenschaftliche Datengrundlage, zeitliche Aufbereitung und
           Verwendung der PV-Erzeugungszeitreihen sind im Dokument{" "}
-          <a
+          <Link
             href="/methodik/pv-erzeugung"
             className="font-semibold text-accent underline underline-offset-4"
           >
             PV-Erzeugung und Wetterdaten
-          </a>{" "}
+          </Link>{" "}
           beschrieben.
         </MethodikP>
       </MethodikSection>

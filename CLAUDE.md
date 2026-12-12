@@ -71,12 +71,12 @@ Rules:
   before becoming production logic. Never hardcode official source URLs in apps, docs or PDFs.
 - No large refactors inside a local bug fix.
 
-## 5. Commands (verified 2026-12-11)
+## 5. Commands (verified 2026-12-12)
 
 ```bash
 npm install
 npm run dev:speicher-physik          # port 3001; dev:hub → port 3000
-npm test --workspace=apps/speicher-physik      # ~2 min, 116 files
+npm test --workspace=apps/speicher-physik      # ~2 min, 122 files
 npm test --workspace=apps/pvnavigator-web
 npm test --workspace=packages/pv-core          # same for pvgis-adapter, bdew-profile,
                                                # ev-profile, heatpump-profile, geocoding,
@@ -87,12 +87,31 @@ npx tsc --noEmit -p apps/speicher-physik
 ```
 
 - There is no root `test` script; `packages/pv-methodology` has no tests.
-- Dated observation (2026-12-11), not a permanent assumption — re-check when it matters: all
-  tests and the speicher-physik build passed; `tsc` reported errors in 2 test files
-  (`pvWeatherArtifact.test.ts`, `pvWeatherEquivalence.test.ts`); lint reported errors
-  (speicher-physik 18, pvnavigator-web 2). Do not fix pre-existing failures outside the
-  current task, but never introduce or ignore new ones; separate pre-existing from new
-  failures in reports.
+- Dated baseline (Batch I, 2026-12-12, on top of 26b68ee), not a permanent assumption — re-check
+  when it matters. Actual exit codes: `npm test` speicher-physik **0** (836 passed, 1 skipped,
+  122 files, ~140 s, no unhandled errors); `npm test` pvnavigator-web **0** (289 passed, 43 files);
+  `tsc --noEmit` **0** errors for both apps; ESLint 0 errors (warnings: speicher-physik 32,
+  pvnavigator-web 1); `next build` exit **0** for both apps. Builds ran in an isolated copy of the
+  working tree (dev servers were running) with `.env*` excluded and inert
+  `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` placeholders; no production Supabase
+  contact. Caveat: a stale `apps/*/.next/types/validator.ts` from an earlier build can make `tsc`
+  fail on a removed route until the next `next build` regenerates it (generated, untracked).
+- **Resolved (Batch H):** the former `[vitest-worker]: Timeout calling "onTaskUpdate"` came from
+  `src/lib/wwDeferredH25Fix.test.ts` running ~90 s without an event-loop macrotask turn, so
+  birpc's 60 s reply timeout expired. Fix is test-only: the file yields via `setImmediate` in the
+  report-only hooks `onProgress` / `onProfileComplete` and between long calls. **Rule for new long
+  tests:** any test whose CPU-bound work can exceed ~60 s without awaiting a timer/IO must yield
+  the same way. **Remaining safety margin:** the longest unbroken stretch is ~26 s (main physics
+  sweep, no hook inside it), so a machine >2× slower could still hit the RPC timeout.
+- **Release hygiene (Batch I):** `jsdom` (`^29.1.1`, resolved 29.1.1) is now a devDependency of
+  pvnavigator-web. The temporary visual-review page `day-chart-qa` was moved out of the routing
+  tree to `apps/speicher-physik/design-handoff/day-chart-qa/` (gitignored, kept locally); it is
+  absent from the build routes and manifests. Do not place QA pages under `src/app/`.
+- **Still open:** `data/wpuq/cohort.meta.json` `source` text differs from what the pack script
+  emits (data files are byte-identical; origin unverified); real-browser behaviour of the
+  2026-12 UI fixes is **not verified** (jsdom only; no browser-test tooling in the repo, none run).
+- Do not fix pre-existing failures outside the current task, but never introduce or ignore new
+  ones; separate pre-existing from new failures in reports.
 - Verification scope: documentation-only changes need document review and `git diff`, not
   builds or full suites. Local changes get targeted tests. Critical calculation changes get the
   full app suite plus affected packages' suites. Do not repeat expensive checks without a

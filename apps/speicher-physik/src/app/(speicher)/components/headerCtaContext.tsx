@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -21,6 +22,8 @@ type HeaderCtaContextValue = {
   reportActive: boolean;
   setReportActive: (active: boolean) => void;
   resetRef: MutableRefObject<(() => void) | null>;
+  /** Stable setter owned by the Provider; the only writer of resetRef. */
+  setReset: (fn: (() => void) | null) => void;
 };
 
 const HeaderCtaContext = createContext<HeaderCtaContextValue | null>(null);
@@ -29,22 +32,25 @@ const HeaderCtaContext = createContext<HeaderCtaContextValue | null>(null);
 export function useReportHeaderCta(reset: () => void, isReport: boolean) {
   const ctx = useContext(HeaderCtaContext);
   const setReportActive = ctx?.setReportActive;
-  const resetRef = ctx?.resetRef;
+  const setReset = ctx?.setReset;
 
   useEffect(() => {
-    if (!setReportActive || !resetRef) return;
+    if (!setReportActive || !setReset) return;
     setReportActive(isReport);
-    resetRef.current = isReport ? reset : null;
+    setReset(isReport ? reset : null);
     return () => {
       setReportActive(false);
-      resetRef.current = null;
+      setReset(null);
     };
-  }, [setReportActive, resetRef, isReport, reset]);
+  }, [setReportActive, setReset, isReport, reset]);
 }
 
 export function HeaderCtaProvider({ children }: { children: ReactNode }) {
   const [reportActive, setReportActive] = useState(false);
   const resetRef = useRef<(() => void) | null>(null);
+  const setReset = useCallback((fn: (() => void) | null) => {
+    resetRef.current = fn;
+  }, []);
 
   return (
     <HeaderCtaContext.Provider
@@ -52,6 +58,7 @@ export function HeaderCtaProvider({ children }: { children: ReactNode }) {
         reportActive,
         setReportActive,
         resetRef,
+        setReset,
       }}
     >
       {children}

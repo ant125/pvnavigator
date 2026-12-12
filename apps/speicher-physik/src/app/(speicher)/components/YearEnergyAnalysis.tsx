@@ -33,6 +33,9 @@ type LoadState =
   | { status: "error" }
   | { status: "ready"; summary: YearAnalysisSummary };
 
+/** A load state tagged with the calculation it belongs to. */
+type LoadedState = { calculationId: string; load: LoadState };
+
 export function YearEnergyAnalysis({
   calculationId,
   headingClassName,
@@ -44,23 +47,34 @@ export function YearEnergyAnalysis({
   note?: string | null;
   missingMessage?: string | null;
 }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [loaded, setLoaded] = useState<LoadedState>({
+    calculationId,
+    load: { status: "loading" },
+  });
   const generation = useRef(0);
+
+  // State left over from another calculation is never shown for this one:
+  // reset to loading while rendering (React's "adjust state on prop change"
+  // pattern) instead of calling setState inside the effect.
+  if (loaded.calculationId !== calculationId) {
+    setLoaded({ calculationId, load: { status: "loading" } });
+  }
+  const state: LoadState =
+    loaded.calculationId === calculationId ? loaded.load : { status: "loading" };
 
   useEffect(() => {
     const request = beginRequest(generation);
-    setState({ status: "loading" });
     watchRequest(
       runLatest(`year-analysis:${calculationId}`, request.token, () =>
         requestYearAnalysisSummary(calculationId),
       ),
       (next) => {
         if (!request.isCurrent() || next.status === "stale" || next.status === "aborted") return;
-        setState(next);
+        setLoaded({ calculationId, load: next });
       },
       () => {
         if (!request.isCurrent()) return;
-        setState({ status: "error" });
+        setLoaded({ calculationId, load: { status: "error" } });
       },
     );
     return request.release;

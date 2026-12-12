@@ -15,9 +15,9 @@ export function TrustpilotInvitation({ show, recordShown }: Props) {
   const [saveFailed, setSaveFailed] = useState(false);
   const shownRequested = useRef(false);
 
-  useEffect(() => {
-    if (!show) setVisible(false);
-  }, [show]);
+  // Latch: hiding is one-way. A later show=false→true must not bring a hidden invitation back.
+  // Adjusted during render (React-supported derived-state pattern) instead of in an effect.
+  if (!show && visible) setVisible(false);
 
   useEffect(() => {
     if (!visible || !recordShown || shownRequested.current) return;

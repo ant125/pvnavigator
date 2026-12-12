@@ -81,7 +81,7 @@ function buildWwPayload(profiles: ReturnType<typeof wwRow>[]) {
 function pendingOffsets(
   total: number,
   batchSize: number,
-  done: ReadonlySet<string>,
+  done: { has(id: string): boolean },
   ids: readonly string[],
 ): number[] {
   const pending: number[] = [];

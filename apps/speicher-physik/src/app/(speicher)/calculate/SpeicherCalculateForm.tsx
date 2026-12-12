@@ -194,20 +194,44 @@ export function SpeicherCalculateForm({
   fieldInputRefs,
   collectClientName = false,
 }: SpeicherCalculateFormProps) {
+  /*
+    The ref objects are created and owned by the parent and are handed to the
+    inputs as they are; only the property access moves out of the JSX.
+  */
+  const {
+    postalCode: postalCodeRef,
+    city: cityRef,
+    street: streetRef,
+    houseNumber: houseNumberRef,
+    clientGivenName: clientGivenNameRef,
+    clientFamilyName: clientFamilyNameRef,
+    annualConsumptionKwh: annualConsumptionKwhRef,
+  } = fieldInputRefs;
   const surfaces = surfacesOrDefault(formData);
   const [exactAnglesOpen, setExactAnglesOpen] = useState<boolean[]>(() =>
     surfaces.map(() => false)
   );
 
-  useEffect(() => {
-    setExactAnglesOpen((prev) => {
-      if (prev.length === surfaces.length) return prev;
-      if (prev.length < surfaces.length) {
-        return [...prev, ...Array(surfaces.length - prev.length).fill(false)];
-      }
-      return prev.slice(0, surfaces.length);
-    });
-  }, [surfaces.length]);
+  /*
+    The flags are positional (surfaces carry no identity). When the parent
+    changes the number of surfaces without going through addSurface or
+    removeSurface (reset, restored draft), the list is resized during render,
+    the documented way to derive state from props: React re-renders at once,
+    so no frame shows stale flags and a flag cut off by a shrink cannot return
+    when the list grows again.
+  */
+  if (exactAnglesOpen.length !== surfaces.length) {
+    setExactAnglesOpen(
+      exactAnglesOpen.length < surfaces.length
+        ? [
+            ...exactAnglesOpen,
+            ...Array<boolean>(surfaces.length - exactAnglesOpen.length).fill(
+              false
+            ),
+          ]
+        : exactAnglesOpen.slice(0, surfaces.length)
+    );
+  }
 
   /*
     Unlocking moves the caret into the first field. Without it the submit
@@ -218,8 +242,8 @@ export function SpeicherCalculateForm({
   useEffect(() => {
     if (locked || !focusFirstFieldRef.current) return;
     focusFirstFieldRef.current = false;
-    fieldInputRefs.postalCode.current?.focus({ preventScroll: true });
-  }, [locked, fieldInputRefs]);
+    postalCodeRef.current?.focus({ preventScroll: true });
+  }, [locked, postalCodeRef]);
 
   const updateSurface = (
     planeIndex: number,
@@ -356,7 +380,7 @@ export function SpeicherCalculateForm({
                 PLZ *
               </label>
               <input
-                ref={fieldInputRefs.postalCode}
+                ref={postalCodeRef}
                 id="postalCode"
                 type="text"
                 inputMode="numeric"
@@ -384,7 +408,7 @@ export function SpeicherCalculateForm({
                 Ort *
               </label>
               <input
-                ref={fieldInputRefs.city}
+                ref={cityRef}
                 id="city"
                 type="text"
                 autoComplete="address-level2"
@@ -411,7 +435,7 @@ export function SpeicherCalculateForm({
                 Straße *
               </label>
               <input
-                ref={fieldInputRefs.street}
+                ref={streetRef}
                 id="street"
                 type="text"
                 autoComplete="street-address"
@@ -437,7 +461,7 @@ export function SpeicherCalculateForm({
                 Nr. *
               </label>
               <input
-                ref={fieldInputRefs.houseNumber}
+                ref={houseNumberRef}
                 id="houseNumber"
                 type="text"
                 autoComplete="off"
@@ -470,7 +494,7 @@ export function SpeicherCalculateForm({
                   Kunde, Vorname *
                 </label>
                 <input
-                  ref={fieldInputRefs.clientGivenName}
+                  ref={clientGivenNameRef}
                   id="clientGivenName"
                   type="text"
                   autoComplete="off"
@@ -497,7 +521,7 @@ export function SpeicherCalculateForm({
                   Kunde, Nachname *
                 </label>
                 <input
-                  ref={fieldInputRefs.clientFamilyName}
+                  ref={clientFamilyNameRef}
                   id="clientFamilyName"
                   type="text"
                   autoComplete="off"
@@ -745,7 +769,7 @@ export function SpeicherCalculateForm({
               )}
             >
               <input
-                ref={fieldInputRefs.annualConsumptionKwh}
+                ref={annualConsumptionKwhRef}
                 id="annualConsumptionKwh"
                 name="annualConsumptionKwh"
                 {...quantityInputProps("numeric")}

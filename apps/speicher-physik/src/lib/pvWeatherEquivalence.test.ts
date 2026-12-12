@@ -69,8 +69,8 @@ function expectSame(actual: unknown, expected: unknown, path = "$"): void {
 
 const source = productionSeries();
 const stored = decodePvWeather(encodePvWeather(source).bytes);
-const originalPv = (year: number) => source.seriesByYear[year];
-const restoredPv = (year: number) => stored.seriesByYear[year];
+const originalPv = (year: number) => [...source.seriesByYear[year]];
+const restoredPv = (year: number) => [...stored.seriesByYear[year]];
 
 describe("stored PV weather stays numerically identical", () => {
   it("keeps an already expanded series unchanged", () => {

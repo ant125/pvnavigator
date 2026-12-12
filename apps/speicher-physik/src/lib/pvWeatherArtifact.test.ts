@@ -77,8 +77,9 @@ describe("pv weather artifact", () => {
       decodePvWeather(encoded.bytes, { sha256: "a".repeat(64) }),
     ).toThrow(PvWeatherFormatError);
     const broken = capture();
-    broken.seriesByYear[2010] = broken.seriesByYear[2010].slice();
-    broken.seriesByYear[2010][10] = Number.NaN;
+    const corrupted = broken.seriesByYear[2010].slice();
+    corrupted[10] = Number.NaN;
+    broken.seriesByYear[2010] = corrupted;
     expect(() => encodePvWeather(broken)).toThrow(PvWeatherFormatError);
   });
 });

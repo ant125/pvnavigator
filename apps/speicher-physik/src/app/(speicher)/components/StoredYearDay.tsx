@@ -30,18 +30,51 @@ type ContextPhase =
   | { status: "error" }
   | { status: "ready"; context: StoredYearContext };
 
-export function StoredYearDay({
-  calculationId,
-  headingClassName,
-  fallback,
-  capacityLabel = "technische Speichergrenze",
-  citationNumbers = null,
-}: {
+type StoredYearDayProps = {
   calculationId: string;
   headingClassName: string;
   fallback: ReactNode;
   capacityLabel?: string;
   citationNumbers?: Readonly<Record<string, number>> | null;
+};
+
+type RequestGeneration = { current: number };
+
+/**
+ * All per-calculation state lives in the inner component, which is remounted
+ * through `key` whenever `calculationId` changes. A new calculation therefore
+ * starts from the initial state in its very first render, instead of one
+ * render that still shows the previous calculation.
+ *
+ * The request generation counters stay in this wrapper. `runLatest` compares
+ * tokens per request group across instances; counters that restart at zero in
+ * every remount would reuse tokens, and a superseded queued request of an
+ * earlier mount of the same calculation would no longer be recognised as stale.
+ */
+export function StoredYearDay(props: StoredYearDayProps) {
+  const contextGeneration = useRef(0);
+  const dayGeneration = useRef(0);
+  return (
+    <StoredYearDayInner
+      key={props.calculationId}
+      {...props}
+      contextGeneration={contextGeneration}
+      dayGeneration={dayGeneration}
+    />
+  );
+}
+
+function StoredYearDayInner({
+  calculationId,
+  headingClassName,
+  fallback,
+  capacityLabel = "technische Speichergrenze",
+  citationNumbers = null,
+  contextGeneration,
+  dayGeneration,
+}: StoredYearDayProps & {
+  contextGeneration: RequestGeneration;
+  dayGeneration: RequestGeneration;
 }) {
   const [phase, setPhase] = useState<ContextPhase>({ status: "pending" });
   const [visibleMonth, setVisibleMonth] = useState(6);
@@ -50,18 +83,9 @@ export function StoredYearDay({
   const [dayLoading, setDayLoading] = useState(false);
   const [dayError, setDayError] = useState(false);
   const cacheRef = useRef(new Map<string, StoredYearDayData>());
-  const contextGeneration = useRef(0);
-  const dayGeneration = useRef(0);
 
   useEffect(() => {
     const request = beginRequest(contextGeneration);
-    cacheRef.current = new Map();
-    setPhase({ status: "pending" });
-    setVisibleMonth(6);
-    setSelected({ month: 6, day: 20 });
-    setDay(null);
-    setDayLoading(false);
-    setDayError(false);
     watchRequest(
       runLatest(`year-context:${calculationId}`, request.token, () =>
         requestStoredYearContext(calculationId),
@@ -77,7 +101,7 @@ export function StoredYearDay({
       },
     );
     return request.release;
-  }, [calculationId]);
+  }, [calculationId, contextGeneration]);
 
   const context = phase.status === "ready" ? phase.context : null;
 
@@ -120,7 +144,7 @@ export function StoredYearDay({
       },
     );
     return request.release;
-  }, [calculationId, context, selected.month, selected.day]);
+  }, [calculationId, context, selected.month, selected.day, dayGeneration]);
 
   if (phase.status === "pending" || phase.status === "legacy") return fallback;
   if (phase.status === "error") {

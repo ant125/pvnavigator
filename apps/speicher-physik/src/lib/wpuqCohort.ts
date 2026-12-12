@@ -33,7 +33,7 @@ function resolveWpuqDir(): string {
     }
   }
   throw new Error(
-    "WPuQ cohort pack not found (data/wpuq/cohort.meta.json + cohort.f64le). Run apps/speicher-physik/scripts/packWpuqCohort.cjs."
+    "WPuQ cohort pack not found (data/wpuq/cohort.meta.json + cohort.f64le). Run apps/speicher-physik/scripts/packWpuqCohort.mjs."
   );
 }
 

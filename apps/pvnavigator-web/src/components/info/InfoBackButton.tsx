@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
+
 import { shouldReturnToPreviousPage } from "@/lib/infoBack";
 
 export function InfoBackButton() {
   return (
-    <a
+    <Link
       href="/"
       className="hub-back hub-quiet-link"
       aria-label="Zurück"
@@ -22,6 +24,6 @@ export function InfoBackButton() {
       }}
     >
       ← Zurück
-    </a>
+    </Link>
   );
 }

@@ -4,11 +4,13 @@
  * production asset. Does not regenerate or modify research JSON.
  *
  * Run from repo root:
- *   node apps/speicher-physik/scripts/packWwRobustnessCohort.cjs
+ *   node apps/speicher-physik/scripts/packWwRobustnessCohort.mjs
  */
-const fs = require("fs");
-const path = require("path");
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..", "..", "..");
 const srcDir = path.join(root, "research/wpuq/processed/robustness");
 const indexPath = path.join(srcDir, "index.json");

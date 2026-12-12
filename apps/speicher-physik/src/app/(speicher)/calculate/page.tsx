@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useCallback,
+  useMemo,
   type RefObject,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -218,18 +219,22 @@ export default function SpeicherCalculatePage({
   const clientFamilyNameInputRef = useRef<HTMLInputElement | null>(null);
   const annualConsumptionInputRef = useRef<HTMLInputElement | null>(null);
 
-  const fieldInputRefs: Record<
-    (typeof FOCUS_FIELD_ORDER)[number],
-    RefObject<HTMLInputElement | null>
-  > = {
-    postalCode: postalCodeInputRef,
-    city: cityInputRef,
-    street: streetInputRef,
-    houseNumber: houseNumberInputRef,
-    clientGivenName: clientGivenNameInputRef,
-    clientFamilyName: clientFamilyNameInputRef,
-    annualConsumptionKwh: annualConsumptionInputRef,
-  };
+  // Every member is a stable useRef object, so the aggregate is created once
+  // and keeps its identity across renders.
+  const fieldInputRefs = useMemo<
+    Record<(typeof FOCUS_FIELD_ORDER)[number], RefObject<HTMLInputElement | null>>
+  >(
+    () => ({
+      postalCode: postalCodeInputRef,
+      city: cityInputRef,
+      street: streetInputRef,
+      houseNumber: houseNumberInputRef,
+      clientGivenName: clientGivenNameInputRef,
+      clientFamilyName: clientFamilyNameInputRef,
+      annualConsumptionKwh: annualConsumptionInputRef,
+    }),
+    []
+  );
 
   const clearFieldError = (field: SpeicherFieldErrorKey) => {
     setFieldErrors((prev) => {
@@ -364,7 +369,7 @@ export default function SpeicherCalculatePage({
     });
 
     return () => cancelAnimationFrame(scrollFrame);
-  }, [errors, notice, fieldErrors, formLocked]);
+  }, [errors, notice, fieldErrors, formLocked, fieldInputRefs]);
 
   const runDeferredRobustness = useCallback(
     async (args: {

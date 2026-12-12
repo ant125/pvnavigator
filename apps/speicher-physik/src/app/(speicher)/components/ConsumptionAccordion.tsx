@@ -200,7 +200,7 @@ export function ConsumptionAccordion() {
 
           <div className="p-4 rounded-lg bg-slate-800/50 border border-slate-700/30">
             <p className="text-slate-200 font-medium">
-              „Die Kurve wird nicht verändert – sie wird skaliert."
+              „Die Kurve wird nicht verändert – sie wird skaliert.&quot;
             </p>
             <p className="text-slate-400 text-xs mt-2">
               Das bedeutet: Wir verwenden standardisierte Lastprofile und passen sie
@@ -224,14 +224,14 @@ export function ConsumptionAccordion() {
           </p>
 
           <p>
-            Die entscheidende Frage ist daher nicht „Wie viel verbrauchen Sie im Jahr?",
+            Die entscheidende Frage ist daher nicht „Wie viel verbrauchen Sie im Jahr?&quot;,
             sondern:
           </p>
 
           <div className="p-4 rounded-lg bg-green-500/5 border border-green-500/20 transition-all duration-200 hover:bg-[#131A23] hover:border-white/10 hover:-translate-y-1 hover:shadow-lg">
             <p className="text-slate-200 font-medium">
               „Wie groß ist die zeitliche Überlappung zwischen Ihrer PV-Erzeugung
-              und Ihrem Verbrauch?"
+              und Ihrem Verbrauch?&quot;
             </p>
           </div>
 

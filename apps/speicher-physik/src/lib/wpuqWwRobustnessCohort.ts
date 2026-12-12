@@ -40,7 +40,7 @@ function resolveWwRobustnessDir(): string {
     }
   }
   throw new Error(
-    "WW robustness pack not found (data/wpuq/ww-robustness.meta.json + ww-robustness.f64le). Run apps/speicher-physik/scripts/packWwRobustnessCohort.cjs."
+    "WW robustness pack not found (data/wpuq/ww-robustness.meta.json + ww-robustness.f64le). Run apps/speicher-physik/scripts/packWwRobustnessCohort.mjs."
   );
 }
 

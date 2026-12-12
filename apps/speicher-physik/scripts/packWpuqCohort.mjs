@@ -4,11 +4,13 @@
  * production asset. Does not modify research files.
  *
  * Run from repo root:
- *   node apps/speicher-physik/scripts/packWpuqCohort.cjs
+ *   node apps/speicher-physik/scripts/packWpuqCohort.mjs
  */
-const fs = require("fs");
-const path = require("path");
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..", "..", "..");
 const srcDir = path.join(
   root,

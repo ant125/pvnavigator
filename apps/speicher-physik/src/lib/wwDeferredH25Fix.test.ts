@@ -1,3 +1,4 @@
+import { setImmediate as nextMacrotask } from "node:timers/promises";
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import {
   DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
@@ -87,6 +88,23 @@ const HP_ANNUAL = 3000;
 const YEARS = DEFAULT_MULTI_YEAR_YEARS;
 const BATTERY_SIZES = DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH;
 
+/**
+ * Test-infrastructure only; no effect on any simulated value.
+ *
+ * The simulation is `async` but only ever awaits already-resolved promises, so
+ * it never returns control to the Node.js event loop. The Vitest worker talks
+ * to the main process over birpc, which arms a 60 s timeout per call and can
+ * only read the reply on a macrotask turn. A file that runs ~90 s without one
+ * therefore fails with `Timeout calling "onTaskUpdate"`, although every test
+ * passes. Handing a macrotask turn back at the progress hooks that the
+ * production code already exposes (`onProgress`, `onProfileComplete`) and
+ * between the long calls below lets pending RPC replies and timers run.
+ * Hooks are awaited, report-only and receive no data that feeds the physics.
+ */
+const yieldToEventLoop = async (): Promise<void> => {
+  await nextMacrotask();
+};
+
 describe("shared H25 pipeline builder", () => {
   it("matches package builders for dynamized and undynamized tokens", () => {
     for (const year of YEARS) {
@@ -168,6 +186,7 @@ describe("deferred WW H25 pipeline wiring", () => {
       years: YEARS,
       batterySizes: [...BATTERY_SIZES],
       householdRobustness: "separate",
+      onProgress: yieldToEventLoop,
     });
     expect(main.householdLoadPipeline).toBe(HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1);
     expect(main.robustnessContinuation?.householdLoadPipeline).toBe(
@@ -175,6 +194,7 @@ describe("deferred WW H25 pipeline wiring", () => {
     );
     expect(main.wasserWasserRobustness).toBeNull();
 
+    await yieldToEventLoop();
     const computed = await computeRobustnessBatchWindow({
       input: baseInput(),
       snapshot: {
@@ -224,9 +244,11 @@ describe("deferred WW H25 pipeline wiring", () => {
       years: [2019],
       batterySizes: [5, 10, 15],
       householdRobustness: "separate",
+      onProgress: yieldToEventLoop,
     });
     expect(main.householdLoadPipeline).toBe(HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED);
 
+    await yieldToEventLoop();
     const computed = await computeRobustnessBatchWindow({
       input: baseInput(),
       snapshot: {
@@ -369,6 +391,7 @@ describe("WW deferred H25 fix numerical audit (full sweep)", () => {
         years: YEARS,
         batterySizes: [...BATTERY_SIZES],
         householdRobustness: "included",
+        onProgress: yieldToEventLoop,
       });
       expect(haupt.householdLoadPipeline).toBe(
         HOUSEHOLD_LOAD_PIPELINE_DYNAMIZED_V1
@@ -393,12 +416,14 @@ describe("WW deferred H25 fix numerical audit (full sweep)", () => {
 
       const buggyProfiles = await simulateWpuqWasserWasserRobustness({
         ...shared,
+        onProfileComplete: yieldToEventLoop,
         getHouseholdForYear: (year) =>
           // Pre-fix deferred WW: package default without Dynamisierung.
           createUserLoadProfile15MinForYear(HOUSE_ANNUAL, year),
       });
       const fixedProfiles = await simulateWpuqWasserWasserRobustness({
         ...shared,
+        onProfileComplete: yieldToEventLoop,
         getHouseholdForYear: (year) =>
           buildHouseholdLoadForPipeline({
             annualConsumptionKWh: HOUSE_ANNUAL,

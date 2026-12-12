@@ -11,8 +11,57 @@ import {
   storedSolarCacheKey,
   type SolarRadiationShares,
   type StoredSolarDay,
+  type StoredSolarSession,
 } from "@/lib/storedSolarDay";
 import { beginRequest, runLatest, watchRequest } from "@/lib/yearEnergyAnalysis";
+
+type SolarRequest = {
+  calculationId: string;
+  weatherYear: number;
+  month: number;
+  day: number;
+};
+
+type SolarView = {
+  request: SolarRequest;
+  session: StoredSolarSession;
+  status: "loading" | "ready" | "absent" | "error";
+  solarDay: StoredSolarDay | null;
+};
+
+/**
+ * Maps a request identity to the view it starts in. The session (cache and
+ * absent flag) belongs to one calculation; the cache additionally belongs to
+ * one weather year, because its keys are month and day only. The previous view
+ * is never carried over into a different identity.
+ */
+function startView(previous: SolarView | null, request: SolarRequest): SolarView {
+  let session: StoredSolarSession;
+  if (!previous || previous.request.calculationId !== request.calculationId) {
+    session = createStoredSolarSession();
+  } else if (previous.request.weatherYear !== request.weatherYear) {
+    session = { absent: previous.session.absent, cache: new Map() };
+  } else {
+    session = previous.session;
+  }
+  const lookup = lookupStoredSolarDay(session, request.month, request.day);
+  if (lookup.action === "absent") {
+    return { request, session, status: "absent", solarDay: null };
+  }
+  if (lookup.action === "cached") {
+    return { request, session, status: "ready", solarDay: lookup.day };
+  }
+  return { request, session, status: "loading", solarDay: null };
+}
+
+function sameRequest(a: SolarRequest, b: SolarRequest): boolean {
+  return (
+    a.calculationId === b.calculationId &&
+    a.weatherYear === b.weatherYear &&
+    a.month === b.month &&
+    a.day === b.day
+  );
+}
 
 export function SolarConditions({
   calculationId,
@@ -25,33 +74,27 @@ export function SolarConditions({
   month: number;
   day: number;
 }) {
-  const sessionRef = useRef(createStoredSolarSession());
-  const boundCalculationId = useRef(calculationId);
   const generation = useRef(0);
-  const [status, setStatus] = useState<"loading" | "ready" | "absent" | "error">(
-    "loading",
+  const [stored, setStored] = useState<SolarView>(() =>
+    startView(null, { calculationId, weatherYear, month, day }),
   );
-  const [solarDay, setSolarDay] = useState<StoredSolarDay | null>(null);
+
+  // The view is derived from the request identity during render, so no frame
+  // ever shows data, an error or an absent note of a different identity.
+  let view = stored;
+  if (!sameRequest(stored.request, { calculationId, weatherYear, month, day })) {
+    view = startView(stored, { calculationId, weatherYear, month, day });
+    setStored(view);
+  }
+  const { status, solarDay } = view;
+  const needsRequest = status === "loading";
 
   useEffect(() => {
-    if (boundCalculationId.current !== calculationId) {
-      boundCalculationId.current = calculationId;
-      sessionRef.current = createStoredSolarSession();
-    }
-    const session = sessionRef.current;
-    const lookup = lookupStoredSolarDay(session, month, day);
-    if (lookup.action === "absent") {
-      setStatus("absent");
-      setSolarDay(null);
-      return;
-    }
-    if (lookup.action === "cached") {
-      setSolarDay(lookup.day);
-      setStatus("ready");
-      return;
-    }
+    if (!needsRequest) return;
+    const identity: SolarRequest = { calculationId, weatherYear, month, day };
     const request = beginRequest(generation);
-    setStatus("loading");
+    const settle = (change: (current: SolarView) => SolarView) =>
+      setStored((current) => (sameRequest(current.request, identity) ? change(current) : current));
     watchRequest(
       runLatest(`solar:${calculationId}`, request.token, () =>
         requestStoredSolarDay(calculationId, { weatherYear, month, day }),
@@ -59,28 +102,36 @@ export function SolarConditions({
       (next) => {
         if (!request.isCurrent() || next.status === "stale" || next.status === "aborted") return;
         if (next.status === "missing") {
-          session.absent = true;
-          setSolarDay(null);
-          setStatus("absent");
+          settle((current) => ({
+            ...current,
+            session: { absent: true, cache: current.session.cache },
+            status: "absent",
+            solarDay: null,
+          }));
           return;
         }
         if (next.status === "error") {
-          setSolarDay(null);
-          setStatus("error");
+          settle((current) => ({ ...current, status: "error", solarDay: null }));
           return;
         }
-        session.cache.set(storedSolarCacheKey(month, day), next.day);
-        setSolarDay(next.day);
-        setStatus("ready");
+        settle((current) => {
+          const cache = new Map(current.session.cache);
+          cache.set(storedSolarCacheKey(month, day), next.day);
+          return {
+            ...current,
+            session: { absent: current.session.absent, cache },
+            status: "ready",
+            solarDay: next.day,
+          };
+        });
       },
       () => {
         if (!request.isCurrent()) return;
-        setSolarDay(null);
-        setStatus("error");
+        settle((current) => ({ ...current, status: "error", solarDay: null }));
       },
     );
     return request.release;
-  }, [calculationId, weatherYear, month, day]);
+  }, [calculationId, weatherYear, month, day, needsRequest]);
 
   if (status === "absent") {
     return (
