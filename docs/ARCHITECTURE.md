@@ -53,6 +53,10 @@ pvnavigator/
 │
 ├── packages/
 │   ├── pv-core/                # Pure physics & battery math
+│   ├── energy-simulation/      # Shared scenario preparation (PV, load, EV wiring) → pv-core kernel;
+│   │                           #   operating-year ledger; PV weather codec (subpath /pvWeather)
+│   ├── energy-economics/       # Speicherwert benefit from the ledger (no physics)
+│   ├── speicherwert-store/     # Speicherwert persistence (B9): job input, ledger codec/validation, RPC flow
 │   ├── pvgis-adapter/          # PVGIS normalization
 │   ├── bdew-profile/           # Load profiles
 │   ├── geocoding/              # Address / geocoding
@@ -331,4 +335,5 @@ Wasser/Wasser heating-only is unsupported. Robustness JSON under
 |---|---|
 | [`docs/internal/speicher-physics-model.md`](internal/speicher-physics-model.md) | Canonical implemented physics of SpeicherGrenze |
 | [Load Profile Scaling Principle](internal/speicher-physics-model.md#load-profile-scaling-principle) | Annual kWh sets energy volume; the selected profile sets only the 15-minute temporal shape |
+| [`docs/internal/speicherwert-model.md`](internal/speicherwert-model.md) | Speicherwert specification (financial storage benefit). Engine, economics and persistence (local migration only) implemented in packages; **no app, UI or production rollout**; open decisions listed in §9 |
 | [`docs/physics-model.md`](physics-model.md) | Former public simplified methodology (superseded by `/methodik`) |

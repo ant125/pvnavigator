@@ -242,18 +242,25 @@ export async function POST(request: Request): Promise<Response> {
         });
       })
         .then(async ({ payload, yearSeries, solarDays, pvWeather }) => {
+          // The PV profile is kept for every completed calculation: the
+          // robustness continuation reads it, and Speicherwert v1 accepts a
+          // source calculation only with its stored PV. A failed encode or
+          // store does not withhold the report; that calculation then needs
+          // a new run before Speicherwert can use it.
           let encodedPvWeather: ReturnType<typeof encodePvWeather> | null = null;
-          if (payload.robustnessContinuation && pvWeather) {
+          if (pvWeather) {
             try {
               encodedPvWeather = encodePvWeather(pvWeather);
-              payload.robustnessContinuation = {
-                ...payload.robustnessContinuation,
-                pvWeatherFormat: encodedPvWeather.formatVersion,
-                pvWeatherSha256: encodedPvWeather.sha256,
-              };
             } catch (error) {
               console.error("PV weather encode failed", error);
             }
+          }
+          if (payload.robustnessContinuation && encodedPvWeather) {
+            payload.robustnessContinuation = {
+              ...payload.robustnessContinuation,
+              pvWeatherFormat: encodedPvWeather.formatVersion,
+              pvWeatherSha256: encodedPvWeather.sha256,
+            };
           }
           // Only a successful run reaches the record step; a failed run never
           // pins the free address or consumes a subscription address.

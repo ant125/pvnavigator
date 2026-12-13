@@ -1,0 +1,27 @@
+{
+  "name": "@energy-simulation/core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./scenario/*": "./src/scenario/*.ts",
+    "./zeroStorageBaseline": "./src/zeroStorageBaseline.ts",
+    "./pvWeather": "./src/pvWeather/index.ts",
+    "./pvWeatherFormat": "./src/pvWeather/format.ts"
+  },
+  "dependencies": {
+    "@bdew-profile/loader": "*",
+    "@ev-profile/loader": "*",
+    "@heatpump-profile/loader": "*",
+    "@pv-core/calculations": "*",
+    "@pvgis-adapter/core": "*"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.5"
+  }
+}

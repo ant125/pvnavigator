@@ -20,6 +20,16 @@ import {
 import { calculateEigenverbrauch } from "./eigenverbrauch";
 import { expectedStepsPerYearForTimeStepHours } from "./quarterHourGrid";
 
+/**
+ * Version of the 0 kWh baseline rule for EV-first PV-surplus charging:
+ * `SC0 = Σ min(pv, load − evGridOnly)` per step (grid-only EV top-up is
+ * entirely grid import). The legacy rule `Σ min(pv, load)` is v1. Other EV
+ * modes never differed between v1 and v2 and carry no marker.
+ * Independent of `BATTERY_MODEL_VERSION`, which this rule does not change.
+ */
+export const ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY =
+  "zero-storage-baseline/v2" as const;
+
 /** Inclusive start of the physical weather-year reference period (PVGIS-SARAH2). */
 export const DEFAULT_MULTI_YEAR_START = 2006;
 /** Inclusive end of the physical weather-year reference period (PVGIS-SARAH2). */
@@ -236,6 +246,11 @@ export type PhysicalKernelResult = PhysicalKernelAggregates & {
   yearly: Record<number, Record<number, number>>;
   years: PhysicalKernelYearResult[];
   batteryModelVersion: typeof BATTERY_MODEL_VERSION;
+  /**
+   * Present only when `getEvGridOnlyForYear` was supplied, i.e. the
+   * baseline above was computed with the EV-first grid-only rule.
+   */
+  zeroStorageBaselineVersion?: typeof ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY;
 };
 
 export type RunPhysicalKernelParams = {
@@ -456,6 +471,34 @@ function applyStorageFirstToBattery(
   return { homeKwh: surplus + grid, surplusKwh: surplus, gridKwh: grid };
 }
 
+/**
+ * 0 kWh self-consumption when part of the load must stay on the grid
+ * (EV-first PV-surplus top-up). Per step PV serves only `load − evGridOnly`,
+ * with the same bounds check and subtraction as the battery run
+ * (`calculateBatterySimulation`), so baseline and battery rows share one
+ * grid-only convention. The top-up therefore appears entirely in baseline
+ * grid import (`load − SC0`), and PV it no longer serves is exported.
+ */
+function selfConsumptionExcludingGridOnly(
+  loadKwh: readonly number[],
+  pvKwh: readonly number[],
+  evGridOnlyKwh: readonly number[],
+  steps: number
+): number {
+  if (evGridOnlyKwh.length !== steps) {
+    throw new Error("evGridOnlyKwh length must match the simulation");
+  }
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const evGrid = evGridOnlyKwh[i];
+    if (!(evGrid >= -1e-9) || evGrid > loadKwh[i] + 1e-6) {
+      throw new Error(`evGridOnlyKwh[${i}] is outside the step load`);
+    }
+    sum += Math.min(pvKwh[i], loadKwh[i] - evGrid);
+  }
+  return sum;
+}
+
 function residualWithoutStorage(
   pvKwh: readonly number[],
   loadKwh: readonly number[]
@@ -586,7 +629,20 @@ export function runPhysicalKernel(
 
     const loadSum = sumFinite(loadKwhYear);
     const pvSum = sumFinite(pvProfile);
-    let ev0 = calculateEigenverbrauch(loadKwhYear, pvProfile);
+    // Read once per weather year: the same grid-only slice applies to the
+    // 0 kWh baseline and to every battery size.
+    const evGridOnlyKwh = params.getEvGridOnlyForYear?.(year);
+    // EV-first PV-surplus: the grid-only EV top-up stays on the grid in the
+    // baseline too, exactly as in the battery runs (battery.ts). Without it
+    // the baseline used to serve that slice from PV.
+    let ev0 = evGridOnlyKwh
+      ? selfConsumptionExcludingGridOnly(
+          loadKwhYear,
+          pvProfile,
+          evGridOnlyKwh,
+          stepsPerYear
+        )
+      : calculateEigenverbrauch(loadKwhYear, pvProfile);
     let evHomeWithoutStorageKwh: number | undefined;
     let evSurplusWithoutStorageKwh: number | undefined;
     let evGridWithoutStorageKwh: number | undefined;
@@ -630,7 +686,6 @@ export function runPhysicalKernel(
     for (const size of batterySizes) {
       const collectHourlyForSize =
         includeHourly && hourlySizeSet.has(size);
-      const evGridOnlyKwh = params.getEvGridOnlyForYear?.(year);
       const result = calculateBatterySimulation(
         loadKwhYear,
         pvProfile,
@@ -891,6 +946,9 @@ export function runPhysicalKernel(
         }
       : {}),
     batteryModelVersion: BATTERY_MODEL_VERSION,
+    ...(params.getEvGridOnlyForYear
+      ? { zeroStorageBaselineVersion: ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY }
+      : {}),
   };
 
   return kernel;

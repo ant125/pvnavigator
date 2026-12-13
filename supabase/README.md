@@ -165,6 +165,49 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/trustpilot_invitation.sql
 ```
 
+## Speicherwert jobs (`migrations/20261213120000_speicherwert_jobs.sql`)
+
+**Local only (B9, 2026-12-13). Not applied in production; no rollout approved.**
+Applied locally with `supabase migration up --local` (no reset). It adds three
+private tables (`speicherwert_jobs`, `speicherwert_ledger_years`,
+`speicherwert_pricings`) and eight `SECURITY DEFINER` functions:
+
+- five authoritative writes (`create_speicherwert_job`,
+  `store_speicherwert_ledger_header`, `store_speicherwert_ledger_year`,
+  `finalize_speicherwert_job`, `store_speicherwert_pricing`): EXECUTE for
+  `service_role` only, explicit `p_user_id` verified by the server from the
+  session, ownership checked against it. Browser credentials (user JWT, anon)
+  get `permission denied`;
+- three owner reads (`load_speicherwert_job`, `load_speicherwert_ledger`,
+  `load_speicherwert_pricings`): EXECUTE for `authenticated` only, scoped by
+  `auth.uid()`.
+
+A job requires the source calculation's stored PV profile
+(`private.calculation_pv_weather`); without it creation fails with
+`PVN_SPEICHERWERT_SOURCE_PV_MISSING`. Existing tables, rows, grants and
+policies are not changed. Every Speicherwert row is removed with its source
+calculation (`ON DELETE CASCADE`). Specification:
+`docs/internal/speicherwert-model.md` §8c.
+
+Rollout prerequisite (not done): the Speicherwert server needs the project's
+service-role key as a server-only environment variable; it must never reach a
+browser bundle.
+
+Local re-apply after an in-place edit of this migration (local stack only, no
+reset): drop the Speicherwert functions and tables, delete version
+`20261213120000` from `supabase_migrations.schema_migrations`, then
+`supabase migration up --local`.
+
+```bash
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_jobs.sql
+npm test --workspace=packages/speicherwert-store   # includes the local API test
+```
+
+The local API test reads the local service-role key from
+`supabase status -o env` at run time (never printed or stored) and refuses
+any URL other than `http://127.0.0.1:54321`.
+
 ## Local development: local Supabase stack
 
 Local work never touches the hosted project. `config.toml` describes a local stack

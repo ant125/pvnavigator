@@ -27,6 +27,11 @@ import {
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V2,
 } from "@/lib/persistCompletedCalculation";
 import type { SizingMethodology } from "@/lib/speicherRecommendation";
+import {
+  ZeroStorageBaselineError,
+  readZeroStorageBaselineVersion,
+  type ZeroStorageBaselineVersion,
+} from "@/lib/zeroStorageBaseline";
 
 export type HistoricalSpeicherReportInput = {
   surfaces: PvSurfaceInput[];
@@ -73,6 +78,13 @@ export type HistoricalSpeicherReport = {
    * historical undynamized series. This read does not rerun the simulation.
    */
   householdLoadPipeline: HouseholdLoadPipeline;
+  /**
+   * 0 kWh baseline rule (`zero_storage_baseline_version`). Present only on
+   * EV-first PV-Überschussladen snapshots written after the marker existed.
+   * Older snapshots omit it and stay readable; an unknown value makes the
+   * row incompatible.
+   */
+  zeroStorageBaselineVersion?: ZeroStorageBaselineVersion;
   /**
    * free | paid as decided on the server when the row was recorded;
    * legacy for rows created before the access rules (never re-marked).
@@ -365,6 +377,17 @@ export function parseHistoricalSpeicherReport(
       ? "dc-full-cycles"
       : "legacy-plateau";
   const dayProfiles = parseDayProfiles(row.result_snapshot.dayProfiles);
+  let zeroStorageBaselineVersion: ZeroStorageBaselineVersion | null;
+  try {
+    zeroStorageBaselineVersion = readZeroStorageBaselineVersion(
+      row.result_snapshot,
+    );
+  } catch (error) {
+    if (error instanceof ZeroStorageBaselineError) {
+      return incompatibleFromRow(row);
+    }
+    throw error;
+  }
 
   const heatPump = isRecord(row.result_snapshot.heatPump)
     ? (row.result_snapshot.heatPump as HeatPumpCalculationMeta)
@@ -436,6 +459,7 @@ export function parseHistoricalSpeicherReport(
       householdLoadPipeline: readHouseholdLoadPipeline(
         row.result_snapshot.householdLoadPipeline
       ),
+      ...(zeroStorageBaselineVersion ? { zeroStorageBaselineVersion } : {}),
     },
   };
 }

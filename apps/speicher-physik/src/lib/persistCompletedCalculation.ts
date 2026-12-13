@@ -8,6 +8,7 @@ import {
 import { deriveSpeicherBusinessMetrics } from "@/lib/deriveSpeicherBusinessMetrics";
 import type { FrozenReportAttribution } from "@/lib/reportAttribution";
 import { requireHouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import { ZERO_STORAGE_BASELINE_SNAPSHOT_KEY } from "@/lib/zeroStorageBaseline";
 import {
   PLANNING_REMAINING_CAPACITY_FRACTION,
   SIZING_RULE_DC_FULL_CYCLES,
@@ -162,6 +163,12 @@ export function mapCompletedCalculation(args: {
         payload.householdLoadPipeline
       ),
       ...(payload.dayProfiles ? { dayProfiles: payload.dayProfiles } : {}),
+      ...(payload.zeroStorageBaselineVersion
+        ? {
+            [ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]:
+              payload.zeroStorageBaselineVersion,
+          }
+        : {}),
     }),
     input_schema_version: SPEICHER_GRENZE_INPUT_SCHEMA_VERSION,
     result_schema_version: SPEICHER_GRENZE_RESULT_SCHEMA_VERSION,

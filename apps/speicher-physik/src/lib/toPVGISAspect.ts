@@ -1,11 +1,5 @@
 /**
- * Maps UI rooftop azimuth (clockwise from North: N=0°, E=90°, S=180°, W=270°)
- * to PVGIS `aspect`: 0° = south, +90° = west, −90° = east, ±180° = north.
- *
- * PVGIS aspect = UI azimuth − 180°, after normalizing UI to [0°, 360°).
- * Yields aspects in (−180°, 180]; Nord (UI 0°) becomes −180° (equivalent to +180° for north).
+ * Moved to @energy-simulation/core (scenario/toPVGISAspect) in B4.
+ * Re-export shim so existing app imports keep working unchanged.
  */
-export function toPVGISAspect(azimuthDeg: number): number {
-  const a = ((azimuthDeg % 360) + 360) % 360;
-  return a - 180;
-}
+export * from "@energy-simulation/core/scenario/toPVGISAspect";

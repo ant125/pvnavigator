@@ -552,6 +552,90 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     addedAt: "2026-11-24",
     updatedAt: "2026-11-24",
   },
+  {
+    id: "zero-storage-baseline-v2",
+    category: "battery_simulation",
+    title: "Vergleichsfall ohne Speicher (0 kWh), Version 2",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Kennung zero-storage-baseline/v2. Beim PV-Überschussladen mit Vorrang für das Elektroauto (ohne Phasenmodus) gilt für den Direktverbrauch ohne Speicher in jedem 15-Minuten-Schritt i: E_direkt,i = min(E_PV,i, E_Last,i − E_EV,Netz,i). Ladeenergie, die nach der Fahrzeuglogik aus dem Netz kommt, wird damit auch ohne Speicher vollständig als Netzbezug gezählt, wie in den Rechnungen mit Speicher. Neue Berechnungen dieser Ladestrategie speichern die Kennung im Ergebnis. Ältere gespeicherte Berechnungen dieser Ladestrategie ohne Kennung verwenden die frühere Regel min(E_PV,i, E_Last,i) und werden für Folgeberechnungen nicht wiederverwendet; sie erfordern eine neue Berechnung. Unbekannte Kennungen werden abgelehnt. Andere Ladestrategien sind nicht betroffen und tragen keine Kennung. Die Batteriemodellversion 1.2.0 bleibt unverändert.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "zero-storage-baseline/v2",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "speicherwert-shared-scenario-engine-v1",
+    category: "battery_simulation",
+    title: "Finanzieller Speichernutzen: gemeinsame Szenariorechnung mit SPEICHERGRENZE",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. PV-Erzeugung (PVGIS, Wetterjahre 2006–2020), Haushaltslast, Wärmepumpe, Elektroauto und Batteriesimulation werden mit derselben Szenarioaufbereitung und demselben physikalischen Kern wie in SPEICHERGRENZE berechnet (15-Minuten-Raster, 35.040 Schritte je Jahr). Es gibt keine zweite physikalische Rechnung. Wirtschaftliche Größen werden ausschließlich aus Netzbezug und Netzeinspeisung abgeleitet; Speicherverluste und Eigenverbrauch des Speichersystems sind darin bereits enthalten und werden nicht erneut abgezogen.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "pv-system-loss-14-without-extra-degradation-v1",
+    category: "battery_simulation",
+    title: "Finanzieller Speichernutzen: PVGIS-Systemverlust 14 % ohne zusätzliche PV-Alterung",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Das PVGIS-Erzeugungsprofil wird unverändert mit dem pauschalen Systemverlust von 14 % verwendet und gilt für jedes Betriebsjahr gleich. Ein zusätzlicher jährlicher Alterungsabschlag der PV-Module wird nicht angesetzt. Grundlage: JRC, Data sources & calculation methods, Abschnitt 5.2.5 (System losses and degradation with age): Der empfohlene Wert von 14 % berücksichtigt Systemverluste und alterungsbedingte Verluste; genannt werden etwa 0,5 % Leistungsverlust pro Betriebsjahr und im Mittel über 20 Jahre etwa 95 % der Anfangsleistung. Ein konstanter Wert bildet diesen Mittelwert ab: Frühe Betriebsjahre werden dadurch leicht unterschätzt, späte leicht überschätzt.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "usable-capacity-linear-100-80-70-v1",
+    category: "battery_simulation",
+    title: "Finanzieller Speichernutzen: Szenario nutzbare Speicherkapazität 100/80/70 %",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Szenarioannahme, keine Prognose und keine Garantie. Nutzbare Kapazität relativ zur nutzbaren Nennkapazität: s(τ) = 1 − 0,02 · τ, τ in Jahren seit Inbetriebnahme. Das ergibt 100 % bei Inbetriebnahme, 80 % nach 10 Jahren und 70 % nach 15 Jahren. Der 15-Jahres-Wert ist eine lineare Fortschreibung, kein gemessener oder garantierter Wert. Für Betriebsjahr t wird die Jahresmitte verwendet: s_t = 1 − 0,02 · (t − 0,5), also 0,99 in Jahr 1, 0,81 in Jahr 10 und 0,71 in Jahr 15. Die Lade- und Entladeleistung bleibt an die Nennkapazität gebunden und sinkt mit der Alterung nicht. Einordnung: Viele Herstellergarantien sichern 80 % nach 10 Jahren zu (Quelle htw-berlin-stromspeicher-inspektion-2026, Seite 49); Feldmessungen zeigen im Mittel etwa zwei bis drei Prozentpunkte Kapazitätsverlust pro Jahr über bis zu acht Jahre (Quelle figgener-2024-nature-energy-home-storage). Das Szenario liegt damit am günstigen Ende der gemessenen Spanne.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "usable-capacity-linear-100-80-70-v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "speicherwert-backup-reserve-fixed-kwh-v1",
+    category: "battery_simulation",
+    title: "Finanzieller Speichernutzen: Notstromreserve fest in kWh",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Die angegebene Notstromreserve bleibt in jedem Betriebsjahr in kWh unverändert. Mit sinkender nutzbarer Kapazität C_eff steigt ihr Anteil: minSoC = Reserve / C_eff. Ist C_eff kleiner oder gleich der Reserve, ist die gesamte verbleibende Kapazität reserviert, eine normale Entladung findet nicht statt, und diese Kombination aus Speichergröße und Betriebsjahr wird gekennzeichnet. Netzbezug und Einspeisung bleiben auch dann die simulierten Werte, einschließlich Eigenverbrauch des Speichersystems und Nachladen nach Selbstentladung.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "speicherwert-weather-years-equal-weight-v1",
+    category: "battery_simulation",
+    title: "Finanzieller Speichernutzen: gleich gewichteter Mittelwert über 15 Wetterjahre",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Für jede Speichergröße und jedes Betriebsjahr werden alle 15 Wetterjahre 2006–2020 einzeln simuliert. Netzbezug, Einspeisung und ihre Differenzen zum Vergleichsfall ohne Speicher werden je Wetterjahr ausgegeben und als arithmetischer Mittelwert mit dem Gewicht 1/15 je Wetterjahr zusammengefasst. Jedes künftige Betriebsjahr gilt damit als gleich wahrscheinliche Ziehung aus den historischen Wetterjahren; einem Betriebsjahr wird kein bestimmtes Wetterjahr zugeordnet. Das ist keine Wetterprognose.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
 
   // ── Battery manufacturers ────────────────────────────────────────────────
   {
@@ -853,7 +937,37 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     updatedAt: "2026-12-06",
   },
 
-  // economics: intentionally empty until tariff / cost assumptions are registered
+  // ── Economics (planned financial storage benefit; not in production) ──────
+  // Feed-in tariffs, Barwert/discount rate and investment costs are not
+  // registered: they are open owner decisions (docs/internal/speicherwert-model.md).
+  {
+    id: "price-growth-nominal-2pct-default-v1",
+    category: "economics",
+    title: "Finanzieller Speichernutzen: Strompreisszenarien 2 % (Standard), 1 % und 3 %",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Vom Betreiber festgelegte Szenarioannahmen, keine Prognose. Ausgangswert im ersten Betriebsjahr ist der vom Kunden angegebene Brutto-Arbeitspreis je kWh einschließlich Umsatzsteuer, ohne Grundpreis. Nominale Preisentwicklung p_t = p_1 · (1 + g)^(t − 1) mit g = 2 % pro Jahr als Standardszenario sowie 1 % und 3 % pro Jahr zum Vergleich. Ein Szenario ohne Preisanstieg wird Kunden nicht angezeigt.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
+  {
+    id: "speicherwert-cumulative-benefit-10-15-v1",
+    category: "economics",
+    title: "Finanzieller Speichernutzen: kumulierter Nutzen nach 10 und 15 Jahren",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Geplante Berechnung, noch nicht produktiv. Für jede Speichergröße wird der Nutzen gegenüber derselben PV-Anlage ohne Speicher berechnet (Vergleichsfall nach zero-storage-baseline-v2). Jahresnutzen B_t = ΔI_t · p_t − ΔE_t · f_t mit vermiedenem Netzbezug ΔI_t, entgangener Einspeisung ΔE_t, Strompreis p_t und Einspeisevergütung f_t. Ausgewiesen wird die Summe über die Betriebsjahre 1–10 und 1–15 ohne Abzinsung. Anschaffungs-, Wartungs- und Ersatzkosten sind nicht enthalten. Der Nutzen kann negativ sein und wird nicht begrenzt.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-13",
+    updatedAt: "2026-12-13",
+  },
 ] as const;
 
 export function getMethodologySourceById(

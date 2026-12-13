@@ -8,7 +8,8 @@ import {
   WPUQ_COHORT_SIZE,
 } from "./wpuqCohort";
 import { mergeHouseholdWithHeatPump } from "@/load/merge";
-import * as heatPumpAdapter from "@/load/resolveHeatPumpLoadComponent";
+// Spy target is the shared package module (called by prepareScenario), not the app shim.
+import * as heatPumpAdapter from "@energy-simulation/core/scenario/load/resolveHeatPumpLoadComponent";
 import { buildHeatPumpLoadComponent } from "@/load/resolveHeatPumpLoadComponent";
 
 function syntheticPv15(): number[] {

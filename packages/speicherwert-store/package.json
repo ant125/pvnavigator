@@ -1,0 +1,22 @@
+{
+  "name": "@speicherwert/store",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@energy-economics/core": "*",
+    "@energy-simulation/core": "*",
+    "@pv-core/calculations": "*"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.89.0",
+    "vitest": "^3.0.5"
+  }
+}

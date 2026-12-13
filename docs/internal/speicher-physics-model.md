@@ -114,7 +114,7 @@ Berücksichtigte Effekte:
 
 - Systemverluste (Standardwert)
 
-PVGIS berücksichtigt standardmäßig pauschale PV-Systemverluste von 14 %. Dazu gehören typischerweise Wechselrichterverluste, Kabelverluste, Modul-Mismatch, Verschmutzung (Soiling) und weitere typische Anlagenverluste.
+PVGIS berücksichtigt standardmäßig pauschale PV-Systemverluste von 14 %. Dazu gehören typischerweise Wechselrichterverluste, Kabelverluste, Modul-Mismatch, Verschmutzung (Soiling) und weitere typische Anlagenverluste. Nach JRC (Data sources & calculation methods, Abschnitt 5.2.5) deckt der empfohlene Wert auch die alterungsbedingten Verluste der Module ab (etwa 0,5 % pro Jahr; im Mittel über 20 Jahre etwa 95 % der Anfangsleistung). Quelle: Registry-Eintrag `pvgis-data-sources-calculation-methods`.
 
 Diese Verluste betreffen ausschließlich die PV-Anlage. Speicherverluste sind darin nicht enthalten und werden separat im Batteriemodell berücksichtigt.
 
@@ -1134,6 +1134,14 @@ PV-Energie, die im selben Stundenintervall unmittelbar den Haushaltsverbrauch ei
 
 `EV₀ = Σ min(PV, Last)`
 
+EV-first PV-surplus (`chargingStrategy: "pv-surplus"` without `phaseMode`, kernel input `getEvGridOnlyForYear`): the EV's grid-only top-up stays grid import in the 0 kWh baseline, exactly as in the battery runs (`battery.ts`). Implemented in `runPhysicalKernel` (`selfConsumptionExcludingGridOnly`, `packages/pv-core/src/physicalKernel.ts`):
+
+`EV₀ = Σ min(PV, Last − E_EV,Netz)`
+
+Baseline grid import `Last − EV₀` therefore contains all grid-only EV energy; baseline export is `PV − EV₀`. Before this correction (B2, 2026-12) the baseline used `Σ min(PV, Last)` on this path, so PV could serve grid-only EV energy; measured effect ≤ 0.86 kWh/a in representative setups and ≤ 8.15 kWh/a in stress setups (`research/ev-first-baseline-discrepancy/REPORT.md`). Stored reports keep their snapshot values. No-EV, unmanaged and storage-first paths are unchanged.
+
+Version marker: `BATTERY_MODEL_VERSION` stays `1.2.0`. The kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
+
 In mathematical result formulas, `EV` historically denotes Eigenverbrauch. In section 2.4, EV denotes Electric Vehicle.
 
 ### Eigenverbrauch mit Speicher
@@ -1783,7 +1791,9 @@ Implementierungsdetails:
 - `packages/pv-core/src/battery.ts`
 - `packages/pv-core/src/batteryPowerLimit.ts`
 - `packages/pv-core/src/physicalKernel.ts`
-- `apps/speicher-physik/src/lib/multiYearSimulation.ts`
+- `packages/energy-simulation/src/scenario/prepareScenario.ts` (Szenario-Aufbereitung: PV, Lastprofile, EV-Strategien, Kernel-Aufruf)
+- `packages/energy-simulation/src/scenario/multiYearSimulation.ts`
+- `apps/speicher-physik/src/lib/multiYearSimulation.ts` (Re-Export; liest `PVGIS_ROOF_FETCH_CONCURRENCY`)
 - `apps/speicher-physik/src/lib/calculateSpeicherResult.ts`
 - `apps/speicher-physik/src/lib/speicherChartData.ts`
 - `apps/speicher-physik/src/lib/speicherRecommendation.ts`

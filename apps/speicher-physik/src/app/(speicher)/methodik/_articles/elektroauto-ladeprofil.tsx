@@ -771,6 +771,14 @@ export function ElektroautoLadeprofilArticle({
             Prognose und ein Tarifsignal werden nicht verwendet. Ein
             zusätzlicher Ladeverlustfaktor für das Auto wird nicht angesetzt.
           </MethodikP>
+          <MethodikP>
+            Die als Netzladung eingeplante Energie zählt in dieser Strategie
+            vollständig als Netzbezug, mit und ohne Heimspeicher. In jedem
+            15-Minuten-Schritt wird sie von der Last abgezogen, die die
+            PV-Erzeugung dieses Schritts direkt decken kann. Das gilt auch für
+            den Vergleichsfall ohne Speicher (0 kWh) und damit für die
+            Kennzahl „Direktverbrauch ohne Speicher“ in der Referenz.
+          </MethodikP>
         </MethodikMinorHeading>
 
         <MethodikMinorHeading title="PV-Überschussladen mit Bedarfsabsicherung">

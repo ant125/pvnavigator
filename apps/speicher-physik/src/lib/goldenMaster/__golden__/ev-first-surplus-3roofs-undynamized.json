@@ -1,0 +1,2502 @@
+{
+ "case": "ev-first-surplus-3roofs-undynamized",
+ "format": "speicher-grenze-golden-master/v1",
+ "snapshot": {
+  "evFirstBaseline": [
+   {
+    "correctedKwh": 4466.878003639042,
+    "deltaKwh": 0.7585246740836737,
+    "gridOnlyKwh": 226.01582891225524,
+    "legacyKwh": 4467.636528313125,
+    "year": 2006
+   },
+   {
+    "correctedKwh": 4410.988621620429,
+    "deltaKwh": 0.8786778496360057,
+    "gridOnlyKwh": 274.91436200522656,
+    "legacyKwh": 4411.867299470065,
+    "year": 2007
+   },
+   {
+    "correctedKwh": 4452.72460057526,
+    "deltaKwh": 0.7554605990117125,
+    "gridOnlyKwh": 236.03302981297554,
+    "legacyKwh": 4453.480061174272,
+    "year": 2008
+   },
+   {
+    "correctedKwh": 4405.661155433524,
+    "deltaKwh": 0.861100210038785,
+    "gridOnlyKwh": 273.82384986058764,
+    "legacyKwh": 4406.522255643563,
+    "year": 2009
+   },
+   {
+    "correctedKwh": 4428.812556757784,
+    "deltaKwh": 0.7849052809633577,
+    "gridOnlyKwh": 265.3131486881651,
+    "legacyKwh": 4429.597462038747,
+    "year": 2010
+   },
+   {
+    "correctedKwh": 4384.0714565854305,
+    "deltaKwh": 0.9903220970709299,
+    "gridOnlyKwh": 299.94483767497996,
+    "legacyKwh": 4385.061778682501,
+    "year": 2011
+   },
+   {
+    "correctedKwh": 4460.650649162522,
+    "deltaKwh": 0.6881960149976294,
+    "gridOnlyKwh": 233.4097636782444,
+    "legacyKwh": 4461.33884517752,
+    "year": 2012
+   },
+   {
+    "correctedKwh": 4431.6133307899445,
+    "deltaKwh": 0.8712813887559605,
+    "gridOnlyKwh": 258.05765628706297,
+    "legacyKwh": 4432.4846121787,
+    "year": 2013
+   },
+   {
+    "correctedKwh": 4437.240125082458,
+    "deltaKwh": 0.8490401983272022,
+    "gridOnlyKwh": 259.1675604157157,
+    "legacyKwh": 4438.089165280785,
+    "year": 2014
+   },
+   {
+    "correctedKwh": 4453.493641771634,
+    "deltaKwh": 0.8075840737992621,
+    "gridOnlyKwh": 238.89795427085593,
+    "legacyKwh": 4454.301225845434,
+    "year": 2015
+   },
+   {
+    "correctedKwh": 4476.295500420601,
+    "deltaKwh": 0.6355499549372325,
+    "gridOnlyKwh": 226.99850028413195,
+    "legacyKwh": 4476.931050375538,
+    "year": 2016
+   },
+   {
+    "correctedKwh": 4379.5967820045125,
+    "deltaKwh": 0.8666789628623519,
+    "gridOnlyKwh": 297.21334564883813,
+    "legacyKwh": 4380.463460967375,
+    "year": 2017
+   },
+   {
+    "correctedKwh": 4416.147559698949,
+    "deltaKwh": 0.8325453451961948,
+    "gridOnlyKwh": 272.121686132446,
+    "legacyKwh": 4416.980105044146,
+    "year": 2018
+   },
+   {
+    "correctedKwh": 4426.36863015856,
+    "deltaKwh": 0.6660092911561151,
+    "gridOnlyKwh": 259.58884184682825,
+    "legacyKwh": 4427.034639449716,
+    "year": 2019
+   },
+   {
+    "correctedKwh": 4377.628738994862,
+    "deltaKwh": 0.9207080892783779,
+    "gridOnlyKwh": 301.2422256756118,
+    "legacyKwh": 4378.54944708414,
+    "year": 2020
+   }
+  ],
+  "input": {
+   "annualConsumptionKWh": 4000,
+   "azimuthDeg": 180,
+   "backupReserveKwh": 1.5,
+   "dynamisierungApplied": false,
+   "ev": {
+    "annualKm": 15000,
+    "chargingStrategy": "pv-surplus",
+    "consumptionKwhPer100Km": 18,
+    "enabled": true,
+    "homeWindow": {
+     "SA": {
+      "end": {
+       "hour": 16,
+       "minute": 0
+      },
+      "kind": "bounded",
+      "start": {
+       "hour": 18,
+       "minute": 0
+      }
+     },
+     "SU": {
+      "end": {
+       "hour": 16,
+       "minute": 0
+      },
+      "kind": "bounded",
+      "start": {
+       "hour": 18,
+       "minute": 0
+      }
+     },
+     "WD": {
+      "end": {
+       "hour": 16,
+       "minute": 0
+      },
+      "kind": "bounded",
+      "start": {
+       "hour": 18,
+       "minute": 0
+      }
+     }
+    },
+    "maxHomeChargePowerKw": 3.7,
+    "reserveKwh": 10,
+    "typicalDailyKm": {
+     "SA": 20,
+     "SU": 10,
+     "WD": 40
+    },
+    "usableBatteryCapacityKwh": 60,
+    "workplace": {
+     "enabled": false
+    }
+   },
+   "householdRobustness": "separate",
+   "latitude": 48.14,
+   "longitude": 11.58,
+   "pvSurfaces": [
+    {
+     "azimuthDeg": 180,
+     "systemSizeKwP": 4,
+     "tiltDeg": 30
+    },
+    {
+     "azimuthDeg": 90,
+     "systemSizeKwP": 3,
+     "tiltDeg": 30
+    },
+    {
+     "azimuthDeg": 270,
+     "systemSizeKwP": 3,
+     "tiltDeg": 30
+    }
+   ],
+   "pvSystemKwP": 10,
+   "tiltDeg": 30
+  },
+  "kernelCalls": 1,
+  "mainKernel": {
+   "batteryModelVersion": "1.2.0",
+   "batterySizes": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+   ],
+   "years": [
+    {
+     "batteriesSha256": "101bbdd0095014a7b4fc16e35cba7c9ea3e5b2e635fa73f44c5072643c065199",
+     "loadKwh": 6700.000000000047,
+     "pvYieldKwh": 7715.9048500000445,
+     "selfConsumptionWithoutStorageKwh": 4466.878003639042,
+     "year": 2006
+    },
+    {
+     "batteriesSha256": "8df696c679422387e046a9a85d04475f99313942e0bd61db624f19f4a28213b0",
+     "loadKwh": 6699.999999999938,
+     "pvYieldKwh": 7694.92324999991,
+     "selfConsumptionWithoutStorageKwh": 4410.988621620429,
+     "year": 2007
+    },
+    {
+     "batteriesSha256": "049f55e5753053c14a29be3e077990a168e1496dd8409188972f22b54a2907e8",
+     "loadKwh": 6700.000000000026,
+     "pvYieldKwh": 7658.917090000045,
+     "selfConsumptionWithoutStorageKwh": 4452.72460057526,
+     "year": 2008
+    },
+    {
+     "batteriesSha256": "9c8514e4855393853d0a57edcd1a37104e867c894cf79fc007610e26f61620b9",
+     "loadKwh": 6700.000000000113,
+     "pvYieldKwh": 7344.549150000021,
+     "selfConsumptionWithoutStorageKwh": 4405.661155433524,
+     "year": 2009
+    },
+    {
+     "batteriesSha256": "ccdaa7fa201e32372ed5e02b2c5af4eea395b4695d1ffa22715d9cd3665b9235",
+     "loadKwh": 6699.999999999927,
+     "pvYieldKwh": 7747.614740000031,
+     "selfConsumptionWithoutStorageKwh": 4428.812556757784,
+     "year": 2010
+    },
+    {
+     "batteriesSha256": "c4d6bdf90371158a415855994457695bb0ad5f6e43db74ace5048db7bde5f683",
+     "loadKwh": 6700.000000000118,
+     "pvYieldKwh": 7399.938079999989,
+     "selfConsumptionWithoutStorageKwh": 4384.0714565854305,
+     "year": 2011
+    },
+    {
+     "batteriesSha256": "93a25e9c7a90ec154ae27c02e1d1932d1ba9e1fd345befd00f899cdea4881b2b",
+     "loadKwh": 6699.99999999979,
+     "pvYieldKwh": 7744.279280000009,
+     "selfConsumptionWithoutStorageKwh": 4460.650649162522,
+     "year": 2012
+    },
+    {
+     "batteriesSha256": "995eca639e856059964ce1d7f0a4aff3814bd708d86e1da20da560a879576706",
+     "loadKwh": 6699.999999999904,
+     "pvYieldKwh": 7785.176059999976,
+     "selfConsumptionWithoutStorageKwh": 4431.6133307899445,
+     "year": 2013
+    },
+    {
+     "batteriesSha256": "9ba08c3c5357f3da1e81068757a4f493583d0d53c8e2daed73f5fbc22ce49aac",
+     "loadKwh": 6699.999999999944,
+     "pvYieldKwh": 8085.585070000076,
+     "selfConsumptionWithoutStorageKwh": 4437.240125082458,
+     "year": 2014
+    },
+    {
+     "batteriesSha256": "862e9b39f28b4f5c81f52553be4dee09daac615292404294563136d47a496d7e",
+     "loadKwh": 6700.000000000103,
+     "pvYieldKwh": 7904.259859999906,
+     "selfConsumptionWithoutStorageKwh": 4453.493641771634,
+     "year": 2015
+    },
+    {
+     "batteriesSha256": "64af616d684bc5b15c8d681e10658f7fceb21f29ae967fdb1bf789f4d588c213",
+     "loadKwh": 6700.000000000074,
+     "pvYieldKwh": 8147.676749999995,
+     "selfConsumptionWithoutStorageKwh": 4476.295500420601,
+     "year": 2016
+    },
+    {
+     "batteriesSha256": "18259157116dbe94eff20a8006176d3f159c3d277f5bfd5a5adb74c887db8a16",
+     "loadKwh": 6699.999999999978,
+     "pvYieldKwh": 7430.212189999962,
+     "selfConsumptionWithoutStorageKwh": 4379.5967820045125,
+     "year": 2017
+    },
+    {
+     "batteriesSha256": "baac206f79d3b91331e6d50026f699b7656d177d538eeb735f268c879ded4b87",
+     "loadKwh": 6700.0000000000155,
+     "pvYieldKwh": 7573.114370000034,
+     "selfConsumptionWithoutStorageKwh": 4416.147559698949,
+     "year": 2018
+    },
+    {
+     "batteriesSha256": "b1ee62441e121f31208f52aa88cbb0b337e8bbe5a5e132d362150ccd74669744",
+     "loadKwh": 6699.999999999959,
+     "pvYieldKwh": 7740.526949999991,
+     "selfConsumptionWithoutStorageKwh": 4426.36863015856,
+     "year": 2019
+    },
+    {
+     "batteriesSha256": "9f8c7a981a4ec3c127e64ac9db94ac5c00186b1aaf31bf26dc46eaf8a00cabba",
+     "loadKwh": 6699.999999999969,
+     "pvYieldKwh": 7579.991719999995,
+     "selfConsumptionWithoutStorageKwh": 4377.628738994862,
+     "year": 2020
+    }
+   ]
+  },
+  "output": {
+   "dayProfiles": {
+    "note": "Zwei Kalendertage aus einem konkreten Simulationsjahr. Kein Mittel über die Wetterjahre 2006–2020.",
+    "reason": "technical-capacity-not-in-simulation",
+    "simulatedBatterySizesKwh": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30
+    ],
+    "status": "unavailable",
+    "technicalCapacityKwh": 0,
+    "weatherDatabase": "PVGIS-SARAH2"
+   },
+   "ev": {
+    "annualDrivingDemandKwh": 2700,
+    "averageHomeChargedKwh": 2700.000000000027,
+    "averageWorkplaceAcceptedKwh": 0,
+    "averageWorkplaceRejectedKwh": 0,
+    "byYear": {
+     "2006": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 53,
+       "WD": 260
+      },
+      "drivingServedKwh": 2699.9999999999923,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 13.271570298853117,
+      "energyStartKwh": 13.271570298853117,
+      "homeChargedKwh": 2700.000000000018,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 11970,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2006,
+      "yearNormalizationFactor": 1.2531328320802004
+     },
+     "2007": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.0000000000264,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2007,
+      "yearNormalizationFactor": 1.25
+     },
+     "2008": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.000000000033,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": true,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2008,
+      "yearNormalizationFactor": 1.25
+     },
+     "2009": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000007,
+      "energyStartKwh": 10.000000000000007,
+      "homeChargedKwh": 2700.0000000000236,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2009,
+      "yearNormalizationFactor": 1.25
+     },
+     "2010": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000007,
+      "energyStartKwh": 10.000000000000007,
+      "homeChargedKwh": 2700.0000000000246,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2010,
+      "yearNormalizationFactor": 1.25
+     },
+     "2011": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 53,
+       "SU": 52,
+       "WD": 260
+      },
+      "drivingServedKwh": 2699.9999999999873,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.000000000011,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 11980,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2011,
+      "yearNormalizationFactor": 1.2520868113522539
+     },
+     "2012": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 53,
+       "WD": 260
+      },
+      "drivingServedKwh": 2699.999999999992,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000005,
+      "energyStartKwh": 10.000000000000005,
+      "homeChargedKwh": 2700.000000000008,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 11970,
+      "leapDayOmitted": true,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2012,
+      "yearNormalizationFactor": 1.2531328320802004
+     },
+     "2013": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000004,
+      "energyStartKwh": 10.000000000000004,
+      "homeChargedKwh": 2700.0000000000314,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2013,
+      "yearNormalizationFactor": 1.25
+     },
+     "2014": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000004,
+      "energyStartKwh": 10.000000000000004,
+      "homeChargedKwh": 2700.0000000000323,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2014,
+      "yearNormalizationFactor": 1.25
+     },
+     "2015": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.0000000000355,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2015,
+      "yearNormalizationFactor": 1.25
+     },
+     "2016": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 53,
+       "SU": 52,
+       "WD": 260
+      },
+      "drivingServedKwh": 2699.999999999987,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.0000000000127,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 11980,
+      "leapDayOmitted": true,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2016,
+      "yearNormalizationFactor": 1.2520868113522539
+     },
+     "2017": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 53,
+       "WD": 260
+      },
+      "drivingServedKwh": 2699.9999999999923,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000004,
+      "energyStartKwh": 10.000000000000004,
+      "homeChargedKwh": 2700.0000000000487,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 11970,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2017,
+      "yearNormalizationFactor": 1.2531328320802004
+     },
+     "2018": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000004,
+      "energyStartKwh": 10.000000000000004,
+      "homeChargedKwh": 2700.0000000000314,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2018,
+      "yearNormalizationFactor": 1.25
+     },
+     "2019": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 52,
+       "SU": 52,
+       "WD": 261
+      },
+      "drivingServedKwh": 2700,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10.000000000000004,
+      "energyStartKwh": 10.000000000000004,
+      "homeChargedKwh": 2700.0000000000264,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12000,
+      "leapDayOmitted": false,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2019,
+      "yearNormalizationFactor": 1.25
+     },
+     "2020": {
+      "annualDrivingDemandKwh": 2700,
+      "annualHomeWindowCapacityKwh": 29711,
+      "annualKm": 15000,
+      "calendarRemap": true,
+      "chargingStrategy": "pv-surplus",
+      "consumptionKwhPer100Km": 18,
+      "dayCounts": {
+       "SA": 51,
+       "SU": 52,
+       "WD": 262
+      },
+      "drivingServedKwh": 2700.0000000000073,
+      "drivingUnservedKwh": 0,
+      "energyEndKwh": 10,
+      "energyStartKwh": 10,
+      "homeChargedKwh": 2700.00000000003,
+      "impliedAnnualKmFromTypicalDistances": 12000,
+      "impliedAnnualKmFromYearCalendar": 12020,
+      "leapDayOmitted": true,
+      "maxHomeChargePowerKw": 3.7,
+      "methodologySourceIds": [
+       "ev-v1-generated-load",
+       "ev-v1-annual-km-normalization",
+       "ev-v1-wd-sa-su-timing",
+       "ev-v1-workplace-event-placement",
+       "ev-v1-vehicle-energy-buffer",
+       "ev-v1-cyclic-year-boundary",
+       "ev-v1-consumption-as-charging-energy",
+       "ev-v1-pv-surplus-preference"
+      ],
+      "modelVersion": "1.0.0",
+      "normalizationFactor": 1.25,
+      "reserveKwh": 10,
+      "solverPasses": 3,
+      "steps": 35040,
+      "timeStepHours": 0.25,
+      "usableBatteryCapacityKwh": 60,
+      "windows": {
+       "SA": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "SU": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       },
+       "WD": {
+        "end": {
+         "hour": 16,
+         "minute": 0
+        },
+        "kind": "bounded",
+        "start": {
+         "hour": 18,
+         "minute": 0
+        }
+       }
+      },
+      "workplace": {
+       "enabled": false
+      },
+      "workplaceAcceptedKwh": 0,
+      "workplaceDeclaredKwh": 0,
+      "workplaceRejectedKwh": 0,
+      "year": 2020,
+      "yearNormalizationFactor": 1.2479201331114809
+     }
+    },
+    "enabled": true,
+    "methodologySourceIds": [
+     "ev-v1-generated-load",
+     "ev-v1-annual-km-normalization",
+     "ev-v1-wd-sa-su-timing",
+     "ev-v1-workplace-event-placement",
+     "ev-v1-vehicle-energy-buffer",
+     "ev-v1-cyclic-year-boundary",
+     "ev-v1-consumption-as-charging-energy",
+     "ev-v1-pv-surplus-preference"
+    ],
+    "modelVersion": "1.0.0",
+    "typicalDailyKm": {
+     "SA": 20,
+     "SU": 10,
+     "WD": 40
+    },
+    "years": [
+     2006,
+     2007,
+     2008,
+     2009,
+     2010,
+     2011,
+     2012,
+     2013,
+     2014,
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020
+    ]
+   },
+   "heatPump": null,
+   "householdLoadPipeline": "h25-undynamized",
+   "pvWeather": {
+    "latitude": 48.14,
+    "longitude": 11.58,
+    "seriesByYear": {
+     "2006": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "9f935253eab2d1b8318f45e6b4c6d4d8f0dec381410cf6cd876784b7c44b4265",
+      "sum": 7715.9048500000445,
+      "min": 0,
+      "max": 1.7403075000000001
+     },
+     "2007": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "960c2c1b50df272af2deca28463279a418450f9dea9a83189c2d3777f0726aeb",
+      "sum": 7694.92324999991,
+      "min": 0,
+      "max": 1.7141275
+     },
+     "2008": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "b54e5b80599ca82a68fd6c7eb895700fb9cfc07cb782c8aa2dc418b7896ac615",
+      "sum": 7658.917090000045,
+      "min": 0,
+      "max": 1.7079675
+     },
+     "2009": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "312d5d7aae389759461c36c8a710010c0f9903cde70dc249ee1b50d3670bdb26",
+      "sum": 7344.549150000021,
+      "min": 0,
+      "max": 1.670715
+     },
+     "2010": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "457169ab421acd53b1e896ec7bc566540e9b562fd33725a8628e452a79def53a",
+      "sum": 7747.614740000031,
+      "min": 0,
+      "max": 1.6959475
+     },
+     "2011": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "f57ea4904f248b6a060605b17d16f9cda8f5f826deda459cd8b56940152385d5",
+      "sum": 7399.938079999989,
+      "min": 0,
+      "max": 1.610325
+     },
+     "2012": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "08419980f1f950b6ee50b39d4efc4f8d7ca5e842648935136bbe8dbecd45ee8f",
+      "sum": 7744.279280000009,
+      "min": 0,
+      "max": 1.6927125
+     },
+     "2013": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "68d106ae0f4b3c22f9f2962671e85c75e789e83aca64b00b2be8e9d2f643396f",
+      "sum": 7785.176059999976,
+      "min": 0,
+      "max": 1.7043675
+     },
+     "2014": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "20c9c91971d728c8d952ca7f3e9e4e2548dd26084b292417d58e57c9ef04be9d",
+      "sum": 8085.585070000076,
+      "min": 0,
+      "max": 1.6870775
+     },
+     "2015": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "2c509732757032459151208a71f1370e02784b05333c7f3d38ffc416b9dd89ee",
+      "sum": 7904.259859999906,
+      "min": 0,
+      "max": 1.6977875
+     },
+     "2016": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "bb78bb9db8f5b5f4c51d262843f0b42de1c07916d577f58685ca216ee3d6f409",
+      "sum": 8147.676749999995,
+      "min": 0,
+      "max": 1.7100999999999997
+     },
+     "2017": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "c69044aa839db8da3cd0f39f4bb38f9d0ee7cab6e0a0893412b2d7a153305a77",
+      "sum": 7430.212189999962,
+      "min": 0,
+      "max": 1.7065225
+     },
+     "2018": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "d1d779023a9f3513922048076d500700543227bd8f3a87fb2c48925f6f6d8444",
+      "sum": 7573.114370000034,
+      "min": 0,
+      "max": 1.6286575
+     },
+     "2019": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "0418eb5945d6cba71e68ca75d99a70921ac3cba76db865bde66d829f33485965",
+      "sum": 7740.526949999991,
+      "min": 0,
+      "max": 1.6707375
+     },
+     "2020": {
+      "$array": "Array",
+      "length": 35040,
+      "sha256Float64": "11c346c0a3fe28f255718eb85bb9481867aebd148829d7c3d41f5301f7d36020",
+      "sum": 7579.991719999995,
+      "min": 0,
+      "max": 1.7231199999999998
+     }
+    },
+    "surfaceCount": 3,
+    "weatherDatabase": "PVGIS-SARAH2"
+   },
+   "robustness": null,
+   "robustnessContinuation": {
+    "batchSize": 4,
+    "bdewTechnicalSizeKwh": 0,
+    "energyCapacityKwh": 0,
+    "householdCount": 27,
+    "householdLoadPipeline": "h25-undynamized",
+    "productionTechnicalSizeKwh": null,
+    "wasserWasserCount": 0
+   },
+   "solarDays": {
+    "status": "not-requested"
+   },
+   "speicherGrenz": {
+    "average": {
+     "3": 4731.099297613005,
+     "4": 4905.470307941051,
+     "5": 5069.650128408713,
+     "6": 5201.640156427312,
+     "7": 5267.422164913002,
+     "8": 5302.781988253525,
+     "9": 5331.524054735325,
+     "10": 5355.120009612184,
+     "11": 5373.370246634595,
+     "12": 5387.419971287263,
+     "13": 5398.3508227365355,
+     "14": 5406.4627919123595,
+     "15": 5413.0354825645145,
+     "16": 5418.5826126472775,
+     "17": 5423.40597105343,
+     "18": 5427.579048219607,
+     "19": 5431.1559378764105,
+     "20": 5434.290140167253,
+     "21": 5436.969919954928,
+     "22": 5439.406420545089,
+     "23": 5441.577383651565,
+     "24": 5443.518530471021,
+     "25": 5445.351864284298,
+     "26": 5447.0017004319625,
+     "27": 5448.554362882409,
+     "28": 5450.007613230316,
+     "29": 5451.310569107069,
+     "30": 5452.507639679063
+    },
+    "averageAuxiliaryConsumptionKwh": {
+     "3": 131.40000000000003,
+     "4": 131.40000000000003,
+     "5": 131.40000000000003,
+     "6": 131.40000000000003,
+     "7": 131.40000000000003,
+     "8": 131.40000000000003,
+     "9": 131.40000000000003,
+     "10": 131.40000000000003,
+     "11": 131.40000000000003,
+     "12": 131.40000000000003,
+     "13": 131.40000000000003,
+     "14": 131.40000000000003,
+     "15": 131.40000000000003,
+     "16": 131.40000000000003,
+     "17": 131.40000000000003,
+     "18": 131.40000000000003,
+     "19": 131.40000000000003,
+     "20": 131.40000000000003,
+     "21": 131.40000000000003,
+     "22": 131.40000000000003,
+     "23": 131.40000000000003,
+     "24": 131.40000000000003,
+     "25": 131.40000000000003,
+     "26": 131.40000000000003,
+     "27": 131.40000000000003,
+     "28": 131.40000000000003,
+     "29": 131.40000000000003,
+     "30": 131.40000000000003
+    },
+    "averageBatteryChargedKwh": {
+     "3": 332.52158369299565,
+     "4": 523.7562943310389,
+     "5": 706.2703404545362,
+     "6": 854.1248679780637,
+     "7": 927.5548721244312,
+     "8": 966.756665062299,
+     "9": 998.5415306636163,
+     "10": 1024.7323562660606,
+     "11": 1045.054558366508,
+     "12": 1060.7663716401655,
+     "13": 1072.9694920986174,
+     "14": 1082.025267393632,
+     "15": 1089.356010031491,
+     "16": 1095.5516515321603,
+     "17": 1100.9604698208493,
+     "18": 1105.6596861524808,
+     "19": 1109.6917328870911,
+     "20": 1113.2232039830974,
+     "21": 1116.2569203907701,
+     "22": 1119.0171826045514,
+     "23": 1121.4883201718296,
+     "24": 1123.7094759748354,
+     "25": 1125.8094687160726,
+     "26": 1127.697776517946,
+     "27": 1129.4783343374925,
+     "28": 1131.153408395932,
+     "29": 1132.667263626189,
+     "30": 1134.060146680752
+    },
+    "averageBatteryDischargedKwh": {
+     "3": 312.81529184107154,
+     "4": 492.7968545496469,
+     "5": 664.5656981843889,
+     "6": 803.7014981275449,
+     "7": 872.7722552243788,
+     "8": 909.6177317193204,
+     "9": 939.4799963987426,
+     "10": 964.0758200002176,
+     "11": 983.1465302159557,
+     "12": 997.8766184000034,
+     "13": 1009.3030482961367,
+     "14": 1017.7662945372938,
+     "15": 1024.6050337229549,
+     "16": 1030.3753011554159,
+     "17": 1035.404816835439,
+     "18": 1039.7664623006533,
+     "19": 1043.5002525562181,
+     "20": 1046.7628765733944,
+     "21": 1049.5567942978282,
+     "22": 1052.0927948879892,
+     "23": 1054.35654903745,
+     "24": 1056.385345849697,
+     "25": 1058.3000831906336,
+     "26": 1060.0153103242167,
+     "27": 1061.628954236196,
+     "28": 1063.1433148148967,
+     "29": 1064.5059961361087,
+     "30": 1065.7543829740414
+    },
+    "averageBatteryToAuxiliaryKwh": {
+     "3": 8.927417741095855,
+     "4": 14.537970121598649,
+     "5": 22.12699328871114,
+     "6": 29.272765213314933,
+     "7": 32.56151382449082,
+     "8": 34.047166978921396,
+     "9": 35.167365176552245,
+     "10": 36.167233901176516,
+     "11": 36.98770709451014,
+     "12": 37.66807062589069,
+     "13": 38.163649072750935,
+     "14": 38.51492613808346,
+     "15": 38.78097467159003,
+     "16": 39.00411202128709,
+     "17": 39.21026929515637,
+     "18": 39.398837594193125,
+     "19": 39.555738192953484,
+     "20": 39.68415991928558,
+     "21": 39.79829785604489,
+     "22": 39.8977978560448,
+     "23": 39.99058889902888,
+     "24": 40.07823889181948,
+     "25": 40.159642419477485,
+     "26": 40.225033405395656,
+     "27": 40.286014866927054,
+     "28": 40.34712509772014,
+     "29": 40.40685054217906,
+     "30": 40.458166808116594
+    },
+    "averageBatteryToHouseholdKwh": {
+     "3": 303.88787409997184,
+     "4": 478.2588844280106,
+     "5": 642.4387048956647,
+     "6": 774.4287329142571,
+     "7": 840.2107413999386,
+     "8": 875.5705647404603,
+     "9": 904.3126312222588,
+     "10": 927.9085860991163,
+     "11": 946.1588231215261,
+     "12": 960.2085477741956,
+     "13": 971.139399223468,
+     "14": 979.2513683992909,
+     "15": 985.8240590514444,
+     "16": 991.3711891342066,
+     "17": 996.1945475403592,
+     "18": 1000.3676247065355,
+     "19": 1003.9445143633386,
+     "20": 1007.0787166541813,
+     "21": 1009.7584964418548,
+     "22": 1012.1949970320147,
+     "23": 1014.3659601384904,
+     "24": 1016.3071069579462,
+     "25": 1018.1404407712237,
+     "26": 1019.7902769188875,
+     "27": 1021.3429393693344,
+     "28": 1022.7961897172413,
+     "29": 1024.0991455939936,
+     "30": 1025.2962161659877
+    },
+    "averageChargeLossChemicalKwh": {
+     "3": 3.258711520191413,
+     "4": 5.132811684444588,
+     "5": 6.921449336454932,
+     "6": 8.370423706185042,
+     "7": 9.09003774681973,
+     "8": 9.47421531761108,
+     "9": 9.785707000503663,
+     "10": 10.042377091407987,
+     "11": 10.2415346719912,
+     "12": 10.39551044207374,
+     "13": 10.515101022566114,
+     "14": 10.603847620457637,
+     "15": 10.675688898308188,
+     "16": 10.736406185014967,
+     "17": 10.789412604244461,
+     "18": 10.835464924294046,
+     "19": 10.874978982293602,
+     "20": 10.909587399034313,
+     "21": 10.939317819829702,
+     "22": 10.966368389524296,
+     "23": 10.99058553768401,
+     "24": 11.012352864553808,
+     "25": 11.032932793417489,
+     "26": 11.051438209876272,
+     "27": 11.068887676507204,
+     "28": 11.085303402280632,
+     "29": 11.10013918353664,
+     "30": 11.113789437471796
+    },
+    "averageChargeLossKwh": {
+     "3": 9.909143194051838,
+     "4": 15.607937571065174,
+     "5": 21.04685614554546,
+     "6": 25.452921065746644,
+     "7": 27.64113518930819,
+     "8": 28.8093486188566,
+     "9": 29.75653761377515,
+     "10": 30.53702421672839,
+     "11": 31.14262583932155,
+     "12": 31.610837874879113,
+     "13": 31.974490864538783,
+     "14": 32.244352968330496,
+     "15": 32.46280909893646,
+     "16": 32.647439215657776,
+     "17": 32.80862200066331,
+     "18": 32.948658647343855,
+     "19": 33.06881364003666,
+     "20": 33.17405147869633,
+     "21": 33.26445622764521,
+     "22": 33.34671204161369,
+     "23": 33.420351941120046,
+     "24": 33.48654238405231,
+     "25": 33.54912216773902,
+     "26": 33.605393740236295,
+     "27": 33.65845436325639,
+     "28": 33.70837157019922,
+     "29": 33.753484456059525,
+     "30": 33.79499237108602
+    },
+    "averageChargeLossPvToBatteryKwh": {
+     "3": 6.650431673860173,
+     "4": 10.475125886621473,
+     "5": 14.125406809091393,
+     "6": 17.082497359561316,
+     "7": 18.551097442488256,
+     "8": 19.33513330124714,
+     "9": 19.970830613272256,
+     "10": 20.49464712532135,
+     "11": 20.901091167330485,
+     "12": 21.21532743280448,
+     "13": 21.45938984197168,
+     "14": 21.640505347872267,
+     "15": 21.787120200629467,
+     "16": 21.91103303064316,
+     "17": 22.01920939641709,
+     "18": 22.11319372304961,
+     "19": 22.193834657741927,
+     "20": 22.264464079661145,
+     "21": 22.325138407816162,
+     "22": 22.380343652090737,
+     "23": 22.42976640343647,
+     "24": 22.474189519498097,
+     "25": 22.51618937432126,
+     "26": 22.553955530358905,
+     "27": 22.58956668674965,
+     "28": 22.62306816791928,
+     "29": 22.65334527252301,
+     "30": 22.681202933616238
+    },
+    "averageDirectPvToAuxiliaryKwh": {
+     "3": 53.42905792365012,
+     "4": 53.42905792365012,
+     "5": 53.42905792365012,
+     "6": 53.42905792365012,
+     "7": 53.42905792365012,
+     "8": 53.42905792365012,
+     "9": 53.42905792365012,
+     "10": 53.42905792365012,
+     "11": 53.42905792365012,
+     "12": 53.42905792365012,
+     "13": 53.42905792365012,
+     "14": 53.42905792365012,
+     "15": 53.42905792365012,
+     "16": 53.42905792365012,
+     "17": 53.42905792365012,
+     "18": 53.42905792365012,
+     "19": 53.42905792365012,
+     "20": 53.42905792365012,
+     "21": 53.42905792365012,
+     "22": 53.42905792365012,
+     "23": 53.42905792365012,
+     "24": 53.42905792365012,
+     "25": 53.42905792365012,
+     "26": 53.42905792365012,
+     "27": 53.42905792365012,
+     "28": 53.42905792365012,
+     "29": 53.42905792365012,
+     "30": 53.42905792365012
+    },
+    "averageDirectPvToHouseholdKwh": {
+     "3": 4427.211423513034,
+     "4": 4427.211423513034,
+     "5": 4427.211423513034,
+     "6": 4427.211423513034,
+     "7": 4427.211423513034,
+     "8": 4427.211423513034,
+     "9": 4427.211423513034,
+     "10": 4427.211423513034,
+     "11": 4427.211423513034,
+     "12": 4427.211423513034,
+     "13": 4427.211423513034,
+     "14": 4427.211423513034,
+     "15": 4427.211423513034,
+     "16": 4427.211423513034,
+     "17": 4427.211423513034,
+     "18": 4427.211423513034,
+     "19": 4427.211423513034,
+     "20": 4427.211423513034,
+     "21": 4427.211423513034,
+     "22": 4427.211423513034,
+     "23": 4427.211423513034,
+     "24": 4427.211423513034,
+     "25": 4427.211423513034,
+     "26": 4427.211423513034,
+     "27": 4427.211423513034,
+     "28": 4427.211423513034,
+     "29": 4427.211423513034,
+     "30": 4427.211423513034
+    },
+    "averageDischargeLossBatteryToAcKwh": {
+     "3": 6.383985547776731,
+     "4": 10.057078664278032,
+     "5": 13.562565269070387,
+     "6": 16.402071390360934,
+     "7": 17.8116786780515,
+     "8": 18.563627177948167,
+     "9": 19.1730611509975,
+     "10": 19.67501673470101,
+     "11": 20.0642149023691,
+     "12": 20.36482894694141,
+     "13": 20.59802139380115,
+     "14": 20.770740704845075,
+     "15": 20.910306810674804,
+     "16": 21.028067370520873,
+     "17": 21.130710547664133,
+     "18": 21.21972372042354,
+     "19": 21.295923521557466,
+     "20": 21.36250768517325,
+     "21": 21.419526414243276,
+     "22": 21.471281528328156,
+     "23": 21.517480592602812,
+     "24": 21.558884609179255,
+     "25": 21.59796088144324,
+     "26": 21.632965516822438,
+     "27": 21.66589702523015,
+     "28": 21.696802343162787,
+     "29": 21.724612166044633,
+     "30": 21.750089448451398
+    },
+    "averageDischargeLossChemicalKwh": {
+     "3": 3.224235125139709,
+     "4": 5.079332658725878,
+     "5": 6.849780438923279,
+     "6": 8.28387443957469,
+     "7": 8.995797312146363,
+     "8": 9.375569281791604,
+     "9": 9.683364217675463,
+     "10": 9.936877138738133,
+     "11": 10.133441869883866,
+     "12": 10.285267144920587,
+     "13": 10.403041107981217,
+     "14": 10.490273083256035,
+     "15": 10.560761015493357,
+     "16": 10.62023604571871,
+     "17": 10.67207603417497,
+     "18": 10.717032182033316,
+     "19": 10.755516930080798,
+     "20": 10.789145295543364,
+     "21": 10.817942633457555,
+     "22": 10.844081579965097,
+     "23": 10.867414440709913,
+     "24": 10.88832556019299,
+     "25": 10.908061051235428,
+     "26": 10.925740160012825,
+     "27": 10.94237223496624,
+     "28": 10.957980981396883,
+     "29": 10.972026346488743,
+     "30": 10.984893660835613
+    },
+    "averageDischargeLossKwh": {
+     "3": 9.608220672916364,
+     "4": 15.13641132300319,
+     "5": 20.412345707993534,
+     "6": 24.685945829936788,
+     "7": 26.807475990200206,
+     "8": 27.93919645974275,
+     "9": 28.856425368676444,
+     "10": 29.611893873443037,
+     "11": 30.197656772257197,
+     "12": 30.65009609186651,
+     "13": 31.00106250178708,
+     "14": 31.261013788105892,
+     "15": 31.471067826172984,
+     "16": 31.648303416244435,
+     "17": 31.80278658184397,
+     "18": 31.936755902461748,
+     "19": 32.05144045164316,
+     "20": 32.151652980721515,
+     "21": 32.237469047705744,
+     "22": 32.315363108298165,
+     "23": 32.384895033317655,
+     "24": 32.447210169377165,
+     "25": 32.506021932683566,
+     "26": 32.55870567684017,
+     "27": 32.60826926020129,
+     "28": 32.65478332456457,
+     "29": 32.69663851253828,
+     "30": 32.7349831092919
+    },
+    "averageEnergyBalanceErrorKwh": {
+     "3": -5.414631705965197e-13,
+     "4": -2.892166506285321e-11,
+     "5": -9.488713518616502e-11,
+     "6": -1.2712234228236714e-10,
+     "7": -1.955906251775256e-10,
+     "8": -1.5174808076778845e-10,
+     "9": -1.6646374649080068e-10,
+     "10": -2.1664043892144492e-10,
+     "11": -2.2769368612785e-10,
+     "12": -1.6986360466357078e-10,
+     "13": -2.2138184618825106e-10,
+     "14": -2.3392422813609907e-10,
+     "15": -1.7875006660024912e-10,
+     "16": -2.2337367511227057e-10,
+     "17": -2.3546700885409184e-10,
+     "18": -2.1034320951685003e-10,
+     "19": -2.3013345303487162e-10,
+     "20": -2.3647032480293245e-10,
+     "21": -2.0532631891020022e-10,
+     "22": -2.0965556698134453e-10,
+     "23": -2.307633639730966e-10,
+     "24": -2.042644275945804e-10,
+     "25": -2.048013462522628e-10,
+     "26": -2.393385785855647e-10,
+     "27": -1.9208132862047478e-10,
+     "28": -2.1323612505360263e-10,
+     "29": -2.564591502126253e-10,
+     "30": -1.7802423239269653e-10
+    },
+    "averageGridExportKwh": {
+     "3": 2890.349228870288,
+     "4": 2699.114518232228,
+     "5": 2516.6004721087297,
+     "6": 2368.7459445852364,
+     "7": 2295.315940438849,
+     "8": 2256.114147500959,
+     "9": 2224.329281899685,
+     "10": 2198.138456297207,
+     "11": 2177.8162541968113,
+     "12": 2162.1044409230876,
+     "13": 2149.9013204646867,
+     "14": 2140.8455451696377,
+     "15": 2133.514802531832,
+     "16": 2127.3191610311305,
+     "17": 2121.9103427424116,
+     "18": 2117.2111264108294,
+     "19": 2113.1790796761825,
+     "20": 2109.6476085802,
+     "21": 2106.6138921724933,
+     "22": 2103.853629958765,
+     "23": 2101.3824923914513,
+     "24": 2099.1613365884145,
+     "25": 2097.0613438472305,
+     "26": 2095.1730360453203,
+     "27": 2093.39247822583,
+     "28": 2091.71740416732,
+     "29": 2090.2035489371224,
+     "30": 2088.810665882521
+    },
+    "averageGridToAuxiliaryKwh": {
+     "3": 69.04352433520346,
+     "4": 63.43297195470595,
+     "5": 55.843948787600645,
+     "6": 48.6981768630036,
+     "7": 45.409428251830064,
+     "8": 43.92377509739967,
+     "9": 42.803576899768885,
+     "10": 41.80370817514461,
+     "11": 40.98323498181096,
+     "12": 40.30287145043042,
+     "13": 39.80729300357018,
+     "14": 39.45601593823765,
+     "15": 39.189967404731085,
+     "16": 38.96683005503402,
+     "17": 38.76067278116475,
+     "18": 38.57210448212798,
+     "19": 38.41520388336763,
+     "20": 38.28678215703554,
+     "21": 38.17264422027623,
+     "22": 38.07314422027631,
+     "23": 37.980353177292244,
+     "24": 37.892703184501634,
+     "25": 37.81129965684363,
+     "26": 37.74590867092545,
+     "27": 37.684927209394054,
+     "28": 37.62381697860096,
+     "29": 37.564091534142065,
+     "30": 37.51277526820452
+    },
+    "averageGridToHouseholdKwh": {
+     "3": 1968.9007023869403,
+     "4": 1794.5296920588958,
+     "5": 1630.3498715912472,
+     "6": 1498.3598435726594,
+     "7": 1432.5778350869793,
+     "8": 1397.2180117464588,
+     "9": 1368.4759452646601,
+     "10": 1344.8799903878034,
+     "11": 1326.6297533653938,
+     "12": 1312.5800287127242,
+     "13": 1301.6491772634515,
+     "14": 1293.5372080876284,
+     "15": 1286.9645174354753,
+     "16": 1281.4173873527127,
+     "17": 1276.5940289465602,
+     "18": 1272.4209517803838,
+     "19": 1268.8440621235802,
+     "20": 1265.7098598327373,
+     "21": 1263.0300800450639,
+     "22": 1260.593579454904,
+     "23": 1258.4226163484282,
+     "24": 1256.4814695289722,
+     "25": 1254.6481357156945,
+     "26": 1252.9982995680314,
+     "27": 1251.4456371175838,
+     "28": 1249.992386769677,
+     "29": 1248.6894308929247,
+     "30": 1247.4923603209304
+    },
+    "averageLoadKwhAnnual": 6699.9999999999945,
+    "averagePvYieldKwhAnnual": 7703.511293999999,
+    "averageSelfConsumptionWithoutStorageKwh": 4427.211423513034,
+    "averageSelfDischargeLossKwh": {
+     "3": 0.21579188096464577,
+     "4": 0.2419547833845103,
+     "5": 0.272304312643319,
+     "6": 0.3113668507995584,
+     "7": 0.36086961650884947,
+     "8": 0.4172521603502612,
+     "9": 0.4754351783406274,
+     "10": 0.5344820716161041,
+     "11": 0.5946094348682407,
+     "12": 0.6556831693728007,
+     "13": 0.7177543320586429,
+     "14": 0.7804699958431286,
+     "15": 0.8439632793071326,
+     "16": 0.9074716407612852,
+     "17": 0.9711082988540845,
+     "18": 1.0346731979198587,
+     "19": 1.0980901351203076,
+     "20": 1.1614868462007428,
+     "21": 1.2250647135369257,
+     "22": 1.289176462554243,
+     "23": 1.3533880558766647,
+     "24": 1.4172414676659393,
+     "25": 1.4811053209366731,
+     "26": 1.5452306725949385,
+     "27": 1.6095203737353252,
+     "28": 1.6738025822269822,
+     "29": 1.7380084173902048,
+     "30": 1.8026521222885663
+    },
+    "averageSocEndKwh": {
+     "3": 1.4731361039989919,
+     "4": 1.47313610399899,
+     "5": 1.4731361039989894,
+     "6": 1.4731361039989919,
+     "7": 1.4731361039989825,
+     "8": 1.47313610399899,
+     "9": 1.473136103998986,
+     "10": 1.4731361039989894,
+     "11": 1.473136103998977,
+     "12": 1.4731361039989919,
+     "13": 1.4731361039989959,
+     "14": 1.4731361039989825,
+     "15": 1.4731361039989812,
+     "16": 1.47313610399899,
+     "17": 1.4731361039989885,
+     "18": 1.473136103998986,
+     "19": 1.4731361039989923,
+     "20": 1.4731361039989894,
+     "21": 1.4731361039989834,
+     "22": 1.473136103998977,
+     "23": 1.4731361039989908,
+     "24": 1.4731361039989919,
+     "25": 1.4731361039989914,
+     "26": 1.4731361039989959,
+     "27": 1.4731361039989896,
+     "28": 1.4731361039989825,
+     "29": 1.4731361039989919,
+     "30": 1.4731361039989812
+    },
+    "averageSocEndPct": {
+     "3": 49.10453679996639,
+     "4": 36.82840259997475,
+     "5": 29.46272207997978,
+     "6": 24.552268399983195,
+     "7": 21.044801485699754,
+     "8": 18.414201299987376,
+     "9": 16.368178933322067,
+     "10": 14.73136103998989,
+     "11": 13.392146399990697,
+     "12": 12.276134199991597,
+     "13": 11.331816184607662,
+     "14": 10.522400742849877,
+     "15": 9.820907359993209,
+     "16": 9.207100649993688,
+     "17": 8.665506494111698,
+     "18": 8.184089466661034,
+     "19": 7.753347915784171,
+     "20": 7.365680519994945,
+     "21": 7.014933828566588,
+     "22": 6.6960731999953484,
+     "23": 6.40493958260431,
+     "24": 6.138067099995799,
+     "25": 5.892544415995966,
+     "26": 5.665908092303831,
+     "27": 5.456059644440703,
+     "28": 5.2612003714249385,
+     "29": 5.0797796689620425,
+     "30": 4.910453679996604
+    },
+    "averageSocStartKwh": {
+     "3": 1.5,
+     "4": 1.5,
+     "5": 1.5,
+     "6": 1.5,
+     "7": 1.5,
+     "8": 1.5,
+     "9": 1.5,
+     "10": 1.5,
+     "11": 1.5,
+     "12": 1.5,
+     "13": 1.5,
+     "14": 1.5,
+     "15": 1.5,
+     "16": 1.5,
+     "17": 1.5,
+     "18": 1.5,
+     "19": 1.5,
+     "20": 1.5,
+     "21": 1.5,
+     "22": 1.5,
+     "23": 1.5,
+     "24": 1.5,
+     "25": 1.5,
+     "26": 1.5,
+     "27": 1.5,
+     "28": 1.5,
+     "29": 1.5,
+     "30": 1.5
+    },
+    "batteryModelVersion": "1.2.0",
+    "batterySizes": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30
+    ]
+   },
+   "verifiedResult": {
+    "backupReserveKwh": 1.5,
+    "batteryModelVersion": "1.2.0",
+    "energy": {
+     "year": {
+      "pvYieldKwhAnnual": 7703.511293999999,
+      "selfConsumptionWithoutStorage": 4427.211423513034
+     }
+    }
+   },
+   "wasserWasserRobustness": null,
+   "yearSeries": null,
+   "zeroStorageBaselineVersion": "zero-storage-baseline/v2"
+  },
+  "pvgisRequests": [
+   "https://re.jrc.ec.europa.eu/api/v5_2/seriescalc?lat=48.14&lon=11.58&peakpower=4&angle=30&aspect=0&loss=14&outputformat=json&hourly=1&startyear=2006&endyear=2020&pvcalculation=1&pvtechchoice=crystSi&raddatabase=PVGIS-SARAH2",
+   "https://re.jrc.ec.europa.eu/api/v5_2/seriescalc?lat=48.14&lon=11.58&peakpower=3&angle=30&aspect=-90&loss=14&outputformat=json&hourly=1&startyear=2006&endyear=2020&pvcalculation=1&pvtechchoice=crystSi&raddatabase=PVGIS-SARAH2",
+   "https://re.jrc.ec.europa.eu/api/v5_2/seriescalc?lat=48.14&lon=11.58&peakpower=3&angle=30&aspect=90&loss=14&outputformat=json&hourly=1&startyear=2006&endyear=2020&pvcalculation=1&pvtechchoice=crystSi&raddatabase=PVGIS-SARAH2"
+  ]
+ }
+}

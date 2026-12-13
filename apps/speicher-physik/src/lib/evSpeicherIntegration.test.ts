@@ -4,14 +4,16 @@ import { EvProfileError } from "@ev-profile/loader";
 import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH, STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import { createUserLoadProfile15MinForYear } from "../../../../packages/bdew-profile";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
-import * as multiYearSimulation from "./multiYearSimulation";
+// Spy targets are the shared package modules: prepareScenario calls them through
+// these namespaces, not through the app re-export shims.
+import * as multiYearSimulation from "@energy-simulation/core/scenario/multiYearSimulation";
 import { WPUQ_COHORT_SIZE } from "./wpuqCohort";
 import {
   loadWpuqCohort,
   scaleProfileToAnnualKwh,
 } from "./wpuqCohort";
 import { mergeHouseholdLoadComponents } from "@/load/merge";
-import * as evAdapter from "@/load/resolveEvLoadComponent";
+import * as evAdapter from "@energy-simulation/core/scenario/load/resolveEvLoadComponent";
 import { buildHeatPumpLoadComponent } from "@/load/resolveHeatPumpLoadComponent";
 import { commuterEvInput, infeasibleEvInput, sum } from "@/test/evFixtures";
 

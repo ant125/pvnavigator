@@ -55,7 +55,7 @@ export const METHODOLOGY_CATEGORIES: readonly MethodologyCategory[] = [
     id: "economics",
     title: "Wirtschaftlichkeit",
     description:
-      "Vorbereitete Kategorie für Tarife, Förderungen und ökonomische Annahmen. Noch ohne Einträge.",
+      "Tarife, Förderungen und ökonomische Annahmen. Bisher nur Szenarioannahmen für die geplante Berechnung des finanziellen Speichernutzens; noch nicht produktiv.",
   },
 ] as const;
 

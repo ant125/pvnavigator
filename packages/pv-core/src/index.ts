@@ -58,6 +58,7 @@ export {
   DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
   PHYSICAL_KERNEL_SCHEMA_VERSION,
   DEFAULT_WEATHER_DATABASE,
+  ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
   type PhysicalKernelResult,
   type PhysicalKernelMeta,
   type PhysicalKernelYearResult,

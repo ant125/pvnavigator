@@ -25,6 +25,26 @@ export default defineConfig({
         __dirname,
         "../../packages/ev-profile/src/index.ts"
       ),
+      "@energy-simulation/core/scenario": path.resolve(
+        __dirname,
+        "../../packages/energy-simulation/src/scenario"
+      ),
+      "@energy-simulation/core/pvWeatherFormat": path.resolve(
+        __dirname,
+        "../../packages/energy-simulation/src/pvWeather/format.ts"
+      ),
+      "@energy-simulation/core/pvWeather": path.resolve(
+        __dirname,
+        "../../packages/energy-simulation/src/pvWeather/index.ts"
+      ),
+      "@energy-simulation/core/zeroStorageBaseline": path.resolve(
+        __dirname,
+        "../../packages/energy-simulation/src/zeroStorageBaseline.ts"
+      ),
+      "@energy-simulation/core": path.resolve(
+        __dirname,
+        "../../packages/energy-simulation/src/index.ts"
+      ),
       "@bdew-profile/loader/calendar": path.resolve(
         __dirname,
         "../../packages/bdew-profile/src/bdewCalendar.ts"

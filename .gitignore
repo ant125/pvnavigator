@@ -71,3 +71,6 @@ research/wpuq/processed/production_hp_4000_2019.json
 research/wpuq/processed/profiles_hp_2019_normalized/*
 !research/wpuq/processed/profiles_hp_2019_normalized/.gitkeep
 research/wpuq/processed/hp_phase3_arrays.npz
+
+# Local PVGIS replay archive for the Speicherwert benchmark (B7); keep local
+research/speicherwert-benchmark/pvgis-fixtures/

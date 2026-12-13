@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@energy-simulation/core": "*",
     "@ev-profile/loader": "*",
     "@geocoding/core": "*",
     "@heatpump-profile/loader": "*",

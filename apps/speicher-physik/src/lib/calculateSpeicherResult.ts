@@ -1,39 +1,29 @@
 import "server-only";
 
+import type { ZeroStorageBaselineVersion } from "./zeroStorageBaseline";
 import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
-  adaptPvToTimeStep,
   DEFAULT_MULTI_YEAR_YEARS,
   DEFAULT_WEATHER_DATABASE,
-  loadHourlyPvByYear,
-  simulateMultiYearSpeicherGrenz,
+  resolvePvgisRoofFetchConcurrency,
 } from "@/lib/multiYearSimulation";
-import type { PvWeatherCapture } from "@/lib/pvWeatherArtifact";
 import {
-  buildHeatPumpLoadComponent,
-  type HeatPumpCalculationMeta,
-  type HeatPumpDhwService,
-  type HeatPumpTechnologyProduction,
+  prepareScenario,
+  runScenarioKernel,
+  type ScenarioStage,
+} from "@energy-simulation/core";
+import type { PvWeatherCapture } from "@/lib/pvWeatherArtifact";
+import type {
+  HeatPumpCalculationMeta,
+  HeatPumpDhwService,
+  HeatPumpTechnologyProduction,
 } from "@/load/resolveHeatPumpLoadComponent";
 import {
   buildEvCalculationMeta,
-  preflightEvLoadForYears,
-  resolveEnabledEvConfig,
-  resolveEvLoadComponentForYear,
-  resolveEvSurplusLoadForYear,
-  resolveStorageFirstEvAllocation,
   type EvCalculationInput,
   type EvCalculationMeta,
   type EvProfileMeta,
 } from "@/load/resolveEvLoadComponent";
-import {
-  prepareEvSurplusYear,
-  type EvSurplusYearContext,
-} from "@ev-profile/loader";
-import {
-  mergeHouseholdLoadComponents,
-  type LoadComponent,
-} from "@/load/merge";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
 import { deriveDcFullCycleTechnicalSize, deriveRecommendedPlanningSize, resolveReportedEnergyCapacity } from "@/lib/speicherRecommendation";
 import { runWpuqHouseholdRobustness } from "@/lib/wpuqRobustness";
@@ -53,8 +43,6 @@ import {
 } from "@/lib/prepareHorizontalSolarDays";
 import {
   BATTERY_MODEL_VERSION,
-  DEFAULT_BATTERY_SPEC,
-  TIME_STEP_HOURS_15,
   type PhysicalKernelResult,
 } from "../../../../packages/pv-core";
 import {
@@ -63,70 +51,21 @@ import {
   type TechnicalYearSeriesCapture,
 } from "@/lib/technicalDayProfiles";
 import {
-  buildHouseholdLoadForPipeline,
   householdLoadPipelineFromOption,
   type HouseholdLoadPipeline,
 } from "@/lib/householdLoadPipeline";
+
+/** App progress events for the shared scenario stages (order unchanged). */
+const SCENARIO_STAGE_TO_PROGRESS = {
+  pv: "pvgis",
+  load: "consumption",
+  ev: "ev",
+} as const satisfies Record<ScenarioStage, string>;
 
 export type {
   EvCalculationInput,
   EvCalculationMeta,
 } from "@/load/resolveEvLoadComponent";
-
-/**
- * Select the heat-pump component once per scenario. The same series is
- * reused for every weather year and for all 27 WPuQ robustness households.
- */
-function resolveProductionHeatPump(params: {
-  heatPumpEnabled: boolean | undefined;
-  heatPumpConsumptionKWh: number | undefined;
-  heatPumpTechnology: HeatPumpTechnologyProduction | undefined;
-  heatPumpDhwService: HeatPumpDhwService | undefined;
-  year: number;
-}): { component: LoadComponent; meta: HeatPumpCalculationMeta } | null {
-  if (
-    params.heatPumpEnabled !== true ||
-    typeof params.heatPumpConsumptionKWh !== "number" ||
-    params.heatPumpConsumptionKWh <= 0
-  ) {
-    return null;
-  }
-
-  const result = buildHeatPumpLoadComponent({
-    annualElectricalKwh: params.heatPumpConsumptionKWh,
-    year: params.year,
-    technology: params.heatPumpTechnology,
-    dhwService: params.heatPumpDhwService,
-  });
-  return { component: result.component, meta: result.meta };
-}
-
-function normalizePvSurfacesForSpeicherAction(params: {
-  pvSurfaces?: readonly PvSurfaceInput[] | undefined;
-  pvSystemKwP: number;
-  tiltDeg: number;
-  /** UI rooftop azimuth 0–359 */
-  azimuthDeg: number;
-}): PvSurfaceInput[] {
-  if (
-    params.pvSurfaces &&
-    Array.isArray(params.pvSurfaces) &&
-    params.pvSurfaces.length > 0
-  ) {
-    return params.pvSurfaces.map((s) => ({
-      systemSizeKwP: s.systemSizeKwP,
-      tiltDeg: s.tiltDeg,
-      azimuthDeg: s.azimuthDeg,
-    }));
-  }
-  return [
-    {
-      systemSizeKwP: params.pvSystemKwP,
-      tiltDeg: params.tiltDeg,
-      azimuthDeg: params.azimuthDeg,
-    },
-  ];
-}
 
 export type SpeicherGrenzPayload = {
   batterySizes: number[];
@@ -282,6 +221,11 @@ export type CalculateSpeicherResultOutput = {
    * `not-requested` when the caller did not ask for the extra query.
    */
   solarDays: SolarDaysPreparation;
+  /**
+   * 0 kWh baseline rule. Present only for EV-first PV-Überschussladen
+   * computed with the grid-only rule (from the main kernel run).
+   */
+  zeroStorageBaselineVersion?: ZeroStorageBaselineVersion;
 };
 
 /**
@@ -353,245 +297,67 @@ export async function calculateSpeicherResult(
 export async function calculateSpeicherResult(
   input: CalculateSpeicherResultInput,
 ): Promise<CalculateSpeicherResultOutput> {
-  const pvSurfaces = normalizePvSurfacesForSpeicherAction({
-    pvSurfaces: input.pvSurfaces,
-    pvSystemKwP: input.pvSystemKwP,
-    tiltDeg: input.tiltDeg,
-    azimuthDeg: input.azimuthDeg,
-  });
-
   const reserveKwh = input.backupReserveKwh ?? 0;
-  const years = (input.years ?? DEFAULT_MULTI_YEAR_YEARS).slice();
   const report = input.onProgress;
 
-  const evConfig = resolveEnabledEvConfig(input.ev);
-  if (evConfig) {
-    preflightEvLoadForYears({ evInput: evConfig, years });
-  }
-
-  let getPvForYear = input.getPvForYear;
-  if (!getPvForYear) {
-    const hourlyByYear = await loadHourlyPvByYear({
-      latitude: input.latitude,
-      longitude: input.longitude,
-      years,
-      pvSurfaces,
-    });
-    const pv15ByYear: Record<number, number[]> = {};
-    for (const year of years) {
-      const hourly = hourlyByYear[year];
-      if (!hourly) {
-        throw new Error(`Missing prefetched PV profile for year ${year}`);
-      }
-      pv15ByYear[year] = adaptPvToTimeStep(hourly, TIME_STEP_HOURS_15);
-    }
-    getPvForYear = (year: number) => {
-      const profile = pv15ByYear[year];
-      if (!profile) {
-        throw new Error(`Missing expanded PV profile for year ${year}`);
-      }
-      return profile;
-    };
-  }
-  const capturedPvByYear: Record<number, number[]> = {};
-  const readPvForYear = getPvForYear;
-  getPvForYear = async (year: number) => {
-    const profile = await readPvForYear(year);
-    if (!capturedPvByYear[year]) {
-      capturedPvByYear[year] = profile;
-    }
-    return profile;
-  };
-  await report?.({ stage: "pvgis" });
-
-  const heatPump = resolveProductionHeatPump({
+  // Shared scenario preparation (B4: @energy-simulation/core). Stage names
+  // and their order are unchanged; mapping to app progress events stays here.
+  const scenario = await prepareScenario({
+    annualConsumptionKWh: input.annualConsumptionKWh,
+    pvSystemKwP: input.pvSystemKwP,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    tiltDeg: input.tiltDeg,
+    azimuthDeg: input.azimuthDeg,
+    pvSurfaces: input.pvSurfaces,
     heatPumpEnabled: input.heatPumpEnabled,
     heatPumpConsumptionKWh: input.heatPumpConsumptionKWh,
     heatPumpTechnology: input.heatPumpTechnology,
     heatPumpDhwService: input.heatPumpDhwService,
-    year: years[0] ?? 2019,
+    ev: input.ev,
+    years: input.years,
+    getPvForYear: input.getPvForYear,
+    householdLoadPipeline: householdLoadPipelineFromOption(
+      input.dynamisierungApplied
+    ),
+    pvgisRoofFetchConcurrency: input.getPvForYear
+      ? undefined
+      : resolvePvgisRoofFetchConcurrency(),
+    onStage: report
+      ? async (stage) => {
+          await report({ stage: SCENARIO_STAGE_TO_PROGRESS[stage] });
+        }
+      : undefined,
   });
-  const heatPumpComponent = heatPump?.component ?? null;
-
-  const householdLoadPipeline = householdLoadPipelineFromOption(
-    input.dynamisierungApplied
-  );
-  const householdByYear: Record<number, number[]> = {};
-  const loadByYear: Record<number, number[]> = {};
-  const evComponentByYear: Record<number, LoadComponent> = {};
-  const evMetaByYear: Record<number, EvProfileMeta> = {};
-  for (const year of years) {
-    const household = buildHouseholdLoadForPipeline({
-      annualConsumptionKWh: input.annualConsumptionKWh,
-      year,
-      pipeline: householdLoadPipeline,
-    });
-    householdByYear[year] = household;
-    const extras: LoadComponent[] = [];
-    if (heatPumpComponent) {
-      extras.push(heatPumpComponent);
-    }
-    loadByYear[year] = mergeHouseholdLoadComponents({
-      householdProfile: household,
-      householdAnnualKwh: input.annualConsumptionKWh,
-      extras,
-    });
-  }
-  await report?.({ stage: "consumption" });
-
-  const evGridOnlyByYear: Record<number, number[]> = {};
-  const surplusStrategy = evConfig?.chargingStrategy === "pv-surplus";
-  const storageFirst = surplusStrategy && evConfig?.phaseMode != null;
-  const storageFirstMeta = new Map<string, EvProfileMeta>();
-  const storageFirstProfile = new Map<string, number[]>();
-  const surplusYearContext = new Map<number, EvSurplusYearContext>();
-  let retainStorageFirstProfiles = false;
-  const applyStorageFirstEv = storageFirst
-    ? (
-        request: {
-          year: number;
-          usableCapacityKwh: number | null;
-          residualKwh: readonly number[];
-        },
-        retain: boolean
-      ) => {
-        let preparation = surplusYearContext.get(request.year);
-        if (!preparation) {
-          preparation = prepareEvSurplusYear({ ...evConfig!, year: request.year });
-          surplusYearContext.set(request.year, preparation);
-        }
-        const resolved = resolveStorageFirstEvAllocation({
-          evInput: evConfig!,
-          year: request.year,
-          residualKwh: request.residualKwh,
-          preparation,
-        });
-        if (retain) {
-          const key = `${request.year}:${request.usableCapacityKwh ?? "none"}`;
-          storageFirstMeta.set(key, resolved.meta);
-          if (retainStorageFirstProfiles) {
-            storageFirstProfile.set(key, resolved.profile);
-          }
-        }
-        return {
-          surplusKwh: resolved.surplusKwh,
-          gridKwh: resolved.gridKwh,
-        };
-      }
-    : undefined;
-  const auxiliaryKwhPerStep =
-    ((DEFAULT_BATTERY_SPEC.auxiliaryPowerW ?? 0) / 1000) * TIME_STEP_HOURS_15;
-  if (evConfig && surplusStrategy && !storageFirst) {
-    for (const year of years) {
-      const household = householdByYear[year];
-      const inflexible = loadByYear[year];
-      if (!household || !inflexible) {
-        throw new Error(`Missing household profile for year ${year}`);
-      }
-      const pv = await getPvForYear(year);
-      const evForYear = resolveEvSurplusLoadForYear({
-        evInput: evConfig,
-        year,
-        pvKwh: pv,
-        inflexibleLoadKwh: inflexible,
-        auxiliaryKwhPerStep,
-      });
-      evComponentByYear[year] = evForYear.component;
-      evMetaByYear[year] = evForYear.meta;
-      evGridOnlyByYear[year] = evForYear.gridOnlyKwh;
-      const extras: LoadComponent[] = [];
-      if (heatPumpComponent) {
-        extras.push(heatPumpComponent);
-      }
-      extras.push(evForYear.component);
-      loadByYear[year] = mergeHouseholdLoadComponents({
-        householdProfile: household,
-        householdAnnualKwh: input.annualConsumptionKWh,
-        extras,
-      });
-    }
-  } else if (evConfig && !storageFirst) {
-    for (const year of years) {
-      const household = householdByYear[year];
-      if (!household) {
-        throw new Error(`Missing household profile for year ${year}`);
-      }
-      const evForYear = resolveEvLoadComponentForYear({
-        evInput: evConfig,
-        year,
-      });
-      evComponentByYear[year] = evForYear.component;
-      evMetaByYear[year] = evForYear.meta;
-      const extras: LoadComponent[] = [];
-      if (heatPumpComponent) {
-        extras.push(heatPumpComponent);
-      }
-      extras.push(evForYear.component);
-      loadByYear[year] = mergeHouseholdLoadComponents({
-        householdProfile: household,
-        householdAnnualKwh: input.annualConsumptionKWh,
-        extras,
-      });
-    }
-  }
-  if (evConfig) {
-    await report?.({ stage: "ev" });
-  }
-
-  const dispatchEvSurplus = surplusStrategy && !storageFirst
-    ? (args: {
-        year: number;
-        inflexibleLoadKwh: readonly number[];
-        pvKwh: readonly number[];
-      }) => {
-        const resolved = resolveEvSurplusLoadForYear({
-          evInput: evConfig!,
-          year: args.year,
-          pvKwh: args.pvKwh,
-          inflexibleLoadKwh: args.inflexibleLoadKwh,
-          auxiliaryKwhPerStep,
-        });
-        return {
-          component: resolved.component,
-          gridOnlyKwh: resolved.gridOnlyKwh,
-        };
-      }
-    : undefined;
-
-  const getEvForYear = evConfig
-    ? (year: number): LoadComponent => {
-        const component = evComponentByYear[year];
-        if (!component) {
-          throw new Error(`Missing EV profile for year ${year}`);
-        }
-        return component;
-      }
-    : undefined;
-
-  const kernel = await simulateMultiYearSpeicherGrenz({
-    getLoadForYear: (year) => loadByYear[year],
-    getPvForYear,
-    latitude: input.latitude,
-    longitude: input.longitude,
-    pvSurfaces: pvSurfaces,
+  const {
     years,
+    pvSurfaces,
+    evConfig,
+    heatPump,
+    householdLoadPipeline,
+    householdByYear,
+    loadByYear,
+    evComponentByYear,
+    evMetaByYear,
+    evGridOnlyByYear,
+    capturedPvByYear,
+    getPvForYear,
+    surplusStrategy,
+    storageFirst,
+    dispatchEvSurplus,
+    getEvForYear,
+  } = scenario;
+  const heatPumpComponent = heatPump?.component ?? null;
+  const storageFirstMeta =
+    scenario.storageFirstEv?.meta ?? new Map<string, EvProfileMeta>();
+  const storageFirstProfile =
+    scenario.storageFirstEv?.profiles ?? new Map<string, number[]>();
+  const applyStorageFirstEv = scenario.storageFirstEv?.apply;
+
+  const kernel = await runScenarioKernel(scenario, {
     batterySizes: input.batterySizes,
     backupReserveKwh: reserveKwh,
-    includeHourly: false,
-    timeStepHours: TIME_STEP_HOURS_15,
-    weatherDatabase: DEFAULT_WEATHER_DATABASE,
-    getEvGridOnlyForYear: surplusStrategy && !storageFirst
-      ? (year) => {
-          const grid = evGridOnlyByYear[year];
-          if (!grid) {
-            throw new Error(`Missing EV grid top-up for year ${year}`);
-          }
-          return grid;
-        }
-      : undefined,
-    applyStorageFirstEv: applyStorageFirstEv
-      ? (request) => applyStorageFirstEv(request, true)
-      : undefined,
+    retainStorageFirst: true,
   });
   await report?.({ stage: "physics" });
 
@@ -610,7 +376,7 @@ export async function calculateSpeicherResult(
     batterySizes: kernel.batterySizes,
   });
 
-  retainStorageFirstProfiles = true;
+  scenario.storageFirstEv?.retainProfiles();
 
   const yearDetail = await captureTechnicalYearDetail({
     kernel,
@@ -842,5 +608,8 @@ export async function calculateSpeicherResult(
     pvWeather,
     householdLoadPipeline,
     solarDays,
+    ...(kernel.zeroStorageBaselineVersion
+      ? { zeroStorageBaselineVersion: kernel.zeroStorageBaselineVersion }
+      : {}),
   };
 }

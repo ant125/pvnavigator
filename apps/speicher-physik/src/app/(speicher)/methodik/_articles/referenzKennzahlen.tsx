@@ -273,6 +273,21 @@ export function ReferenzKennzahlenSections() {
             verfügbarem Solarstrom versorgte Fahrzeugladung berücksichtigt.
           </MethodikP>
           <MethodikP>
+            In der Strategie „PV-Überschuss bevorzugen“ zählt die als
+            Netzladung eingeplante Fahrzeugladung vollständig als Netzbezug.
+            Sie gehört nicht zur Last, die PV-Erzeugung direkt decken kann.
+            Für jeden 15-Minuten-Schritt i gilt in dieser Strategie:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{direkt},i}=\min(E_{\mathrm{PV},i},E_{\mathrm{Last},i}-E_{\mathrm{EV,Netz},i})`}
+          />
+          <MethodikP>
+            Der Speicherbetrieb behandelt diese Netzladung genauso. Der
+            Vergleich mit und ohne Speicher verwendet daher dieselbe
+            Zuordnung.
+          </MethodikP>
+          <MethodikP>
             Auch ohne Heimspeicher kann ein Elektroauto somit zur Erhöhung des
             direkten Solarstromverbrauchs beitragen.
           </MethodikP>

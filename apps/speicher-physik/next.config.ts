@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     "@pv-methodology/registry",
     "@heatpump-profile/loader",
     "@ev-profile/loader",
+    "@energy-simulation/core",
   ],
   serverExternalPackages: ["@react-pdf/renderer", "fontkit"],
   outputFileTracingIncludes: {

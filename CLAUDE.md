@@ -48,11 +48,27 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
 
 - `apps/speicher-physik` — SpeicherGrenze (free, physics only, no economics/pricing). Routes:
   `/calculate`, `POST /api/calculate`, `/result/[id]`, `/methodik`, `/methodik/referenz`.
-  Orchestration: `src/lib/calculateSpeicherResult.ts`; load assembly: `src/load/`;
-  PDF: `src/pdf/` (`@react-pdf/renderer`, `buildDisplayModel.ts`, `reportDocument.tsx`).
+  Orchestration: `src/lib/calculateSpeicherResult.ts` (calls `prepareScenario` /
+  `runScenarioKernel`); PDF: `src/pdf/` (`@react-pdf/renderer`, `buildDisplayModel.ts`,
+  `reportDocument.tsx`). Load assembly lives in `packages/energy-simulation`; the app paths
+  `src/load/{merge,heatpump,resolveHeatPumpLoadComponent,resolveEvLoadComponent}.ts` and
+  `src/lib/{householdLoadPipeline,toPVGISAspect,zeroStorageBaseline}.ts` are re-exports only.
+  `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
+  `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.
 - `packages/pv-core` — physical kernel: battery, 15-min grid, `physicalKernel.ts`, power limits.
+- `packages/energy-simulation` (`@energy-simulation/core`) — shared scenario preparation:
+  PVGIS multi-roof loading, H25/heat-pump/EV load assembly, EV strategy wiring, kernel call
+  (`prepareScenario`, `runScenarioKernel`), zero-storage baseline marker and reuse gate.
+  Also the operating-year simulation and meter ledger for Speicherwert and the PV weather codec
+  (`/pvWeather`). Used by SpeicherGrenze; basis for Speicherwert (spec:
+  `docs/internal/speicherwert-model.md`).
+- `packages/energy-economics` (`@energy-economics/core`) — Speicherwert price path and cumulative
+  benefit from meter flows; no physics imports.
+- `packages/speicherwert-store` (`@speicherwert/store`) — server-only Speicherwert job persistence
+  (ledger codec/validation, RPC wrappers, job flow). Writes only via service role + session-verified
+  user id. Migration local only; no Speicherwert app or route exists yet.
 - `packages/pvgis-adapter` — PVGIS fetch/normalisation, UTC→Berlin alignment, raw-data validation.
 - `packages/bdew-profile` — BDEW H25 quarter-hour profile and dynamisation (H0 legacy).
 - `packages/ev-profile`, `packages/heatpump-profile` — EV and measured heat-pump load models.

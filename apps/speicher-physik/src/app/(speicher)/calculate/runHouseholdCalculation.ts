@@ -14,6 +14,7 @@ import type {
   TechnicalYearSeriesCapture,
 } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import type { ZeroStorageBaselineVersion } from "@/lib/zeroStorageBaseline";
 import type {
   RobustnessContinuation,
   WpuqRobustnessPayload,
@@ -61,6 +62,11 @@ export type HouseholdCalculationPayload = {
    * The public entry does not opt into Dynamisierung.
    */
   householdLoadPipeline: HouseholdLoadPipeline;
+  /**
+   * 0 kWh baseline rule; only for EV-first PV-Überschussladen. Written to
+   * the snapshot as `zero_storage_baseline_version`.
+   */
+  zeroStorageBaselineVersion?: ZeroStorageBaselineVersion;
 };
 
 /**
@@ -243,6 +249,7 @@ export async function runHouseholdCalculation(
       householdLoadPipeline,
       solarDays,
       pvWeather,
+      zeroStorageBaselineVersion,
     } = deferRobustness
       ? await calculateSpeicherResult({
           ...calculationInput,
@@ -275,6 +282,7 @@ export async function runHouseholdCalculation(
         ev,
         dayProfiles,
         householdLoadPipeline,
+        ...(zeroStorageBaselineVersion ? { zeroStorageBaselineVersion } : {}),
       },
       yearSeries,
       solarDays,

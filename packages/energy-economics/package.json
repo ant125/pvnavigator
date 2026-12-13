@@ -1,0 +1,17 @@
+{
+  "name": "@energy-economics/core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@energy-simulation/core": "*",
+    "vitest": "^3.0.5"
+  }
+}
