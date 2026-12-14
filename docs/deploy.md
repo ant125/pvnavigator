@@ -55,6 +55,7 @@ Local equivalents: `npm run dev:speicherwert` (port 3002),
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | required | identical to the Hub |
 | `NEXT_PUBLIC_HUB_URL` | optional | Hub origin for the login/logout links; default `https://pvnavigator.de` in production builds |
 | `AUTH_COOKIE_DOMAIN`, `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` | optional | if set, only `.pvnavigator.de` |
+| `SPEICHERWERT_SAMPLE_REPORT` | **do not set** | `1` serves the sample report at `/beispiel` (local review: `SPEICHERWERT_SAMPLE_REPORT=1 npm run start --workspace=apps/speicherwert`); unset, the route answers 404 outside `next dev` |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not for B10**; required from B11 | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
 
 On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where

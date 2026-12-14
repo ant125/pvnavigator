@@ -9,7 +9,8 @@ documentation define the project state. Never present planned features as implem
   and home energy systems.
 - **SpeicherGrenze** (`apps/speicher-physik`, speicher.pvnavigator.de) — scientifically grounded
   tool that determines the physical limits of useful battery storage sizing.
-- User-visible brand spellings are exactly `PVNAVIGATOR_`, `SPEICHERGRENZE`, `RENDITEGUIDE`
+- User-visible brand spellings are exactly `PVNAVIGATOR_`, `SPEICHERGRENZE`, `SPEICHERWERT`,
+  `RENDITEGUIDE`
   (see `.cursor/rules/branding.mdc`). Never rename domains, routes, files, DB objects,
   identifiers, env vars or Stripe/Supabase config to match brand spelling.
 - Principles: physical correctness, scientific grounding, transparent and reproducible
@@ -60,7 +61,9 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   speicherwert.pvnavigator.de (own Vercel project, Production Branch `feat/speicherwert` for now):
   shared-session reader and one placeholder page; no calculation. Live Hub auth round trip
   pending: the production Hub (from `main`) needs the `speicherwert` alias (PR #2).
-  User-visible product name is undecided (`branding.mdc`); use descriptive German text only.
+  User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
+  data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
+  not linked); not connected to a calculation.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.
 - `packages/pv-core` — physical kernel: battery, 15-min grid, `physicalKernel.ts`, power limits.
 - `packages/energy-simulation` (`@energy-simulation/core`) — shared scenario preparation:

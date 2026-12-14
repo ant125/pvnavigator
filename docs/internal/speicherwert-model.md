@@ -364,7 +364,8 @@ Decided in B6 and removed from this list:
 - fixed demand across operating years.
 
 1. **Brand and app:**
-   - user-visible spelling for `branding.mdc` and its relation to RENDITEGUIDE;
+   - ~~user-visible spelling~~ → `SPEICHERWERT` (in `branding.mdc`, 2026-12-14); relation to
+     RENDITEGUIDE still open;
    - app directory `apps/speicherwert` (proposed);
    - free vs paid;
    - fate of `apps/speicher-wirtschaft`.
