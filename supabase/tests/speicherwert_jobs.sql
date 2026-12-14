@@ -226,6 +226,10 @@ begin
          octet_length(decode(v_gzip_a, 'base64'))
     from sw_src where has_pv;
 
+  -- Every source carries a valid provenance record, as the SPEICHERGRENZE
+  -- server issues it (provenance itself: supabase/tests/calculation_provenance.sql).
+  perform private.calculation_provenance_issue(id, 'calculate') from sw_src;
+
   select id into c_ok from sw_src where tag = 'ok';
   select id into c_nopv from sw_src where tag = 'nopv';
   select id into c_evfirst from sw_src where tag = 'evfirst';

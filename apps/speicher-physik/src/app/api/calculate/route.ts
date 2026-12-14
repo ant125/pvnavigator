@@ -18,6 +18,7 @@ import {
   parseCalculationSlot,
 } from "@/lib/calculationGuard";
 import { persistCompletedCalculation } from "@/lib/persistCompletedCalculation";
+import { recordCalculationProvenance, type StoredPvForProvenance } from "@/lib/calculationProvenance";
 import { storeRecordedYearSeries } from "@/lib/yearSeriesStore";
 import { storeRecordedSolarDays } from "@/lib/solarDaysStore";
 import { encodePvWeather } from "@/lib/pvWeatherArtifact";
@@ -320,6 +321,7 @@ export async function POST(request: Request): Promise<Response> {
               error,
             );
           }
+          let storedPv: StoredPvForProvenance = null;
           if (encodedPvWeather) {
             const weatherStored = await storeRecordedPvWeather(supabase, {
               calculationId: recorded.calculationId,
@@ -330,8 +332,22 @@ export async function POST(request: Request): Promise<Response> {
                 "PV weather store failed",
                 recorded.calculationId,
               );
+            } else {
+              storedPv = {
+                formatVersion: encodedPvWeather.formatVersion,
+                sha256: encodedPvWeather.sha256,
+              };
             }
           }
+          // Last write of the request: binds the calculation to exactly the
+          // row and PV written above (Speicherwert source provenance). Never
+          // withholds the report; a missing record means "recalculate" there.
+          await recordCalculationProvenance({
+            userId: user.id,
+            calculationId: recorded.calculationId,
+            row: recorded.row,
+            pv: storedPv,
+          });
           send({
             type: "complete",
             payload,

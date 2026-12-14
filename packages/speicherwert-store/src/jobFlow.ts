@@ -153,7 +153,20 @@ export type CreateJobOptions = {
   chunkOperatingYears?: number;
 };
 
-export type RecalculationRequiredReason = SourceReuseRecalculationReason | "source-pv-missing";
+export type RecalculationRequiredReason =
+  | SourceReuseRecalculationReason
+  | "source-pv-missing"
+  /** No server-written provenance record (e.g. saved before B11, or the record step failed). */
+  | "source-provenance-missing"
+  /** The source row or its PV differs from what the record binds (edited after the calculation). */
+  | "source-provenance-mismatch";
+
+/** Server-written provenance status of a source calculation (`check_calculation_provenance`). */
+export type SourceProvenanceStatus = {
+  status: "valid" | "missing" | "mismatch";
+  /** Bound fields that differ from the record (empty unless `mismatch`). */
+  mismatched: string[];
+};
 
 export type CreateJobResult =
   | { status: "created" | "existing"; job: SpeicherwertJobSummary }
@@ -168,12 +181,45 @@ const DB_RECALCULATION_REASON: Record<string, RecalculationRequiredReason> = {
   PVN_SPEICHERWERT_SOURCE_BATTERY_MODEL: "battery-model-version",
   PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE: "legacy-ev-first-baseline",
   PVN_SPEICHERWERT_SOURCE_PV_MISSING: "source-pv-missing",
+  PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISSING: "source-provenance-missing",
+  PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISMATCH: "source-provenance-mismatch",
 };
 
 /**
- * `source` is read by the caller with the user's session (RLS). Invalid
- * sources (unknown baseline marker, contradictory EV metadata, corrupt PV)
- * throw; they are not a recalculation case.
+ * Provenance status from the database (service-role read, owner-checked).
+ * Digests are computed in SQL from the stored rows; TS only reports them.
+ */
+export async function checkSourceProvenance(
+  writer: TrustedWriter,
+  calculationId: string,
+): Promise<SourceProvenanceStatus> {
+  let raw: { status?: unknown; mismatched?: unknown } | null;
+  try {
+    raw = (await callWrite(writer, "check_calculation_provenance", {
+      p_calculation_id: calculationId,
+    })) as { status?: unknown; mismatched?: unknown } | null;
+  } catch (caught) {
+    // Missing and foreign calculations look identical, as everywhere else in the store.
+    if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_PROVENANCE_NOT_FOUND") {
+      throw new SpeicherwertStoreError("PVN_SPEICHERWERT_NOT_FOUND", caught.message);
+    }
+    throw caught;
+  }
+  const status = raw?.status;
+  if (status !== "valid" && status !== "missing" && status !== "mismatch") {
+    fail("PROVENANCE", "Unexpected provenance status from the database");
+  }
+  const mismatched = Array.isArray(raw?.mismatched) ? raw.mismatched.map(String) : [];
+  return { status, mismatched };
+}
+
+/**
+ * `source` is read by the caller with the user's session (RLS). The source
+ * provenance is checked first: without a valid server-written record the
+ * result is `recalculation-required`, whatever the row contains. Invalid
+ * sources with valid provenance (unknown baseline marker, contradictory EV
+ * metadata, corrupt PV) throw; they are not a recalculation case. The
+ * database re-verifies the record in the create transaction (authoritative).
  */
 export async function createSpeicherwertJob(
   ctx: SpeicherwertServerContext,
@@ -185,6 +231,9 @@ export async function createSpeicherwertJob(
     reason,
     message: RECALCULATION_REQUIRED_MESSAGE,
   });
+  const provenance = await checkSourceProvenance(ctx.writer, source.id);
+  if (provenance.status === "missing") return recalculation("source-provenance-missing");
+  if (provenance.status !== "valid") return recalculation("source-provenance-mismatch");
   const assessment = assessSourceReuseV1(source);
   if (assessment.status !== "reusable") return recalculation(assessment.reason);
   const pvRow = await loadSourcePvRow(ctx.reader, source.id);

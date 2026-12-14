@@ -19,6 +19,13 @@ separate Vercel project inside this monorepo.
 The repository root also contains a `public/` directory. It belongs to an
 unrelated leftover Next.js skeleton and must never serve this project.
 
+From B11 (not deployed; migration `20261214120000` is local only), the
+SPEICHERGRENZE server also needs `SUPABASE_SERVICE_ROLE_KEY` (server-only,
+Sensitive, never `NEXT_PUBLIC_*`) to write the Speicherwert source provenance
+record after each calculation and on the robustness continuation. Without it
+calculations still complete and save, but get no record, so Speicherwert
+asks for a new calculation (logged: `Calculation provenance not recorded`).
+
 ## Vercel project `speicherwert`
 
 Status (B10, 2026-12-14): the app `apps/speicherwert` is a skeleton (session

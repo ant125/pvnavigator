@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_MULTI_YEAR_YEARS, DEFAULT_WEATHER_DATABASE } from "@pv-core/calculations";
 import { encodePvWeather, type PvWeatherCapture } from "@/lib/pvWeatherArtifact";
 import { persistCompletedCalculation } from "@/lib/persistCompletedCalculation";
+import { recordCalculationProvenance } from "@/lib/calculationProvenance";
 import { storeRecordedPvWeather } from "@/lib/pvWeatherStore";
 import { storeRecordedSolarDays } from "@/lib/solarDaysStore";
 import { storeRecordedYearSeries } from "@/lib/yearSeriesStore";
@@ -48,6 +49,7 @@ vi.mock("@/lib/persistCompletedCalculation", () => ({ persistCompletedCalculatio
 vi.mock("@/lib/pvWeatherStore", () => ({ storeRecordedPvWeather: vi.fn() }));
 vi.mock("@/lib/solarDaysStore", () => ({ storeRecordedSolarDays: vi.fn() }));
 vi.mock("@/lib/yearSeriesStore", () => ({ storeRecordedYearSeries: vi.fn() }));
+vi.mock("@/lib/calculationProvenance", () => ({ recordCalculationProvenance: vi.fn() }));
 
 const STEPS = 35_040;
 
@@ -79,11 +81,19 @@ async function post(): Promise<Array<Record<string, unknown>>> {
 
 const capture = pvWeatherCapture();
 const expected = encodePvWeather(capture);
+const ROW = {
+  input: { annualConsumptionKWh: 4500 },
+  result_snapshot: { householdLoadPipeline: "h25-dynamized-v1" },
+  input_schema_version: "speicher-grenze-input/v1",
+  result_schema_version: "speicher-grenze-result/v3",
+  battery_model_version: "1.2.0",
+};
 
 beforeEach(() => {
   vi.mocked(persistCompletedCalculation).mockResolvedValue(
-    { status: "recorded", calculationId: "calc-1", tier: "free" } as never,
+    { status: "recorded", calculationId: "calc-1", tier: "free", row: ROW } as never,
   );
+  vi.mocked(recordCalculationProvenance).mockResolvedValue({ status: "recorded" });
   vi.mocked(storeRecordedYearSeries).mockResolvedValue({ status: "stored" } as never);
   vi.mocked(storeRecordedSolarDays).mockResolvedValue({ status: "stored" } as never);
   vi.mocked(storeRecordedPvWeather).mockResolvedValue({ status: "stored" } as never);
@@ -143,4 +153,61 @@ it("keeps the report when no PV capture exists or the PV store fails", async () 
   vi.mocked(storeRecordedPvWeather).mockResolvedValue({ status: "unavailable" } as never);
   expect((await post()).at(-1)).toMatchObject({ type: "complete", calculationId: "calc-1" });
   expect(errors).toHaveBeenCalledWith("PV weather store failed", "calc-1");
+});
+
+it("issues the provenance record last, bound to the written row and the stored PV", async () => {
+  runHouseholdCalculation.mockResolvedValue({
+    payload: { householdLoadPipeline: "h25-dynamized-v1" },
+    yearSeries: null, solarDays: null, pvWeather: capture,
+  });
+  const events = await post();
+
+  expect(recordCalculationProvenance).toHaveBeenCalledTimes(1);
+  expect(recordCalculationProvenance).toHaveBeenCalledWith({
+    userId: "user",
+    calculationId: "calc-1",
+    row: ROW,
+    pv: { formatVersion: expected.formatVersion, sha256: expected.sha256 },
+  });
+  const pvOrder = vi.mocked(storeRecordedPvWeather).mock.invocationCallOrder[0];
+  const provenanceOrder = vi.mocked(recordCalculationProvenance).mock.invocationCallOrder[0];
+  expect(pvOrder).toBeLessThan(provenanceOrder);
+  expect(events.at(-1)).toMatchObject({ type: "complete", calculationId: "calc-1" });
+});
+
+it("binds no PV when the PV store failed or no capture exists, and keeps the report", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  runHouseholdCalculation.mockResolvedValue({
+    payload: { householdLoadPipeline: "h25-dynamized-v1" },
+    yearSeries: null, solarDays: null, pvWeather: capture,
+  });
+  vi.mocked(storeRecordedPvWeather).mockResolvedValue({ status: "unavailable" } as never);
+  await post();
+  expect(vi.mocked(recordCalculationProvenance).mock.calls[0][0].pv).toBeNull();
+
+  runHouseholdCalculation.mockResolvedValue({
+    payload: { householdLoadPipeline: "h25-dynamized-v1" },
+    yearSeries: null, solarDays: null, pvWeather: null,
+  });
+  await post();
+  expect(vi.mocked(recordCalculationProvenance).mock.calls[1][0].pv).toBeNull();
+});
+
+it("keeps the report when the provenance record cannot be issued", async () => {
+  runHouseholdCalculation.mockResolvedValue({
+    payload: { householdLoadPipeline: "h25-dynamized-v1" },
+    yearSeries: null, solarDays: null, pvWeather: capture,
+  });
+  vi.mocked(recordCalculationProvenance).mockResolvedValue({ status: "failed", code: "PVN_PROVENANCE_SOURCE_CHANGED" });
+  expect((await post()).at(-1)).toMatchObject({ type: "complete", calculationId: "calc-1" });
+});
+
+it("issues no provenance record when the calculation was not recorded", async () => {
+  runHouseholdCalculation.mockResolvedValue({
+    payload: { householdLoadPipeline: "h25-dynamized-v1" },
+    yearSeries: null, solarDays: null, pvWeather: capture,
+  });
+  vi.mocked(persistCompletedCalculation).mockResolvedValue({ status: "failed" } as never);
+  expect((await post()).at(-1)).toMatchObject({ type: "error" });
+  expect(recordCalculationProvenance).not.toHaveBeenCalled();
 });

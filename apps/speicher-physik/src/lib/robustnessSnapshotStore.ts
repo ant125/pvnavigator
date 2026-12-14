@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AccessRpcClient } from "@/lib/calculationAccess";
+import type { TrustedCalculationWriter } from "@/lib/calculationProvenance";
 import type {
   RobustnessContinuation,
   WpuqHouseKpis,
@@ -173,6 +174,24 @@ function mapRpcError(message: string): Error {
 }
 
 /**
+ * Trusted path (service-role client + session-verified owner): the database
+ * verifies the calculation's provenance record, updates the snapshot and
+ * renews a valid record in one transaction. Without it, the owner-scoped
+ * function updates the snapshot only, and the record (if any) no longer
+ * matches, so Speicherwert asks for a new calculation.
+ */
+function robustnessRpc(
+  supabase: AccessRpcClient,
+  trusted: TrustedCalculationWriter | null | undefined,
+  fn: "merge_calculation_robustness_batch" | "finalize_calculation_robustness_cohort",
+  args: Record<string, unknown>,
+) {
+  return trusted
+    ? trusted.client.rpc(`${fn}_trusted`, { p_user_id: trusted.userId, ...args })
+    : supabase.rpc(fn, args);
+}
+
+/**
  * Atomically merges one simulated window into the live result_snapshot.
  * Call only after the physics for that window finished.
  */
@@ -187,11 +206,12 @@ export async function mergeRobustnessBatch(
     cohortKeyOrder: readonly string[];
     continuation: RobustnessContinuation;
   },
+  trusted?: TrustedCalculationWriter | null,
 ): Promise<RobustnessMergeResult> {
   let data: unknown;
   let error: { message: string } | null;
   try {
-    const response = await supabase.rpc("merge_calculation_robustness_batch", {
+    const response = await robustnessRpc(supabase, trusted, "merge_calculation_robustness_batch", {
       p_calculation_id: args.calculationId,
       p_kind: args.kind,
       p_offset: args.offset,
@@ -221,11 +241,12 @@ export async function finalizeRobustnessCohort(
     payload: WpuqRobustnessPayload | WwRobustnessPayload;
     continuation: RobustnessContinuation;
   },
+  trusted?: TrustedCalculationWriter | null,
 ): Promise<RobustnessFinalizeResult> {
   let data: unknown;
   let error: { message: string } | null;
   try {
-    const response = await supabase.rpc("finalize_calculation_robustness_cohort", {
+    const response = await robustnessRpc(supabase, trusted, "finalize_calculation_robustness_cohort", {
       p_calculation_id: args.calculationId,
       p_kind: args.kind,
       p_payload: args.payload,

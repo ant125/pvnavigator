@@ -1,4 +1,5 @@
 import { getServerUser } from "@/lib/auth";
+import { createTrustedCalculationWriter } from "@/lib/calculationProvenance";
 import {
   runPersistedRobustnessBatch,
   type RobustnessBatchKind,
@@ -94,7 +95,18 @@ export async function POST(request: Request): Promise<Response> {
       }
       pvByYear = weather.document.seriesByYear;
     }
+    // Trusted writes keep the Speicherwert provenance record valid. Without
+    // the service-role key the owner-scoped writes still save the analysis,
+    // but the record no longer matches (Speicherwert: recalculation required).
+    const trusted = await createTrustedCalculationWriter(user.id);
+    if (!trusted) {
+      console.error(
+        "Robustness continuation without trusted writer: provenance not renewed",
+        calculationId,
+      );
+    }
     const result = await runPersistedRobustnessBatch({
+      trusted,
       supabase,
       calculationId,
       input: loaded.data.input,

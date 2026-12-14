@@ -208,6 +208,41 @@ The local API test reads the local service-role key from
 `supabase status -o env` at run time (never printed or stored) and refuses
 any URL other than `http://127.0.0.1:54321`.
 
+### `20261214120000_calculation_provenance.sql` (local only, B11)
+
+Server-written provenance of SPEICHERGRENZE calculations
+(`private.calculation_provenance`, no client grants). Functions:
+
+- `record_calculation_provenance(p_user_id, p_calculation_id, p_expected)` and
+  `check_calculation_provenance(p_user_id, p_calculation_id)`: `service_role`
+  only, owner-checked; digests computed in SQL; issuing is refused
+  (`PVN_PROVENANCE_SOURCE_CHANGED` / `…_PV_CHANGED`) if the stored row or PV
+  differs from what the server wrote;
+- `merge_calculation_robustness_batch_trusted` /
+  `finalize_calculation_robustness_cohort_trusted`: `service_role` only;
+  verify the previous record, update the snapshot and renew a valid record
+  in one transaction (missing/mismatching records stay as they are);
+- the owner-callable robustness functions keep signature, grants and
+  behaviour (bodies moved verbatim into `private.*_for(p_user, …)`);
+- `create_speicherwert_job` additionally requires a valid record
+  (`PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISSING` / `…_MISMATCH`) and locks the
+  PV row.
+
+Calculations saved before this migration have no record and need a new
+SPEICHERGRENZE run before Speicherwert accepts them.
+
+```bash
+supabase migration up --local
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/calculation_provenance.sql
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/merge_robustness_batch.sql
+```
+
+Rollout prerequisite (not done): the SPEICHERGRENZE server needs
+`SUPABASE_SERVICE_ROLE_KEY` (server-only) to issue and renew records; without
+it calculations still complete, but get no record.
+
 ## Local development: local Supabase stack
 
 Local work never touches the hosted project. `config.toml` describes a local stack

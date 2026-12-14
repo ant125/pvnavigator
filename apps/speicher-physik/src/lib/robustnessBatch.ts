@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { TrustedCalculationWriter } from "@/lib/calculationProvenance";
 import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   prepareEvSurplusYear,
@@ -526,6 +527,8 @@ export async function runPersistedRobustnessBatch(args: {
   kind: RobustnessBatchKind;
   offset: number;
   pvByYear: Readonly<Record<number, readonly number[]>>;
+  /** Trusted writer (keeps the provenance record valid); null → owner-scoped writes. */
+  trusted?: TrustedCalculationWriter | null;
 }): Promise<RobustnessBatchResult> {
   const snapshotRecord = isRecord(args.snapshot) ? args.snapshot : null;
   const openContinuation = snapshotRecord
@@ -573,7 +576,7 @@ export async function runPersistedRobustnessBatch(args: {
     expectedKeys: computed.expectedKeys,
     cohortKeyOrder: computed.cohortKeyOrder,
     continuation: computed.continuation,
-  });
+  }, args.trusted);
 
   let robustness: WpuqRobustnessPayload | null = null;
   let wasserWasserRobustness: WwRobustnessPayload | null = null;
@@ -605,7 +608,7 @@ export async function runPersistedRobustnessBatch(args: {
         kind: "household",
         payload: robustness,
         continuation: computed.continuation,
-      });
+      }, args.trusted);
       robustness = finalized.robustness ?? robustness;
       wasserWasserRobustness = finalized.wasserWasserRobustness;
     } else {
@@ -654,7 +657,7 @@ export async function runPersistedRobustnessBatch(args: {
       kind: "wasserwasser",
       payload: wasserWasserRobustness,
       continuation: computed.continuation,
-    });
+    }, args.trusted);
     robustness = finalized.robustness;
     wasserWasserRobustness =
       finalized.wasserWasserRobustness ?? wasserWasserRobustness;

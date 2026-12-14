@@ -186,22 +186,31 @@ export function mapCompletedCalculation(args: {
  * transaction. `user_id` is taken from the session inside the function; the
  * mapped `user_id` here is informational only.
  */
+/**
+ * On success the outcome carries the exact row the server passed to the
+ * database, so the provenance record can be bound to what was written.
+ */
+export type PersistOutcome =
+  | Exclude<RecordOutcome, { status: "recorded" }>
+  | (Extract<RecordOutcome, { status: "recorded" }> & { row: Record<string, unknown> });
+
 export async function persistCompletedCalculation(args: {
   userId: string;
   input: HouseholdCalculationInput;
   payload: HouseholdCalculationPayload;
   address: CalculationAddress;
   reportAttribution?: FrozenReportAttribution | null;
-}): Promise<RecordOutcome> {
+}): Promise<PersistOutcome> {
   try {
     const { createServerSupabaseClient } = await import("@/lib/supabase/server");
     const supabase = await createServerSupabaseClient();
     const row: Record<string, unknown> = { ...mapCompletedCalculation(args) };
     delete row.user_id;
-    return await recordCompletedCalculation(supabase, {
+    const outcome = await recordCompletedCalculation(supabase, {
       address: args.address,
       row,
     });
+    return outcome.status === "recorded" ? { ...outcome, row } : outcome;
   } catch (error) {
     console.error("Failed to persist completed calculation", error);
     return { status: "failed" };

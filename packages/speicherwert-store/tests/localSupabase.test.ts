@@ -9,7 +9,9 @@
  * guarded by a checksum.
  *
  * Covers: trust boundary (browser JWT / anon cannot execute the write RPCs;
- * the service-role writer is bound to the session-verified user), TS/DB
+ * the service-role writer is bound to the session-verified user), source
+ * provenance (valid source, owner edits before job creation, missing record;
+ * robustness renewal is covered in supabase/tests/calculation_provenance.sql), TS/DB
  * source-compatibility parity, required source PV (recalculation-required
  * when missing), concurrent and retried chunk writes, conflict refusal,
  * incomplete jobs, finalization, exact round trip against a single
@@ -38,6 +40,7 @@ import {
   callRpc,
   callWrite,
   canonicalJson,
+  checkSourceProvenance,
   createSpeicherwertJob,
   createSpeicherwertServerContext,
   encodeJsonPayload,
@@ -198,6 +201,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     tag: string,
     fields: { input: Record<string, unknown>; snapshot: Record<string, unknown>; schema?: string; model?: string },
     storePv: boolean,
+    provenance = true,
   ): Promise<void> {
     const recorded = (await callRpc(a, "record_completed_calculation", {
       p_address_key: `swst-${stamp}`,
@@ -230,6 +234,22 @@ describe("Speicherwert persistence through the local Supabase API", () => {
         p_uncompressed_bytes: encoded.uncompressedBytes,
       });
       sourcePvSha[tag] = encoded.sha256;
+    }
+    if (provenance) {
+      // As the SPEICHERGRENZE server does after storing the calculation and PV:
+      // service-role writer, session-verified owner, values it wrote itself.
+      await callWrite(ctxA.writer, "record_calculation_provenance", {
+        p_calculation_id: id,
+        p_expected: {
+          input: fields.input,
+          result_snapshot: fields.snapshot,
+          input_schema_version: "speicher-grenze-input/v1",
+          result_schema_version: fields.schema ?? "speicher-grenze-result/v3",
+          battery_model_version: fields.model ?? BATTERY_MODEL_VERSION,
+          pv_weather_format: storePv ? "speicher-grenze-pv-weather/v1" : null,
+          pv_weather_sha256: storePv ? sourcePvSha[tag] : null,
+        },
+      });
     }
     const { data, error } = await clientA
       .from("calculations")
@@ -282,6 +302,10 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     await record("unknown", { input: evInput, snapshot: { ...evSnap, zero_storage_baseline_version: "zero-storage-baseline/v9" } }, true);
     await record("markerPlain", { input: storedInput(), snapshot: { ...plainSnap, zero_storage_baseline_version: "zero-storage-baseline/v2" } }, true);
     await record("evContra", { input: evInput, snapshot: { householdLoadPipeline: PIPELINE, ev: { enabled: false }, zero_storage_baseline_version: "zero-storage-baseline/v2" } }, true);
+    await record("editInput", { input: storedInput(), snapshot: plainSnap }, true);
+    await record("editSnapshot", { input: storedInput(), snapshot: plainSnap }, true);
+    await record("pvReplaced", { input: storedInput(), snapshot: plainSnap }, true);
+    await record("noProvenance", { input: storedInput(), snapshot: plainSnap }, true, false);
   }, 120_000);
 
   afterAll(async () => {
@@ -290,7 +314,8 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       await query(`delete from auth.users where email = '${email}';`);
     }
     const leftovers = await query(
-      "select count(*) from private.speicherwert_jobs j left join auth.users u on u.id = j.user_id where u.id is null;",
+      "select (select count(*) from private.speicherwert_jobs j left join auth.users u on u.id = j.user_id where u.id is null)" +
+        " + (select count(*) from private.calculation_provenance p left join auth.users u on u.id = p.user_id where u.id is null);",
     );
     const checksumAfter = await query(CHECKSUM_SQL);
     if (leftovers !== "0") throw new Error("Speicherwert rows survived user deletion");
@@ -378,6 +403,112 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(await errorCode(rpcCreateJob(ctxA.writer, sources.pv.id, wrongSha as never))).toBe("PVN_SPEICHERWERT_PV_SOURCE");
     const jobFetch = { ...jobInputFor("pv", CAPS), pv: { source: "job-fetch" } };
     expect(await errorCode(rpcCreateJob(ctxA.writer, sources.pv.id, jobFetch as never))).toBe("PVN_SPEICHERWERT_PV_SOURCE");
+  });
+
+  describe("source provenance", () => {
+    const jobsOf = (id: string) =>
+      query(`select count(*) from private.speicherwert_jobs where source_calculation_id = '${id}';`);
+
+    async function reload(tag: string): Promise<void> {
+      const { data, error } = await clientA
+        .from("calculations")
+        .select("id, product_key, input, result_snapshot, result_schema_version, battery_model_version")
+        .eq("id", sources[tag].id)
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "source row not readable");
+      sources[tag] = data as SourceCalculationRow;
+    }
+
+    it("accepts a source with a valid server-written record", async () => {
+      expect(await checkSourceProvenance(ctxA.writer, sources.pv.id)).toEqual({ status: "valid", mismatched: [] });
+      const result = await createSpeicherwertJob(ctxA, sources.pv, { nominalCapacitiesKwh: CAPS });
+      expect(["created", "existing"]).toContain(result.status);
+    });
+
+    it("requires a recalculation when the owner edits the source before job creation", async () => {
+      // Browser session of the owner: allowed by RLS, but not by the record.
+      const editedInput = await clientA
+        .from("calculations")
+        .update({ input: { ...sources.editInput.input, annualConsumptionKWh: 4321 } })
+        .eq("id", sources.editInput.id);
+      expect(editedInput.error).toBeNull();
+      const editedSnapshot = await clientA
+        .from("calculations")
+        .update({ result_snapshot: { ...sources.editSnapshot.result_snapshot, edited: true } })
+        .eq("id", sources.editSnapshot.id);
+      expect(editedSnapshot.error).toBeNull();
+      const otherPv = encodePvWeather({
+        weatherDatabase: DEFAULT_WEATHER_DATABASE,
+        latitude: LAT,
+        longitude: LON,
+        surfaceCount: 1,
+        seriesByYear: Object.fromEntries(DEFAULT_MULTI_YEAR_YEARS.map((y) => [y, seasonalPv(y).map((v) => v * 1.1)])),
+      });
+      await callRpc(a, "store_calculation_pv_weather", {
+        p_calculation_id: sources.pvReplaced.id,
+        p_format_version: otherPv.formatVersion,
+        p_payload_base64: otherPv.bytes.toString("base64"),
+        p_sha256: otherPv.sha256,
+        p_uncompressed_bytes: otherPv.uncompressedBytes,
+      });
+      sourcePvSha.pvReplaced = otherPv.sha256;
+
+      const expectedFields: Record<string, string[]> = {
+        editInput: ["input_sha256"],
+        editSnapshot: ["result_snapshot_sha256"],
+        pvReplaced: ["pv_weather_sha256"],
+      };
+      for (const [tag, fields] of Object.entries(expectedFields)) {
+        await reload(tag);
+        expect(await checkSourceProvenance(ctxA.writer, sources[tag].id), tag).toEqual({
+          status: "mismatch",
+          mismatched: fields,
+        });
+        const result = await createSpeicherwertJob(ctxA, sources[tag], { nominalCapacitiesKwh: CAPS });
+        expect(result, tag).toEqual({
+          status: "recalculation-required",
+          reason: "source-provenance-mismatch",
+          message: expect.stringContaining("SPEICHERGRENZE"),
+        });
+        // The database refuses on its own, without the TS pre-check.
+        expect(await errorCode(rpcCreateJob(ctxA.writer, sources[tag].id, jobInputFor(tag, CAPS))), tag).toBe(
+          "PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISMATCH",
+        );
+        expect(await jobsOf(sources[tag].id), tag).toBe("0");
+      }
+    });
+
+    it("requires a recalculation when the source has no provenance record", async () => {
+      expect(await checkSourceProvenance(ctxA.writer, sources.noProvenance.id)).toEqual({ status: "missing", mismatched: [] });
+      const result = await createSpeicherwertJob(ctxA, sources.noProvenance, { nominalCapacitiesKwh: CAPS });
+      expect(result).toEqual({
+        status: "recalculation-required",
+        reason: "source-provenance-missing",
+        message: expect.stringContaining("SPEICHERGRENZE"),
+      });
+      expect(await errorCode(rpcCreateJob(ctxA.writer, sources.noProvenance.id, jobInputFor("noProvenance", CAPS)))).toBe(
+        "PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISSING",
+      );
+      expect(await jobsOf(sources.noProvenance.id)).toBe("0");
+    });
+
+    it("only the server writer can issue or read a record, and only for the verified owner", async () => {
+      const expected = { input: sources.noProvenance.input, result_snapshot: sources.noProvenance.result_snapshot };
+      for (const client of [clientA, anon]) {
+        expect(await rawRpcError(client, "record_calculation_provenance", {
+          p_user_id: ctxA.writer.userId, p_calculation_id: sources.noProvenance.id, p_expected: expected,
+        })).toMatch(/permission denied/);
+        expect(await rawRpcError(client, "check_calculation_provenance", {
+          p_user_id: ctxA.writer.userId, p_calculation_id: sources.noProvenance.id,
+        })).toMatch(/permission denied/);
+      }
+      // B's server context cannot issue or read A's record.
+      expect(await errorCode(callWrite(ctxB.writer, "record_calculation_provenance", {
+        p_calculation_id: sources.noProvenance.id, p_expected: expected,
+      }))).toBe("PVN_PROVENANCE_NOT_FOUND");
+      expect(await errorCode(checkSourceProvenance(ctxB.writer, sources.pv.id))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+      expect((await checkSourceProvenance(ctxA.writer, sources.noProvenance.id)).status).toBe("missing");
+    });
   });
 
   it("creates identical jobs idempotently under concurrent requests", async () => {
@@ -604,8 +735,8 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       importTariff: { grossVariablePriceEurPerKwh: 0.3 },
       feedInTariff: { segments: [{ fromOperatingYear: 1, toOperatingYear: 15, eurPerKwh: 0.08 }] },
     }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
-    // B's session cannot read A's source PV either, so no job can be built from it.
-    expect(await createSpeicherwertJob(ctxB, sources.pv)).toMatchObject({ status: "recalculation-required" });
+    // B's server context cannot even read A's provenance status, so no job can be built from it.
+    expect(await errorCode(createSpeicherwertJob(ctxB, sources.pv))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     expect((await rpcLoadJob(a, pvJob.job_id)).status).toBe("complete");
   }, 60_000);
 
