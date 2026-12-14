@@ -48,7 +48,7 @@ pvnavigator/
 ├── apps/
 │   ├── pvnavigator-web/        # Public portal / hub (marketing + routing only)
 │   ├── speicher-physik/        # Free – physical model
-│   ├── speicherwert/           # Financial storage benefit (B10 skeleton: session reader only; no calculation yet)
+│   ├── speicherwert/           # Financial storage benefit (B10 placeholder deployed at speicherwert.pvnavigator.de; session reader only, no calculation; live Hub auth round trip pending)
 │   ├── speicher-wirtschaft/    # Economy + performance
 │   └── pvshadow/               # Geometry / shading analysis
 │
@@ -336,5 +336,5 @@ Wasser/Wasser heating-only is unsupported. Robustness JSON under
 |---|---|
 | [`docs/internal/speicher-physics-model.md`](internal/speicher-physics-model.md) | Canonical implemented physics of SpeicherGrenze |
 | [Load Profile Scaling Principle](internal/speicher-physics-model.md#load-profile-scaling-principle) | Annual kWh sets energy volume; the selected profile sets only the 15-minute temporal shape |
-| [`docs/internal/speicherwert-model.md`](internal/speicherwert-model.md) | Speicherwert specification (financial storage benefit). Engine, economics and persistence (local migration only) implemented in packages; **no app, UI or production rollout**; open decisions listed in §9 |
+| [`docs/internal/speicherwert-model.md`](internal/speicherwert-model.md) | Speicherwert specification (financial storage benefit). Engine, economics and persistence (local migration only) implemented in packages; B10 placeholder app deployed at `speicherwert.pvnavigator.de` (no calculation UI, live Hub auth round trip pending); migration local only, **no production database rollout**; open decisions listed in §9 |
 | [`docs/physics-model.md`](physics-model.md) | Former public simplified methodology (superseded by `/methodik`) |

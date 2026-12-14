@@ -25,7 +25,7 @@ handoff, or a service-specific Auth project.
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
 | `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
-| `speicherwert.pvnavigator.de` (planned host, not deployed) | Financial storage benefit (`apps/speicherwert`, skeleton) | Session reader; login alias `next=speicherwert`, logout `returnTo=speicherwert` |
+| `speicherwert.pvnavigator.de` (B10 placeholder deployed; live Hub auth round trip pending until the production Hub contains the `speicherwert` alias) | Financial storage benefit (`apps/speicherwert`, skeleton) | Session reader; login alias `next=speicherwert`, logout `returnTo=speicherwert` |
 
 ## Future services
 

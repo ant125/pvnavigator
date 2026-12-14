@@ -56,8 +56,10 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
   `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
-- `apps/speicherwert` — financial storage benefit app (planned host speicherwert.pvnavigator.de),
-  B10 skeleton: shared-session reader and one placeholder page; no calculation, not deployed.
+- `apps/speicherwert` — financial storage benefit app. B10 placeholder deployed at
+  speicherwert.pvnavigator.de (own Vercel project, Production Branch `feat/speicherwert` for now):
+  shared-session reader and one placeholder page; no calculation. Live Hub auth round trip
+  pending: the production Hub (from `main`) needs the `speicherwert` alias (PR #2).
   User-visible product name is undecided (`branding.mdc`); use descriptive German text only.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.
 - `packages/pv-core` — physical kernel: battery, 15-min grid, `physicalKernel.ts`, power limits.
