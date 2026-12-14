@@ -4,37 +4,70 @@ import {
   getHubLoginUrlForSpeicherwert,
   getHubOrigin,
   getHubSignOutUrl,
+  getHubSignupUrl,
 } from "@pv-auth/session";
+import Link from "next/link";
 
 import { getServerUser } from "@/lib/auth";
 
-/** Header with the shared session state. Credentials are handled on the Hub only. */
+const wordmarkLink =
+  "inline-block rounded-sm px-1 -mx-1 text-ink no-underline transition-colors duration-150 hover:bg-accent/[0.06] hover:text-accent";
+
+const authLink =
+  "inline-flex min-h-11 items-center whitespace-nowrap text-sm text-ink-secondary transition-colors hover:text-ink sm:min-h-0";
+
+const accountLink =
+  "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-ink transition-colors hover:text-ink-secondary sm:min-h-0";
+
+const signOutButton =
+  "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-sm px-1 py-2 text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:min-h-0 sm:border sm:border-line sm:bg-surface sm:px-3 sm:shadow-sm sm:hover:bg-canvas";
+
+/**
+ * Workspace header in the SPEICHERGRENZE layout. Reads the shared session;
+ * credentials are handled on the Hub only. No personal data is rendered.
+ */
 export async function SessionBar() {
   const user = await getServerUser();
   return (
-    <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-        <a href={getHubOrigin()} className="font-semibold tracking-tight text-ink">
-          PVNAVIGATOR_
-        </a>
+    <header className="sticky top-0 z-50 flex min-h-sw-header flex-col border-b border-line bg-canvas">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-layout-gap py-2">
+        <span className="flex min-w-0 items-baseline whitespace-nowrap font-mono text-[11px] font-semibold leading-[1.1] tracking-[0.06em] text-ink sm:text-xs sm:tracking-[0.16em]">
+          <a href={getHubOrigin()} className={wordmarkLink}>
+            PVNAVIGATOR_
+          </a>
+          <span className="mx-0.5 font-normal tracking-normal text-ink-muted sm:mx-[0.3125rem]" aria-hidden>
+            /
+          </span>
+          <Link href="/" className={wordmarkLink}>
+            SPEICHERWERT
+          </Link>
+        </span>
+
         {user ? (
-          <nav className="flex items-center gap-4 text-sm">
-            <a href={getHubKontoUrl()} className="text-ink-secondary hover:text-ink">
-              Konto
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-3">
+            <a href={getHubKontoUrl()} className={accountLink}>
+              Mein Konto
             </a>
-            <form method="post" action={getHubSignOutUrl({ returnTo: AUTH_RETURN_SPEICHERWERT })}>
-              <button type="submit" className="text-ink-secondary hover:text-ink">
+            {/* Narrow screens: account link only, as in the SPEICHERGRENZE workspace. */}
+            <form
+              method="post"
+              action={getHubSignOutUrl({ returnTo: AUTH_RETURN_SPEICHERWERT })}
+              className="max-sm:hidden"
+            >
+              <button type="submit" className={signOutButton}>
                 Abmelden
               </button>
             </form>
-          </nav>
+          </div>
         ) : (
-          <a
-            href={getHubLoginUrlForSpeicherwert()}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-          >
-            Anmelden
-          </a>
+          <div className="flex min-w-0 shrink-0 items-center gap-3">
+            <a href={getHubLoginUrlForSpeicherwert()} className={authLink}>
+              Anmelden
+            </a>
+            <a href={getHubSignupUrl()} className={`${authLink} max-sm:hidden`}>
+              Konto erstellen
+            </a>
+          </div>
         )}
       </div>
     </header>

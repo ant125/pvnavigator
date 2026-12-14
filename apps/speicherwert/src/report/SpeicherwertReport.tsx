@@ -1,0 +1,564 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+
+import { BenefitChart } from "./BenefitChart";
+import {
+  azimuthLabelDe,
+  formatCt,
+  formatEur,
+  formatEurSigned,
+  formatKwh,
+  formatNumberDe,
+  formatPct,
+  formatWithUnit,
+} from "./format";
+import {
+  feedInChange,
+  feedInRevenue,
+  formatKwhChange,
+  gridImportChange,
+  gridImportCost,
+} from "./labels";
+import {
+  defaultScenario,
+  scenariosAscending,
+  type HorizonTotals,
+  type SpeicherwertReport as Report,
+} from "./model";
+import { RESULT_SECTIONS, ResultNavigation } from "./ResultNavigation";
+import { Workspace, suppressPointerFocus } from "./Workspace";
+
+/* ---- Shared report styles (SPEICHERGRENZE workspace report) ---- */
+
+const CHAPTER_RULE = "mt-[1.875rem] min-w-0 max-w-full border-t border-line pt-[1.875rem]";
+const CHAPTER_EYEBROW =
+  "font-mono text-[11px] font-bold uppercase leading-none tracking-[0.2em] text-accent-text";
+const CHAPTER_TITLE =
+  "font-sans text-[1.5rem] font-bold leading-[1.15] tracking-[-0.01em] text-ink";
+const MICRO_LABEL =
+  "font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-muted";
+const TWO_TRACKS = "grid gap-x-12 gap-y-8 lg:grid-cols-2";
+const METRIC_LIST = "sw-metric-list divide-y divide-line-soft border-y border-line-soft";
+const METRIC_ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 py-3";
+const METRIC_LABEL = "min-w-0 leading-snug text-ink-secondary";
+const METRIC_VALUE =
+  "sw-metric-value shrink-0 whitespace-nowrap text-right font-mono tabular-nums text-ink";
+const METRIC_VALUE_ACCENT =
+  "sw-metric-value shrink-0 whitespace-nowrap text-right font-mono tabular-nums font-semibold text-accent-text";
+const NOTE = "text-xs leading-relaxed text-ink-muted";
+const BODY = "text-sm leading-[1.45] text-ink-secondary";
+
+/* ---- Input column (01) ---- */
+
+const PANEL = "rounded-none border border-line-soft bg-surface";
+const PANEL_HEAD =
+  "flex min-w-0 items-center justify-between gap-x-3 border-b border-line-soft bg-surface-muted/30 px-panel-padding-x py-1.5";
+const PANEL_HEADING = "min-w-0 text-sm font-bold uppercase text-ink";
+
+function DataRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-2">
+      <dt className="min-w-0 text-xs leading-snug text-ink-secondary">
+        {label}
+        {hint ? <span className="block text-[11px] text-ink-muted">{hint}</span> : null}
+      </dt>
+      <dd className="whitespace-nowrap text-right font-mono text-xs font-medium tabular-nums text-ink">
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function InputsColumn({ report }: { report: Report }) {
+  const { source, inputs } = report;
+  return (
+    <div className="space-y-panel-gap">
+      <section className={PANEL} aria-labelledby="inputs-source">
+        <div className={PANEL_HEAD}>
+          <h2 id="inputs-source" className={PANEL_HEADING}>
+            Quelle
+          </h2>
+          <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink-muted">
+            SPEICHERGRENZE
+          </span>
+        </div>
+        <dl className="divide-y divide-line-soft px-panel-padding-x py-1">
+          <DataRow label="Standort" value={source.locationLabel} />
+          <DataRow
+            label="PV-Anlage"
+            value={`${formatWithUnit(source.pvSystemKwP, "kWp", 1)} · ${formatNumberDe(source.tiltDeg)}° · ${azimuthLabelDe(source.azimuthDeg)}`}
+          />
+          <DataRow label="Jahresstromverbrauch" value={formatKwh(source.annualConsumptionKwh)} />
+          <DataRow
+            label="Notstromreserve"
+            value={source.backupReserveKwh > 0 ? formatKwh(source.backupReserveKwh, 1) : "keine"}
+          />
+          <DataRow label="Planungsgröße" value={formatKwh(source.planningCapacityKwh)} />
+        </dl>
+      </section>
+
+      <section className={PANEL} aria-labelledby="inputs-prices">
+        <div className={PANEL_HEAD}>
+          <h2 id="inputs-prices" className={PANEL_HEADING}>
+            Preise
+          </h2>
+        </div>
+        <dl className="divide-y divide-line-soft px-panel-padding-x py-1">
+          <DataRow
+            label="Strompreis im 1. Jahr"
+            hint="Arbeitspreis brutto, ohne Grundpreis"
+            value={formatCt(inputs.importPriceCtPerKwh)}
+          />
+          <DataRow
+            label="Einspeisevergütung"
+            hint="fest über 15 Jahre"
+            value={formatCt(inputs.feedInCtPerKwh)}
+          />
+          <DataRow label="Geplante Inbetriebnahme" value={String(inputs.commissioningYear)} />
+        </dl>
+      </section>
+
+      <p className="border-t border-line px-panel-padding-x pt-3 text-xs text-ink-muted">
+        Nicht bearbeitbar
+      </p>
+    </div>
+  );
+}
+
+/* ---- Controls ---- */
+
+function GrowthSelector({
+  report,
+  value,
+  onChange,
+}: {
+  report: Report;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs font-semibold text-ink" id="growth-label">
+        Strompreisanstieg pro Jahr
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby="growth-label"
+        className="mt-1.5 inline-flex rounded-sm border border-line bg-surface-muted p-1"
+      >
+        {scenariosAscending(report).map((scenario) => {
+          const active = scenario.id === value;
+          return (
+            <button
+              key={scenario.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onMouseDown={suppressPointerFocus}
+              onClick={() => onChange(scenario.id)}
+              className={`min-h-10 min-w-16 rounded-sm px-3 text-sm tabular-nums transition-colors ${
+                active
+                  ? "border border-line-strong bg-field font-semibold text-ink shadow-sm"
+                  : "border border-transparent text-ink-secondary hover:text-ink"
+              }`}
+            >
+              {formatPct(scenario.annualGrowthPct)}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1 text-xs text-ink-muted">
+        Standard: {formatPct(defaultScenario(report).annualGrowthPct)} · Szenarien, keine Prognose
+      </p>
+    </div>
+  );
+}
+
+function CapacitySelector({
+  capacities,
+  value,
+  planningCapacityKwh,
+  onChange,
+}: {
+  capacities: number[];
+  value: number;
+  planningCapacityKwh: number;
+  onChange: (capacityKwh: number) => void;
+}) {
+  const index = capacities.indexOf(value);
+  const stepButton =
+    "inline-flex min-h-10 w-10 items-center justify-center border border-field-border bg-field text-lg text-ink hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div className="min-w-0">
+      <label htmlFor="capacity-select" className="text-xs font-semibold text-ink">
+        Speichergröße
+      </label>
+      <div className="mt-1.5 flex items-stretch">
+        <button
+          type="button"
+          className={`${stepButton} rounded-l-sm`}
+          aria-label="Kleinere Speichergröße"
+          disabled={index <= 0}
+          onMouseDown={suppressPointerFocus}
+          onClick={() => onChange(capacities[index - 1])}
+        >
+          −
+        </button>
+        <select
+          id="capacity-select"
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="min-h-10 min-w-0 border-y border-field-border bg-field px-3 font-mono text-sm tabular-nums text-ink"
+        >
+          {capacities.map((capacity) => (
+            <option key={capacity} value={capacity}>
+              {formatKwh(capacity)}
+              {capacity === planningCapacityKwh ? " · Planungsgröße" : ""}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className={`${stepButton} rounded-r-sm`}
+          aria-label="Größere Speichergröße"
+          disabled={index >= capacities.length - 1}
+          onMouseDown={suppressPointerFocus}
+          onClick={() => onChange(capacities[index + 1])}
+        >
+          +
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-ink-muted">Nutzbare Kapazität beim Kauf</p>
+    </div>
+  );
+}
+
+/* ---- Sections ---- */
+
+function Chapter({
+  id,
+  eyebrow,
+  title,
+  first = false,
+  children,
+}: {
+  id: string;
+  eyebrow: string;
+  title?: string;
+  first?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={`sw-result-anchor min-w-0 max-w-full ${first ? "" : CHAPTER_RULE}`}>
+      <p className={CHAPTER_EYEBROW}>{eyebrow}</p>
+      {title ? <h2 className={`mt-2 ${CHAPTER_TITLE}`}>{title}</h2> : null}
+      <div className={title ? "mt-[1.125rem]" : "mt-4"}>{children}</div>
+    </section>
+  );
+}
+
+function BreakdownTrack({ title, totals }: { title: string; totals: HorizonTotals }) {
+  const lines = [
+    gridImportChange(totals.avoidedImportKwh),
+    gridImportCost(totals.avoidedImportCostEur),
+    feedInChange(totals.lostExportKwh),
+    feedInRevenue(totals.lostFeedInRevenueEur),
+  ];
+  return (
+    <div className="min-w-0">
+      <p className={MICRO_LABEL}>{title}</p>
+      <dl className={`mt-3 ${METRIC_LIST}`}>
+        {lines.map((line) => (
+          <div key={line.label} className={METRIC_ROW}>
+            <dt className={METRIC_LABEL}>{line.label}</dt>
+            <dd className={METRIC_VALUE}>{line.value}</dd>
+          </div>
+        ))}
+        <div className={METRIC_ROW}>
+          <dt className="min-w-0 font-semibold leading-snug text-ink">Finanzieller Nutzen</dt>
+          <dd className={METRIC_VALUE_ACCENT}>{formatEur(totals.benefitEur)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+export function SpeicherwertReport({ report }: { report: Report }) {
+  const [scenarioId, setScenarioId] = useState(defaultScenario(report).id);
+  const [capacityKwh, setCapacityKwh] = useState(report.source.planningCapacityKwh);
+
+  const scenario = report.scenarios.find((s) => s.id === scenarioId) ?? defaultScenario(report);
+  const capacities = scenario.capacities.map((c) => c.nominalCapacityKwh);
+  const selected = scenario.capacities.find((c) => c.nominalCapacityKwh === capacityKwh)!;
+  const planning = report.source.planningCapacityKwh;
+  const growthLabel = formatPct(scenario.annualGrowthPct);
+  const weather = report.source.weatherYears;
+  const year10 = scenario.years[9];
+  const year15 = scenario.years[14];
+
+  const inputs = <InputsColumn report={report} />;
+
+  const result = (
+    <div className="flex flex-col">
+      <div className="sw-completed-bar border-b border-line bg-accent-soft px-3 py-2">
+        <p className="text-sm font-semibold text-ink">Referenzanlage</p>
+        <div className="sw-completed-chips ml-auto">
+          <ul aria-label="Anlage">
+            {[
+              `PV · ${formatWithUnit(report.source.pvSystemKwP, "kWp", 1)}`,
+              `Verbrauch · ${formatKwh(report.source.annualConsumptionKwh)}`,
+            ].map((chip) => (
+              <li
+                key={chip}
+                className="rounded-sm border border-line bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+              >
+                {chip}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <ResultNavigation />
+
+      <div className="sw-report min-w-0 w-full bg-surface p-5 sm:p-6 lg:pb-3">
+        <Chapter id={RESULT_SECTIONS[0].id} eyebrow="Überblick" first>
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+            <CapacitySelector
+              capacities={capacities}
+              value={capacityKwh}
+              planningCapacityKwh={planning}
+              onChange={setCapacityKwh}
+            />
+            <GrowthSelector report={report} value={scenario.id} onChange={setScenarioId} />
+          </div>
+
+          <div className="sw-result-pair mt-6 max-w-reading">
+            <div className="sw-result-pair-grid">
+              <div className="sw-result-col">
+                <p className="sw-result-figure">
+                  <span className="sw-result-value">
+                    {formatNumberDe(selected.after10Years.benefitEur)}
+                  </span>
+                  <span className="sw-result-unit">€</span>
+                </p>
+                <p className="sw-result-title">Nutzen nach 10 Jahren</p>
+                <p className="sw-result-caption">
+                  Nutzbare Kapazität im 10. Jahr: im Mittel {formatPct(year10.usableCapacityPct, 0)},
+                  am Jahresende {formatPct(year10.usableCapacityEndOfYearPct, 0)} der Kaufkapazität.
+                </p>
+              </div>
+              <div className="sw-result-col sw-result-divided">
+                <p className="sw-result-figure">
+                  <span className="sw-result-value">
+                    {formatNumberDe(selected.after15Years.benefitEur)}
+                  </span>
+                  <span className="sw-result-unit">€</span>
+                </p>
+                <p className="sw-result-title">Nutzen nach 15 Jahren</p>
+                <p className="sw-result-caption">
+                  Nutzbare Kapazität im 15. Jahr: im Mittel {formatPct(year15.usableCapacityPct, 0)},
+                  am Jahresende {formatPct(year15.usableCapacityEndOfYearPct, 0)}. Jahre 11–15 sind
+                  fortgeschrieben.
+                </p>
+              </div>
+            </div>
+            <p className={`mt-4 ${BODY}`}>
+              Kumulierter finanzieller Nutzen eines Speichers mit{" "}
+              <span className="font-semibold text-ink">{formatKwh(capacityKwh)}</span> gegenüber
+              derselben PV-Anlage ohne Speicher, bei {growthLabel} Strompreisanstieg pro Jahr.
+            </p>
+            <p className={`mt-2 ${NOTE}`}>
+              Anschaffungs- und Installationskosten sind nicht abgezogen. Grundlage sind{" "}
+              {weather.count} historische Wetterjahre ({weather.first}–{weather.last}) in
+              15-Minuten-Schritten.
+            </p>
+          </div>
+        </Chapter>
+
+        <Chapter id={RESULT_SECTIONS[1].id} eyebrow="Speichergröße" title="Nutzen nach Speichergröße">
+          <BenefitChart
+            data={scenario.capacities.map((c) => ({
+              capacityKwh: c.nominalCapacityKwh,
+              after10YearsEur: c.after10Years.benefitEur,
+              after15YearsEur: c.after15Years.benefitEur,
+            }))}
+            planningCapacityKwh={planning}
+            selectedCapacityKwh={capacityKwh}
+            onSelectCapacity={setCapacityKwh}
+          />
+          <p className={`mt-4 max-w-reading ${BODY}`}>
+            Vergleich von {formatKwh(capacities[0])} bis {formatKwh(capacities[capacities.length - 1])} bei{" "}
+            {growthLabel} Strompreisanstieg. Die Markierung zeigt die Planungsgröße aus der
+            SPEICHERGRENZE-Berechnung. Ein Klick auf einen Punkt wählt die Speichergröße.
+          </p>
+          <details className="mt-4 max-w-reading">
+            <summary className="cursor-pointer text-sm font-medium text-accent-text">
+              Werte als Tabelle anzeigen
+            </summary>
+            <div className="sw-table-scroll mt-3">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="bg-surface-muted text-ink">
+                    <th className="px-3 py-2">Speichergröße</th>
+                    <th className="px-3 py-2 text-right">Nach 10 Jahren</th>
+                    <th className="px-3 py-2 text-right">Nach 15 Jahren</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono tabular-nums">
+                  {scenario.capacities.map((c) => (
+                    <tr
+                      key={c.nominalCapacityKwh}
+                      className={`border-b border-line-soft ${
+                        c.nominalCapacityKwh === capacityKwh ? "bg-accent-soft" : ""
+                      }`}
+                    >
+                      <td className="px-3 py-1.5">
+                        {formatKwh(c.nominalCapacityKwh)}
+                        {c.nominalCapacityKwh === planning ? (
+                          <span className="ml-2 font-sans text-[11px] text-ink-muted">Planungsgröße</span>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-1.5 text-right">{formatEur(c.after10Years.benefitEur)}</td>
+                      <td className="px-3 py-1.5 text-right">{formatEur(c.after15Years.benefitEur)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </Chapter>
+
+        <Chapter
+          id={RESULT_SECTIONS[2].id}
+          eyebrow="Aufschlüsselung"
+          title="Woraus sich der Nutzen zusammensetzt"
+        >
+          <p className={`max-w-reading ${BODY}`}>
+            Speicher mit {formatKwh(capacityKwh)}, {growthLabel} Strompreisanstieg. Der Nutzen ist
+            die Summe der Euro-Beträge beim Netzbezug und bei der Einspeisevergütung, jeweils
+            gegenüber derselben PV-Anlage ohne Speicher.
+          </p>
+          <div className={`mt-6 ${TWO_TRACKS}`}>
+            <BreakdownTrack title="Nach 10 Jahren" totals={selected.after10Years} />
+            <BreakdownTrack title="Nach 15 Jahren" totals={selected.after15Years} />
+          </div>
+          <p className={`mt-4 max-w-reading ${NOTE}`}>
+            Lade- und Entladeverluste, Selbstentladung und der Eigenverbrauch des Speichers sind in
+            den Netzflüssen bereits enthalten und werden nicht zusätzlich abgezogen.
+          </p>
+
+          <details className="mt-5">
+            <summary className="cursor-pointer text-sm font-medium text-accent-text">
+              Jahreswerte anzeigen
+            </summary>
+            <div className="sw-table-scroll mt-3">
+              <table className="w-full min-w-[46rem] border-collapse text-left">
+                <thead>
+                  <tr className="bg-surface-muted align-bottom text-ink">
+                    <th className="px-2 py-2">Jahr</th>
+                    <th className="px-2 py-2 text-right">Nutzbare Kapazität (Mittel)</th>
+                    <th className="px-2 py-2 text-right">Änderung Netzbezug</th>
+                    <th className="px-2 py-2 text-right">Strompreis</th>
+                    <th className="px-2 py-2 text-right">Netzbezug in €</th>
+                    <th className="px-2 py-2 text-right">Änderung Einspeisung</th>
+                    <th className="px-2 py-2 text-right">Vergütung</th>
+                    <th className="px-2 py-2 text-right">Einspeisung in €</th>
+                    <th className="px-2 py-2 text-right">Nutzen</th>
+                    <th className="px-2 py-2 text-right">Kumuliert</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono tabular-nums">
+                  {selected.annual.map((row, index) => {
+                    const year = scenario.years[index];
+                    const [importKwh, importEur, exportKwh, exportEur, benefit, cumulative] = row;
+                    return (
+                      <tr
+                        key={year.operatingYear}
+                        className={`border-b border-line-soft ${
+                          year.operatingYear === 10 ? "border-b-line-strong" : ""
+                        }`}
+                      >
+                        <td className="px-2 py-1.5">{year.operatingYear}</td>
+                        <td className="px-2 py-1.5 text-right">{formatPct(year.usableCapacityPct, 0)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatKwhChange(-importKwh)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatCt(year.importPriceCtPerKwh)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatEurSigned(importEur)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatKwhChange(-exportKwh)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatCt(year.feedInCtPerKwh)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatEurSigned(-exportEur)}</td>
+                        <td className="px-2 py-1.5 text-right">{formatEur(benefit)}</td>
+                        <td className="px-2 py-1.5 text-right font-semibold">{formatEur(cumulative)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className={`mt-2 ${NOTE}`}>
+              Mittelwerte über {weather.count} Wetterjahre je Betriebsjahr, gegenüber derselben
+              PV-Anlage ohne Speicher. Energie: − bedeutet weniger, + mehr Netzbezug bzw.
+              Einspeisung. Euro: Wirkung auf den Nutzen. Nutzbare Kapazität: Mittel des
+              Betriebsjahres; ab Jahr 11 fortgeschrieben.
+            </p>
+          </details>
+        </Chapter>
+
+        <Chapter id={RESULT_SECTIONS[3].id} eyebrow="Annahmen" title="Grundlagen und Grenzen">
+          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              ["Vergleich", "Dieselbe PV-Anlage ohne Speicher"],
+              ["Strompreis 1. Jahr", formatCt(report.inputs.importPriceCtPerKwh)],
+              ["Strompreisanstieg", `${growthLabel} pro Jahr (Vergleich 1–3 %)`],
+              ["Einspeisevergütung", `${formatCt(report.inputs.feedInCtPerKwh)}, fest`],
+              [
+                "Nutzbare Kapazität im Jahresmittel",
+                `${formatPct(year10.usableCapacityPct, 0)} im 10. Jahr, ${formatPct(year15.usableCapacityPct, 0)} im 15. Jahr`,
+              ],
+              ["Lade- und Entladeleistung", "bleibt an die Kaufkapazität gebunden"],
+              ["Wetterjahre", `${weather.first}–${weather.last}, gleich gewichtet`],
+              ["Lastprofil", report.source.loadProfile],
+              ["Batteriemodell", `Version ${report.source.batteryModelVersion}`],
+            ].map(([label, value]) => (
+              <div key={label} className="border-t border-line-soft pt-3">
+                <dt className="text-xs leading-snug text-ink-muted">{label}</dt>
+                <dd className="mt-1 text-sm font-medium text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className={`mt-6 max-w-reading space-y-3 ${BODY}`}>
+            <p>
+              Die Alterung folgt einem linearen Szenario: 100 % bei Inbetriebnahme,{" "}
+              {formatPct(year10.usableCapacityEndOfYearPct, 0)} am Ende des 10. Jahres,{" "}
+              {formatPct(year15.usableCapacityEndOfYearPct, 0)} am Ende des 15. Jahres. Der Wert
+              nach 15 Jahren ist eine Fortschreibung, keine Messung und keine Herstellergarantie.
+              Gerechnet wird je Betriebsjahr mit der Kapazität zur Jahresmitte, dem Mittel des
+              Jahres: {formatPct(year10.usableCapacityPct, 0)} im 10. Jahr,{" "}
+              {formatPct(year15.usableCapacityPct, 0)} im 15. Jahr.
+            </p>
+            <p>
+              Die Strompreisszenarien sind Annahmen, keine Prognosen. Der Stromverbrauch bleibt über
+              alle Betriebsjahre gleich.
+            </p>
+          </div>
+          <div className="mt-8 border-t border-line pt-6">
+            <p className={NOTE}>
+              <span className="font-semibold text-ink-secondary">Nicht enthalten:</span>{" "}
+              Anschaffungs-, Installations- und Wartungskosten, Ersatzbeschaffung, Finanzierung,
+              Steuern, dynamische Stromtarife und Regeln des Solarspitzengesetzes.
+            </p>
+            <p className={`mt-3 ${NOTE}`}>
+              <span className="font-semibold text-ink-secondary">Hinweis:</span> Der Bericht gilt für
+              eine Referenzanlage in München, nicht für Ihre Anlage. Strompreis und
+              Einspeisevergütung sind angenommene Werte, keine amtlichen Werte. Stand{" "}
+              {report.generatedAt}.
+            </p>
+          </div>
+        </Chapter>
+      </div>
+    </div>
+  );
+
+  return <Workspace inputs={inputs} result={result} />;
+}
