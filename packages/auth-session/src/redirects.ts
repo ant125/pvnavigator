@@ -1,6 +1,10 @@
 export const AUTH_NEXT_SPEICHER_CALCULATE = "speicher-calculate";
 export const AUTH_RETURN_SPEICHER = "speicher";
 export const AUTH_NEXT_SPEICHER_RESULT_PREFIX = "speicher-result:";
+/** Post-login alias for the financial storage benefit app (apps/speicherwert). */
+export const AUTH_NEXT_SPEICHERWERT = "speicherwert";
+/** Post-logout alias for the financial storage benefit app. */
+export const AUTH_RETURN_SPEICHERWERT = "speicherwert";
 export const AUTH_SIGN_IN_PATH = "/auth/sign-in";
 export const AUTH_SIGN_UP_PATH = "/auth/sign-up";
 export const AUTH_SIGN_OUT_PATH = "/auth/sign-out";
@@ -17,6 +21,8 @@ const DEFAULT_HUB_ORIGIN = "https://pvnavigator.de";
 const DEFAULT_SPEICHER_ORIGIN = "https://speicher.pvnavigator.de";
 const LOCAL_HUB_ORIGIN = "http://localhost:3000";
 const LOCAL_SPEICHER_ORIGIN = "http://localhost:3001";
+const DEFAULT_SPEICHERWERT_ORIGIN = "https://speicherwert.pvnavigator.de";
+const LOCAL_SPEICHERWERT_ORIGIN = "http://localhost:3002";
 
 function originFromEnv(raw: string | undefined, fallback: string): string {
   const trimmed = raw?.trim();
@@ -33,6 +39,11 @@ function isSpeicherGrenzeHost(hostname: string): boolean {
   return host === "speicher.pvnavigator.de" || host.endsWith(".speicher.pvnavigator.de");
 }
 
+function isSpeicherwertHost(hostname: string): boolean {
+  const host = hostname.split(":")[0]?.toLowerCase() ?? "";
+  return host === "speicherwert.pvnavigator.de" || host.endsWith(".speicherwert.pvnavigator.de");
+}
+
 export function getHubOrigin(): string {
   const fallback =
     process.env.NODE_ENV === "production" ? DEFAULT_HUB_ORIGIN : LOCAL_HUB_ORIGIN;
@@ -41,7 +52,8 @@ export function getHubOrigin(): string {
 
   const fromSite = originFromEnv(process.env.NEXT_PUBLIC_SITE_URL, fallback);
   try {
-    if (isSpeicherGrenzeHost(new URL(fromSite).hostname)) {
+    const siteHost = new URL(fromSite).hostname;
+    if (isSpeicherGrenzeHost(siteHost) || isSpeicherwertHost(siteHost)) {
       return fallback;
     }
   } catch {
@@ -56,6 +68,20 @@ export function getSpeicherGrenzeOrigin(): string {
       ? DEFAULT_SPEICHER_ORIGIN
       : LOCAL_SPEICHER_ORIGIN;
   return originFromEnv(process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL, fallback);
+}
+
+export function getSpeicherwertOrigin(): string {
+  const fallback =
+    process.env.NODE_ENV === "production"
+      ? DEFAULT_SPEICHERWERT_ORIGIN
+      : LOCAL_SPEICHERWERT_ORIGIN;
+  return originFromEnv(process.env.NEXT_PUBLIC_SPEICHERWERT_URL, fallback);
+}
+
+export function getHubLoginUrlForSpeicherwert(): string {
+  const url = new URL("/anmelden", getHubOrigin());
+  url.searchParams.set("next", AUTH_NEXT_SPEICHERWERT);
+  return url.toString();
 }
 
 export function getSpeicherGrenzeCalculateUrl(): string {
@@ -108,6 +134,8 @@ export function getHubSignOutUrl(options?: { returnTo?: string }): string {
   const url = new URL(AUTH_SIGN_OUT_PATH, `${getHubOrigin()}/`);
   if (options?.returnTo === AUTH_RETURN_SPEICHER) {
     url.searchParams.set("returnTo", AUTH_RETURN_SPEICHER);
+  } else if (options?.returnTo === AUTH_RETURN_SPEICHERWERT) {
+    url.searchParams.set("returnTo", AUTH_RETURN_SPEICHERWERT);
   }
   return url.toString();
 }
@@ -205,6 +233,9 @@ export function resolvePostLoginRedirect(raw: unknown, fallback = "/"): string {
   if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHER_CALCULATE) {
     return getSpeicherGrenzeCalculateUrl();
   }
+  if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT) {
+    return `${getSpeicherwertOrigin()}/`;
+  }
   const resultNext = parseSpeicherResultNext(raw);
   if (resultNext) {
     const id = resultNext.slice(AUTH_NEXT_SPEICHER_RESULT_PREFIX.length);
@@ -221,6 +252,9 @@ export function resolvePostLogoutLocation(raw: unknown): string {
   if (typeof raw === "string" && raw.trim() === AUTH_RETURN_SPEICHER) {
     return `${getSpeicherGrenzeOrigin()}/`;
   }
+  if (typeof raw === "string" && raw.trim() === AUTH_RETURN_SPEICHERWERT) {
+    return `${getSpeicherwertOrigin()}/`;
+  }
   return new URL("/", `${getHubOrigin()}/`).toString();
 }
 
@@ -236,6 +270,9 @@ export function resolvePostLoginLocation(nextRaw: unknown, fallback = "/konto"):
 export function parseAuthNextParam(raw: unknown, fallback = "/"): string {
   if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHER_CALCULATE) {
     return AUTH_NEXT_SPEICHER_CALCULATE;
+  }
+  if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT) {
+    return AUTH_NEXT_SPEICHERWERT;
   }
   const resultNext = parseSpeicherResultNext(raw);
   if (resultNext) return resultNext;
