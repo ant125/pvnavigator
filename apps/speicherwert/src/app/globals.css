@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/**
+ * Subset of the PVNAVIGATOR_ / SPEICHERGRENZE design tokens
+ * (apps/speicher-physik/src/app/globals.css). Light theme only.
+ */
+@theme {
+  --color-canvas: #f3efe6;
+  --color-surface: #fbf9f3;
+  --color-ink: #2c2c28;
+  --color-ink-secondary: #5c5a52;
+  --color-ink-muted: #7a776c;
+  --color-line: #d9d2c4;
+  --color-accent: #2f4a3c;
+  --color-accent-hover: #263c32;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}

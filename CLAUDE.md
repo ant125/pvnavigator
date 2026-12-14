@@ -56,6 +56,9 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
   `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
+- `apps/speicherwert` — financial storage benefit app (planned host speicherwert.pvnavigator.de),
+  B10 skeleton: shared-session reader and one placeholder page; no calculation, not deployed.
+  User-visible product name is undecided (`branding.mdc`); use descriptive German text only.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.
 - `packages/pv-core` — physical kernel: battery, 15-min grid, `physicalKernel.ts`, power limits.
 - `packages/energy-simulation` (`@energy-simulation/core`) — shared scenario preparation:
@@ -91,7 +94,7 @@ Rules:
 
 ```bash
 npm install
-npm run dev:speicher-physik          # port 3001; dev:hub → port 3000
+npm run dev:speicher-physik          # port 3001; dev:hub → port 3000; dev:speicherwert → port 3002
 npm test --workspace=apps/speicher-physik      # ~2 min, 122 files
 npm test --workspace=apps/pvnavigator-web
 npm test --workspace=packages/pv-core          # same for pvgis-adapter, bdew-profile,

@@ -39,6 +39,8 @@ describe("shared session architecture", () => {
       "apps/speicher-physik/src/middleware.ts",
       "apps/speicher-physik/src/lib/supabase/server.ts",
       "apps/speicher-physik/src/lib/supabase/routeHandler.ts",
+      "apps/speicherwert/src/middleware.ts",
+      "apps/speicherwert/src/lib/supabase/server.ts",
     ];
     for (const file of files) {
       expect(read(file)).toContain("getAuthCookieOptions");
@@ -70,6 +72,15 @@ describe("shared session architecture", () => {
     expect(signUp).not.toContain("cookies().set");
     expect(hubServer).not.toContain("persistCookies");
     expect(speicherServer).not.toContain("persistCookies");
+  });
+
+  it("keeps credentials on the Hub for the Speicherwert app and returns there after logout", () => {
+    const bar = read("apps/speicherwert/src/components/SessionBar.tsx");
+    const server = read("apps/speicherwert/src/lib/supabase/server.ts");
+    expect(bar).toContain("getHubLoginUrlForSpeicherwert()");
+    expect(bar).toContain("getHubSignOutUrl({ returnTo: AUTH_RETURN_SPEICHERWERT })");
+    expect(bar).not.toContain("signInWithPassword");
+    expect(server).not.toContain("persistCookies");
   });
 
   it("returns SpeicherGrenze users to the product origin after Hub logout", () => {

@@ -48,6 +48,7 @@ pvnavigator/
 ├── apps/
 │   ├── pvnavigator-web/        # Public portal / hub (marketing + routing only)
 │   ├── speicher-physik/        # Free – physical model
+│   ├── speicherwert/           # Financial storage benefit (B10 skeleton: session reader only; no calculation yet)
 │   ├── speicher-wirtschaft/    # Economy + performance
 │   └── pvshadow/               # Geometry / shading analysis
 │

@@ -25,6 +25,7 @@ handoff, or a service-specific Auth project.
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
 | `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
+| `speicherwert.pvnavigator.de` (planned host, not deployed) | Financial storage benefit (`apps/speicherwert`, skeleton) | Session reader; login alias `next=speicherwert`, logout `returnTo=speicherwert` |
 
 ## Future services
 
@@ -195,6 +196,7 @@ These are not required when hosts are `pvnavigator.de` /
 | `NEXT_PUBLIC_HUB_URL` | Hub origin override |
 | `NEXT_PUBLIC_SITE_URL` | Hub site origin (email redirects). Set on Hub to `https://pvnavigator.de`. Do not set a product origin here. |
 | `NEXT_PUBLIC_SPEICHER_GRENZE_URL` | SpeicherGrenze origin override |
+| `NEXT_PUBLIC_SPEICHERWERT_URL` | Speicherwert app origin override (default `https://speicherwert.pvnavigator.de`, local `http://localhost:3002`). Read by the Hub to resolve `next=speicherwert` / `returnTo=speicherwert`. |
 
 Do not put a `service_role` key in any browser bundle or `NEXT_PUBLIC_*`
 variable. The hub webhook is the one exception: `SUPABASE_SERVICE_ROLE_KEY`

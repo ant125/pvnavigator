@@ -331,16 +331,28 @@ Migration `supabase/migrations/20261213120000_speicherwert_jobs.sql` (applied to
 **SpeicherGrenze side (B9 follow-up).** `POST /api/calculate` now stores the PV profile for every completed calculation that has a full 15-year capture (before: only runs with a robustness continuation). Measured with the recorded PVGIS responses: ≈ 0.48 MB gzip (1 roof) and ≈ 0.50 MB (3 roofs) per calculation, 4.2 MB uncompressed; table cap 5 MB. An encode or store failure is logged and does not withhold the report; such a calculation returns `recalculation-required` in Speicherwert. Calculations saved before this change have no stored PV unless they were storage-first EV runs.
 
 **Prerequisites before wiring the real calculation flow (B11):**
-1. **Source provenance (owner, 2026-12-13).** Speicherwert must establish that the source snapshot and the PV profile it accepts were produced by the trusted SpeicherGrenze server path, not written by a browser. Today they are not distinguishable (verified on the local stack): `authenticated` may execute `record_completed_calculation` (creates a calculation row with caller-supplied `input` / `result_snapshot` / versions) and `store_calculation_pv_weather` (upsert of the PV profile), and holds column UPDATE on `calculations.input`, `result_snapshot`, `result_schema_version` and `battery_model_version`. The source gate (§6) and the PV pin therefore check data that a signed-in user can author. The mechanism is not decided (needs approval); candidates: moving these SpeicherGrenze writes to the server-only pattern used here (service role + session-verified user id) and revoking the client grants, or a server-written provenance record (digest of input, snapshot and PV, in a table clients cannot write) that `create_speicherwert_job` verifies. Either changes the SpeicherGrenze persistence path and needs its own migration and tests.
+1. **Source provenance — decided (owner, 2026-12-13): server-written provenance record.**
+   - *Problem (verified on the local stack):* `authenticated` may execute `record_completed_calculation` (creates a calculation row with caller-supplied `input` / `result_snapshot` / versions) and `store_calculation_pv_weather` (upsert of the PV profile), and holds column UPDATE on `calculations.input`, `result_snapshot`, `result_schema_version` and `battery_model_version`. Without provenance, the source gate (§6) and the PV pin check data a signed-in user can author.
+   - *Binding:* one record per calculation binds `calculation_id` and the owner (`user_id`) to the exact `input`, `result_snapshot` and PV profile (SHA-256 of the stored PV, its format version) and the relevant versions (`input_schema_version`, `result_schema_version`, `battery_model_version`; the zero-storage baseline marker and the household-load pipeline token are covered through the snapshot). Content is bound by digests computed in SQL from the stored values, so the record cannot drift from what the database holds.
+   - *Writer:* only the trusted SpeicherGrenze calculation path may create or replace the record: a private table without client grants, written by a `SECURITY DEFINER` function executable by `service_role` only, called by the server after the calculation (and its PV) were stored. Browser credentials cannot create, change or delete it.
+   - *Verification:* `create_speicherwert_job` verifies the record in the same transaction and against the same rows it freezes into the job (source row `FOR SHARE`, current PV row): owner, every digest and every version must match.
+   - *Failure:* a missing or mismatching record ends as `recalculation-required` (new TS/DB reason, mapped like `source-pv-missing`). Calculations saved before the record exists therefore need a new SPEICHERGRENZE run.
+   - *Open design points (B11 implementation, need review):* the robustness continuation rewrites `result_snapshot` after the first save, so its trusted path must re-issue the record (otherwise valid calculations look mismatched); whether the existing owner-callable SpeicherGrenze writes stay as they are once the record exists; the SpeicherGrenze route then needs the service-role key server-side as well. This changes the SpeicherGrenze persistence path and needs its own migration, SQL tests and route tests.
 2. Full storage-first EV persistence test against the local database: all chunks 3 × 5 of a storage-first source, finalize, exact round trip (the current local API test covers no-EV and EV-first end to end, and storage-first only in the source gate).
 3. Combined-case timing on a Vercel Preview deployment (§9 item 8), including the PV read and database writes per chunk.
 
 **Residual risks (not addressed in B9):**
-- Source provenance (prerequisite 1 above): until it is solved, an owner can author or alter their own source row and PV before a job is created. A job freezes both at create (source copy + PV SHA-256), so later edits cannot change an existing job; a later PV replacement makes its chunks fail with `PV_MISMATCH`.
+- Source provenance (prerequisite 1 above, decided, not implemented): until the provenance record exists, an owner can author or alter their own source row and PV before a job is created. A job freezes both at create (source copy + PV SHA-256), so later edits cannot change an existing job; a later PV replacement makes its chunks fail with `PV_MISMATCH`.
 - The service-role key must be provisioned as a server-only env var for the Speicherwert app (B10); not done.
 - No retention/cleanup of pending jobs and pricings.
 
 **Not in B9:** UI/route of Speicherwert, retention/cleanup of pending jobs, production rollout.
+
+## 8d. App skeleton (B10)
+
+`apps/speicherwert` (Next.js 16, port 3002 locally) is a session reader only: the shared `@pv-auth/session` cookie pipeline, a header with the Hub login (`next=speicherwert`) and Hub logout (`returnTo=speicherwert`), and one placeholder page stating that no calculation is available yet (`noindex`). It imports no physics, economics or persistence package and holds no service-role key. The user-visible product name is still open (§9 item 1); the page uses the descriptive term „Finanzieller Speichernutzen“. Vercel settings and environment variable names: `docs/deploy.md`.
+
+Deployment decisions (owner, 2026-12-14): own Vercel project `speicherwert`; `speicherwert.pvnavigator.de` is the only custom domain (no separate Preview hostname); Production Branch `feat/speicherwert` until the merge to `main`. The return to the app after Hub sign-in/sign-out requires a deployed Hub build that contains the `speicherwert` alias.
 
 ## 9. Open decisions (not approved; no implementation may assume them)
 
@@ -381,7 +393,7 @@ Decided in B6 and removed from this list:
    - approximations only with a documented error against the exact method.
 9. **Persistence (implemented locally in B9, §8c):**
    - decided (owner, 2026-12-13): v1 requires the PV profile stored with the source calculation, otherwise recalculation-required; no job-side PVGIS fetch, no caller coordinates; new SpeicherGrenze calculations store their PV; authoritative writes only on a trusted server path (service role + session-verified user id); `@speicherwert/store` stays a package; per-weather-year flows are stored (ledger years);
-   - still open: retention of pending/abandoned jobs and of pricings; the source-provenance mechanism (§8c, B11 prerequisite 1).
+   - still open: retention of pending/abandoned jobs and of pricings; implementation of the source provenance record (§8c, B11 prerequisite 1; mechanism decided).
 10. **Capacity axis display:**
     - whether to also highlight the technical size;
     - behaviour when the planning size is above 30 kWh.
