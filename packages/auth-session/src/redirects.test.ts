@@ -2,12 +2,17 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   AUTH_NEXT_SPEICHER_CALCULATE,
+  AUTH_NEXT_SPEICHERWERT,
   AUTH_RETURN_SPEICHER,
+  AUTH_RETURN_SPEICHERWERT,
   getHubLoginUrlForSpeicherCalculate,
+  getHubLoginUrlForSpeicherwert,
   getHubLoginUrlForSpeicherResult,
   getHubSignOutUrl,
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeResultUrl,
+  getSpeicherwertOrigin,
+  getHubOrigin,
   isAllowedHubFormOrigin,
   isAllowedHubSignOutOrigin,
   isHubAuthMutationPath,
@@ -309,6 +314,86 @@ describe("isAllowedHubSignOutOrigin", () => {
     expect(
       isAllowedHubSignOutOrigin("https://evil.example", "pvnavigator.de"),
     ).toBe(false);
+    expect(isAllowedHubSignOutOrigin(null, "pvnavigator.de")).toBe(false);
+  });
+});
+
+describe("speicherwert alias (apps/speicherwert)", () => {
+  function production() {
+    process.env.NODE_ENV = "production";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXT_PUBLIC_HUB_URL;
+    delete process.env.NEXT_PUBLIC_SPEICHERWERT_URL;
+  }
+
+  it("uses the production origin, the local port 3002, or an explicit override", () => {
+    production();
+    expect(getSpeicherwertOrigin()).toBe("https://speicherwert.pvnavigator.de");
+    process.env.NODE_ENV = "development";
+    expect(getSpeicherwertOrigin()).toBe("http://localhost:3002");
+    process.env.NEXT_PUBLIC_SPEICHERWERT_URL = "https://preview.example.test/some/path";
+    expect(getSpeicherwertOrigin()).toBe("https://preview.example.test");
+  });
+
+  it("points at the hub login with the symbolic next target", () => {
+    production();
+    expect(getHubLoginUrlForSpeicherwert()).toBe(
+      "https://pvnavigator.de/anmelden?next=speicherwert",
+    );
+  });
+
+  it("keeps the alias through the login form and resolves it to the app origin", () => {
+    production();
+    expect(parseAuthNextParam(AUTH_NEXT_SPEICHERWERT)).toBe("speicherwert");
+    expect(parseAuthNextParam(" speicherwert ")).toBe("speicherwert");
+    expect(resolvePostLoginRedirect(AUTH_NEXT_SPEICHERWERT)).toBe(
+      "https://speicherwert.pvnavigator.de/",
+    );
+    expect(resolvePostLoginLocation(AUTH_NEXT_SPEICHERWERT)).toBe(
+      "https://speicherwert.pvnavigator.de/",
+    );
+  });
+
+  it("does not accept user-controlled app URLs", () => {
+    production();
+    expect(resolvePostLoginRedirect("https://speicherwert.pvnavigator.de.evil/")).toBe("/");
+    expect(parseAuthNextParam("speicherwert:evil", "/")).toBe("/");
+    expect(resolvePostLogoutLocation("https://speicherwert.pvnavigator.de/")).toBe(
+      "https://pvnavigator.de/",
+    );
+  });
+
+  it("returns to the app after hub logout", () => {
+    production();
+    expect(getHubSignOutUrl({ returnTo: AUTH_RETURN_SPEICHERWERT })).toBe(
+      "https://pvnavigator.de/auth/sign-out?returnTo=speicherwert",
+    );
+    expect(resolvePostLogoutLocation(AUTH_RETURN_SPEICHERWERT)).toBe(
+      "https://speicherwert.pvnavigator.de/",
+    );
+  });
+
+  it("does not treat the app origin in SITE_URL as the hub", () => {
+    production();
+    process.env.NEXT_PUBLIC_SITE_URL = "https://speicherwert.pvnavigator.de";
+    expect(getHubOrigin()).toBe("https://pvnavigator.de");
+  });
+
+  it("allows the app host to post sign-out to the hub", () => {
+    expect(
+      isAllowedHubSignOutOrigin("https://speicherwert.pvnavigator.de", "pvnavigator.de"),
+    ).toBe(true);
+  });
+
+  it("rejects look-alike and foreign origins for hub sign-out", () => {
+    for (const origin of [
+      "https://speicherwert.pvnavigator.de.evil.example",
+      "https://speicherwertpvnavigator.de",
+      "https://evil.example",
+      "null",
+    ]) {
+      expect(isAllowedHubSignOutOrigin(origin, "pvnavigator.de")).toBe(false);
+    }
     expect(isAllowedHubSignOutOrigin(null, "pvnavigator.de")).toBe(false);
   });
 });

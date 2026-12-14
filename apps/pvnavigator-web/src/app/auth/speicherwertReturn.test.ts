@@ -1,0 +1,102 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { signInWithPassword, signOut } = vi.hoisted(() => ({
+  signInWithPassword: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/routeHandler", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/supabase/routeHandler")>();
+  return {
+    ...actual,
+    createRouteHandlerSupabase: () => ({
+      supabase: { auth: { signInWithPassword, signOut } },
+      hostname: "pvnavigator.de",
+    }),
+  };
+});
+
+import { POST as signInPost } from "./sign-in/route";
+import { POST as signOutPost } from "./sign-out/route";
+
+const HUB = "https://pvnavigator.de";
+const APP = "https://speicherwert.pvnavigator.de";
+
+function signInRequest(next: string, origin = HUB) {
+  const body = new URLSearchParams({ email: "user@example.test", password: "pw", next });
+  return new NextRequest(`${HUB}/auth/sign-in`, {
+    method: "POST",
+    body,
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      origin,
+      host: "pvnavigator.de",
+    },
+  });
+}
+
+function signOutRequest(returnTo: string, origin: string | null) {
+  const headers: Record<string, string> = { host: "pvnavigator.de" };
+  if (origin) headers.origin = origin;
+  return new NextRequest(`${HUB}/auth/sign-out?returnTo=${encodeURIComponent(returnTo)}`, {
+    method: "POST",
+    headers,
+  });
+}
+
+describe("Hub auth routes return to the Speicherwert app", () => {
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_HUB_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SPEICHERWERT_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://supabase.example.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
+    signInWithPassword.mockReset().mockResolvedValue({ error: null });
+    signOut.mockReset().mockResolvedValue({ error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("redirects a successful sign-in with next=speicherwert to the app origin", async () => {
+    const res = await signInPost(signInRequest("speicherwert"));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${APP}/`);
+    expect(signInWithPassword).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the speicherwert alias on the login page after a failed sign-in", async () => {
+    signInWithPassword.mockResolvedValue({
+      error: { message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+    });
+    const res = await signInPost(signInRequest("speicherwert"));
+    const location = new URL(res.headers.get("location") ?? "");
+    expect(location.origin + location.pathname).toBe(`${HUB}/anmelden`);
+    expect(location.searchParams.get("next")).toBe("speicherwert");
+  });
+
+  it("does not follow an absolute app URL passed as next", async () => {
+    const res = await signInPost(signInRequest(`${APP}/`));
+    expect(res.headers.get("location")).toBe(`${HUB}/konto`);
+  });
+
+  it("signs out a POST from the app origin and returns to the app", async () => {
+    const res = await signOutPost(signOutRequest("speicherwert", APP));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${APP}/`);
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("rejects sign-out from foreign or missing origins without signing out", async () => {
+    for (const origin of [`${APP}.evil.example`, "https://evil.example", null]) {
+      signOut.mockClear();
+      const res = await signOutPost(signOutRequest("speicherwert", origin));
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(`${HUB}/`);
+      expect(signOut).not.toHaveBeenCalled();
+    }
+  });
+});
