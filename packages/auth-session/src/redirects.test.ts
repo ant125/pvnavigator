@@ -384,4 +384,16 @@ describe("speicherwert alias (apps/speicherwert)", () => {
       isAllowedHubSignOutOrigin("https://speicherwert.pvnavigator.de", "pvnavigator.de"),
     ).toBe(true);
   });
+
+  it("rejects look-alike and foreign origins for hub sign-out", () => {
+    for (const origin of [
+      "https://speicherwert.pvnavigator.de.evil.example",
+      "https://speicherwertpvnavigator.de",
+      "https://evil.example",
+      "null",
+    ]) {
+      expect(isAllowedHubSignOutOrigin(origin, "pvnavigator.de")).toBe(false);
+    }
+    expect(isAllowedHubSignOutOrigin(null, "pvnavigator.de")).toBe(false);
+  });
 });
