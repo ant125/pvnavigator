@@ -5,5 +5,10 @@
       "path": "/api/billing/finish-replacements",
       "schedule": "17 4 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "bench/**": false
+    }
+  }
 }
