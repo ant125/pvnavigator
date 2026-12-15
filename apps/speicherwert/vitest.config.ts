@@ -7,6 +7,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "server-only": path.resolve(__dirname, "src/test/server-only-stub.ts"),
       "@": path.resolve(__dirname, "src"),
       "@pv-auth/session": path.resolve(__dirname, "../../packages/auth-session/src/index.ts"),
     },

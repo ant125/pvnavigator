@@ -1,0 +1,2 @@
+// Vitest stand-in for the `server-only` marker module (Next.js resolves the real one).
+export {};

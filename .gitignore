@@ -18,6 +18,9 @@ apps/speicher-physik/.pdf-sample/
 !.yarn/releases
 !.yarn/versions
 
+# generated Speicherwert block worker bundle (scripts/build-block-worker.mjs)
+apps/speicherwert/worker-dist/
+
 # testing
 /coverage
 

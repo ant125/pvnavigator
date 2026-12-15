@@ -29,10 +29,7 @@ import {
   assessSourceReuseV1,
   DEFAULT_OPERATING_YEARS,
   normalizePvSurfacesForSpeicherAction,
-  prepareScenario,
-  simulateOperatingYears,
   type OperatingYearSimulationResult,
-  type SimulateOperatingYearsOptions,
   type SourceReuseRecalculationReason,
 } from "@energy-simulation/core";
 import {
@@ -52,12 +49,11 @@ import {
   assertJobInputRunnable,
   buildJobInput,
   ledgerExpectationFromJob,
-  scenarioInputFromJob,
   type SourceCalculationRow,
 } from "./jobInput";
+import { inlineBlockComputer, type BlockComputer, type BlockProgress } from "./blockCompute";
 import {
   assembleLedger,
-  capacityCurveById,
   LEDGER_HEADER_FORMAT,
   LEDGER_YEAR_FORMAT,
   ledgerHeaderOf,
@@ -397,9 +393,14 @@ export type NextBlockResult =
   | RestartRequiredResult;
 
 export type RunBlockOptions = {
-  onProgress?: SimulateOperatingYearsOptions["onProgress"];
+  onProgress?: (progress: BlockProgress) => void | Promise<void>;
   /** Default: the process-wide slot (one heavy simulation per server instance). */
   slot?: HeavySimulationSlot;
+  /**
+   * CPU part of the block. Default: inline on the calling thread. The app
+   * passes a worker-thread computer so the event loop stays free (B11).
+   */
+  compute?: BlockComputer;
   leaseSeconds?: number;
   renewSeconds?: number;
 };
@@ -422,32 +423,6 @@ type AcquireResult =
   | { status: "busy"; operating_years: number[]; lease_expires_in_seconds: number }
   | { status: "acquired"; operating_years: number[]; taken_over: boolean };
 
-async function computeBlock(
-  ctx: SpeicherwertServerContext,
-  job: SpeicherwertJobSummary,
-  operatingYears: readonly number[],
-  onProgress: RunBlockOptions["onProgress"],
-): Promise<{ result: OperatingYearSimulationResult; validation: LedgerValidationReport }> {
-  const jobInput = job.job_input;
-  const doc = await loadJobPvDocument(ctx.reader, job);
-  const scenario = await prepareScenario(
-    scenarioInputFromJob(jobInput, (year) => {
-      const series = doc.seriesByYear[year];
-      if (!series) fail("PV_MISSING", `Pinned PV has no year ${year}`);
-      return series;
-    }),
-  );
-  const result = await simulateOperatingYears(scenario, {
-    nominalCapacitiesKwh: jobInput.simulation.nominalCapacitiesKwh,
-    operatingYears,
-    capacityCurve: capacityCurveById(jobInput.simulation.capacityCurveId),
-    backupReserveKwh: jobInput.simulation.backupReserveKwh,
-    onProgress,
-  });
-  const validation = validateLedger(result, ledgerExpectationFromJob(jobInput, job.source_ev_first, operatingYears));
-  return { result, validation };
-}
-
 /**
  * Computes and stores the next missing operating-year block of a job, then
  * finalizes the job after the last block. One call = at most one block.
@@ -459,17 +434,20 @@ async function computeBlock(
  * - Another request (tab, instance) holds the job's block lease: `busy` /
  *   `job-block-active`. Blocks therefore run strictly one after another, in
  *   window order (the database hands out the first missing window).
- * - The lease is renewed while the block computes (after each kernel run and
- *   before each write, at most every renewSeconds) and released in `finally`.
+ * - The CPU part runs through `options.compute` (default inline; the app runs
+ *   it in a worker thread). Database access and the lease stay here.
+ * - The lease is renewed while the block computes (on a timer, after each
+ *   kernel run and before each write, at most every renewSeconds) and released
+ *   in `finally`. A failed renewal aborts the computation.
  *   Writes need the current, unexpired lease (database clock): a request
  *   delayed past its lease cannot write; it re-validates only if no other
  *   request took over, otherwise it ends as `busy`. A killed request leaves
  *   its lease until expiry (≤ leaseSeconds); the next call then takes it over
  *   and recomputes the window. Years the interrupted request already stored
  *   must be reproduced exactly (`unchanged`).
- *   Measured (2026-12-15, combined case, M1): longest stretch without an
- *   event-loop turn ≈ 6.3 s, lease refreshed at most every 16 s with ≥ 44 s
- *   of the 60 s lease left.
+ *   Measured inline (2026-12-15, combined case, M1): longest stretch without
+ *   an event-loop turn ≈ 6.3 s, lease refreshed at most every 16 s with ≥ 44 s
+ *   of the 60 s lease left. Off-thread, the timer is not delayed by the kernel.
  */
 export async function runNextJobBlock(
   ctx: SpeicherwertServerContext,
@@ -488,8 +466,11 @@ export async function runNextJobBlock(
   if (job.simulation_build_id !== buildId) return restartRequired(jobId);
   assertJobInputRunnable(job.job_input);
 
-  const releaseSlot = (options.slot ?? processHeavySimulationSlot()).tryEnter(jobId);
-  if (!releaseSlot) return busy(jobId, "instance-busy");
+  const slot = options.slot ?? processHeavySimulationSlot();
+  const releaseSlot = slot.tryEnter(jobId);
+  // A second request for the job this instance is computing (e.g. a reload)
+  // is told the job is active, not that another calculation runs.
+  if (!releaseSlot) return busy(jobId, slot.active === jobId ? "job-block-active" : "instance-busy");
 
   const token = randomUUID();
   let leased = false;
@@ -529,21 +510,55 @@ export async function runNextJobBlock(
     // holder delayed past its lease can never write; it re-validates here,
     // which succeeds only if no other request has taken over.
     let lastRenewalSent = acquireSent;
-    const keepAlive = async () => {
-      if (Date.now() - lastRenewalSent < renewMs) return;
+    let renewing: Promise<void> | null = null;
+    // Concurrent callers (timer, progress, writes) share one renewal request.
+    const keepAlive = (): Promise<void> => {
+      if (renewing) return renewing;
+      if (Date.now() - lastRenewalSent < renewMs) return Promise.resolve();
       const sent = Date.now();
-      await callWrite(ctx.writer, "renew_speicherwert_block", {
+      const request = callWrite(ctx.writer, "renew_speicherwert_block", {
         p_job_id: jobId,
         p_block_token: token,
         p_lease_seconds: leaseSeconds,
+      }).then(() => {
+        lastRenewalSent = sent;
       });
-      lastRenewalSent = sent;
+      renewing = request.finally(() => {
+        renewing = null;
+      });
+      return renewing;
     };
 
-    const { result, validation } = await computeBlock(ctx, job, window, async (progress) => {
-      await keepAlive();
-      await options.onProgress?.(progress);
-    });
+    const pv = await loadJobPvDocument(ctx.reader, job);
+    const compute = options.compute ?? inlineBlockComputer;
+    const abort = new AbortController();
+    // Timer renewal: with an off-thread computer the event loop stays free,
+    // so the lease is renewed on time however long a kernel run takes. A
+    // failed renewal (lease lost/expired) aborts the computation.
+    const renewTimer = setInterval(() => {
+      keepAlive().catch((caught: unknown) => abort.abort(caught));
+    }, Math.min(1000, Math.max(250, renewMs)));
+    renewTimer.unref?.();
+    let computed: Awaited<ReturnType<BlockComputer>>;
+    try {
+      computed = await compute(
+        { jobInput: job.job_input, sourceEvFirst: job.source_ev_first, operatingYears: window, pvSeriesByYear: pv.seriesByYear },
+        {
+          signal: abort.signal,
+          onProgress: async (progress) => {
+            await keepAlive();
+            await options.onProgress?.(progress);
+          },
+        },
+      );
+    } catch (caught) {
+      // A renewal failure is the cause; the computer only reports the abort.
+      throw abort.signal.aborted ? abort.signal.reason : caught;
+    } finally {
+      clearInterval(renewTimer);
+    }
+    if (abort.signal.aborted) throw abort.signal.reason;
+    const { result, validation } = computed;
     const stored = await storeLedgerResult(ctx.writer, job, result, {
       simulationBuildId: buildId,
       blockToken: token,
@@ -700,12 +715,21 @@ export type PricingDocument = {
   scenarios: BenefitResult[];
 };
 
+export type PricedJob = {
+  pricingId: string;
+  status: StoredPartStatus;
+  document: PricingDocument;
+  /** The completed job and its verified ledger the pricing was computed from (for display). */
+  job: SpeicherwertJobSummary;
+  ledger: OperatingYearSimulationResult;
+};
+
 /** Pricing is computed on the server from the stored ledger and persisted through the trusted writer. */
 export async function priceCompletedJob(
   ctx: SpeicherwertServerContext,
   jobId: string,
   assumptions: PricingAssumptions,
-): Promise<{ pricingId: string; status: StoredPartStatus; document: PricingDocument }> {
+): Promise<PricedJob> {
   const { job, ledger } = await loadCompletedLedger(ctx.reader, jobId);
   const scenarios = calculateStorageBenefitScenarios(ledger, assumptions, PRICE_GROWTH_SCENARIOS_V1);
   const document: PricingDocument = {
@@ -731,7 +755,7 @@ export async function priceCompletedJob(
     p_content_sha256: encoded.contentSha256,
     p_uncompressed_bytes: encoded.uncompressedBytes,
   })) as { pricing_id: string; status: StoredPartStatus };
-  return { pricingId: stored.pricing_id, status: stored.status, document };
+  return { pricingId: stored.pricing_id, status: stored.status, document, job, ledger };
 }
 
 export async function loadPricings(

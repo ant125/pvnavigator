@@ -129,7 +129,8 @@ export function BenefitChart({
   onSelectCapacity,
 }: {
   data: BenefitChartPoint[];
-  planningCapacityKwh: number;
+  /** Null: no planning size available for this report; no marker is drawn. */
+  planningCapacityKwh: number | null;
   selectedCapacityKwh: number;
   onSelectCapacity: (capacityKwh: number) => void;
 }) {
@@ -137,7 +138,8 @@ export function BenefitChart({
     data.flatMap((p) => [p.after10YearsEur, p.after15YearsEur]),
   );
   const markerName = "Planungsgröße aus SPEICHERGRENZE";
-  const markerValue = `${formatNumberDe(planningCapacityKwh)}\u00a0kWh`;
+  const markerValue =
+    planningCapacityKwh === null ? "" : `${formatNumberDe(planningCapacityKwh)}\u00a0kWh`;
 
   function renderDot(
     series: "10" | "15",
@@ -173,10 +175,12 @@ export function BenefitChart({
           <span className="h-[3px] w-5 bg-chart-line-secondary" aria-hidden />
           Nach 10 Jahren
         </li>
-        <li className="inline-flex items-center gap-2">
-          <span className="h-3 w-px bg-chart-reference" aria-hidden />
-          {markerName}
-        </li>
+        {planningCapacityKwh !== null ? (
+          <li className="inline-flex items-center gap-2">
+            <span className="h-3 w-px bg-chart-reference" aria-hidden />
+            {markerName}
+          </li>
+        ) : null}
       </ul>
       <div className={`${CHART_BOX_CLASS} cursor-pointer`}>
         <ResponsiveContainer>
@@ -206,17 +210,19 @@ export function BenefitChart({
               width={56}
               tickFormatter={(value: number) => formatNumberDe(Number(value))}
             />
-            <ReferenceLine
-              x={planningCapacityKwh}
-              stroke={CHART.reference}
-              strokeWidth={2}
-              label={
-                <Label
-                  position="top"
-                  content={<ReferenceCaption name={markerName} value={markerValue} />}
-                />
-              }
-            />
+            {planningCapacityKwh !== null ? (
+              <ReferenceLine
+                x={planningCapacityKwh}
+                stroke={CHART.reference}
+                strokeWidth={2}
+                label={
+                  <Label
+                    position="top"
+                    content={<ReferenceCaption name={markerName} value={markerValue} />}
+                  />
+                }
+              />
+            ) : null}
             <Tooltip
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;

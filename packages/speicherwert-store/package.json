@@ -8,7 +8,8 @@
     "test": "vitest run"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./compute": "./src/blockCompute.ts"
   },
   "dependencies": {
     "@energy-economics/core": "*",

@@ -3,6 +3,7 @@ import {
   BENEFIT_OPERATING_YEARS,
   EconomicsInputError,
   PRICE_GROWTH_SCENARIOS_V1,
+  benefitHorizonTotals,
   calculateStorageBenefit,
   calculateStorageBenefitScenarios,
   importPriceForOperatingYear,
@@ -234,5 +235,35 @@ describe("ledger validation", () => {
     };
     expect(() => calculateStorageBenefit(nonFinite, input)).toThrow(/not finite/);
     expect(() => calculateStorageBenefit({ results: [] }, input)).toThrow(EconomicsInputError);
+  });
+});
+
+describe("horizon totals (display breakdown)", () => {
+  const [result] = calculateStorageBenefitScenarios(DECLINING, {
+    importTariff: P1,
+    feedInTariff: FLAT_FEED_IN,
+  });
+
+  it("sums each column over years 1…T and matches K10/K15 exactly", () => {
+    for (const capacity of result.capacities) {
+      const k10 = benefitHorizonTotals(capacity, 10);
+      const k15 = benefitHorizonTotals(capacity, 15);
+      expect(Object.is(k10.benefitEur, capacity.cumulativeBenefit10Eur)).toBe(true);
+      expect(Object.is(k15.benefitEur, capacity.cumulativeBenefit15Eur)).toBe(true);
+      const first10 = capacity.annual.slice(0, 10);
+      expect(k10.avoidedImportKwh).toBe(first10.reduce((s, a) => s + a.avoidedImportKwh, 0));
+      expect(k10.lostExportKwh).toBe(first10.reduce((s, a) => s + a.lostExportKwh, 0));
+      // B_t = ΔI·p − ΔE·f per year, so the totals keep that identity (float tolerance).
+      expect(k15.benefitEur).toBeCloseTo(k15.avoidedImportCostEur - k15.lostFeedInRevenueEur, 9);
+    }
+  });
+
+  it("refuses horizons outside 1–15 and gaps", () => {
+    const capacity = result.capacities[0];
+    expect(() => benefitHorizonTotals(capacity, 0)).toThrow(EconomicsInputError);
+    expect(() => benefitHorizonTotals(capacity, 16)).toThrow(EconomicsInputError);
+    expect(() => benefitHorizonTotals(capacity, 10.5)).toThrow(EconomicsInputError);
+    const gap = { ...capacity, annual: capacity.annual.filter((a) => a.operatingYear !== 4) };
+    expect(() => benefitHorizonTotals(gap, 10)).toThrow(/operating year 4/);
   });
 });

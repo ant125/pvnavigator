@@ -52,6 +52,19 @@ export function formatPct(value: number, fractionDigits = 0): string {
   return formatWithUnit(value, "%", fractionDigits);
 }
 
+/** Ascending operating years as German ranges, e.g. [3, 5, 6, 7] → "3, 5–7". */
+export function formatYearRanges(years: readonly number[]): string {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 1; i <= years.length; i += 1) {
+    if (i === years.length || years[i] !== years[i - 1] + 1) {
+      parts.push(i - 1 === start ? `${years[start]}` : `${years[start]}–${years[i - 1]}`);
+      start = i;
+    }
+  }
+  return parts.join(", ");
+}
+
 export function azimuthLabelDe(azimuthDeg: number): string {
   const labels: Record<number, string> = {
     0: "Nord",

@@ -63,7 +63,12 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   and verified (owner, 2026-12-15).
   User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
   data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
-  not linked); not connected to a calculation.
+  not linked). B11 calculation flow wired locally (not deployed): `/` lists the user's
+  SPEICHERGRENZE calculations, `/berechnung/[calculationId]` runs the job via `/api/jobs*`
+  (`src/server/`, `src/calculation/`); off unless `SPEICHERWERT_CALCULATION_ENABLED=1` (404 by
+  default) and refused while the server readiness check fails. The block simulation runs in a
+  worker thread (`src/server/blockWorker/`, bundled by `scripts/build-block-worker.mjs` before
+  `next dev`/`next build`); database access and the lease stay in the main thread.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.
 - `packages/pv-core` — physical kernel: battery, 15-min grid, `physicalKernel.ts`, power limits.
 - `packages/energy-simulation` (`@energy-simulation/core`) — shared scenario preparation:
@@ -80,7 +85,8 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   otherwise), completed jobs reused across builds when source/inputs/model versions match,
   sequential leased blocks (`runNextJobBlock`; writes need an unexpired lease on the DB clock),
   one heavy simulation per instance, cross-build comparison (1e-6 kWh/EUR), rollout readiness
-  check (`checkSpeicherwertReadiness`). Migrations local only; no Speicherwert route uses it yet.
+  check (`checkSpeicherwertReadiness`). Migrations local only; used by the local B11 flow of `apps/speicherwert` (CPU part
+  `computeLedgerBlock`, exported as `@speicherwert/store/compute`, runs there in a worker thread).
 - `packages/pvgis-adapter` — PVGIS fetch/normalisation, UTC→Berlin alignment, raw-data validation.
 - `packages/bdew-profile` — BDEW H25 quarter-hour profile and dynamisation (H0 legacy).
 - `packages/ev-profile`, `packages/heatpump-profile` — EV and measured heat-pump load models.

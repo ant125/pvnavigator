@@ -12,6 +12,7 @@ import {
   formatNumberDe,
   formatPct,
   formatWithUnit,
+  formatYearRanges,
 } from "./format";
 import {
   feedInChange,
@@ -24,6 +25,8 @@ import {
   defaultScenario,
   scenariosAscending,
   type HorizonTotals,
+  type ReserveCoverage,
+  type SourceSummary,
   type SpeicherwertReport as Report,
 } from "./model";
 import { RESULT_SECTIONS, ResultNavigation } from "./ResultNavigation";
@@ -70,11 +73,29 @@ function DataRow({ label, value, hint }: { label: string; value: string; hint?: 
   );
 }
 
-function InputsColumn({ report }: { report: Report }) {
-  const { source, inputs } = report;
+const HEAT_PUMP_LABEL: Record<NonNullable<SourceSummary["heatPump"]>["technology"], string> = {
+  luftwasser: "Luft/Wasser",
+  wasserwasser: "Wasser/Wasser",
+};
+
+const EV_STRATEGY_LABEL: Record<NonNullable<SourceSummary["ev"]>["strategy"], string> = {
+  unmanaged: "Standardladen",
+  "pv-surplus-storage-first": "PV-Überschussladen, Heimspeicher zuerst",
+  "pv-surplus-ev-first": "PV-Überschussladen, Fahrzeug zuerst",
+};
+
+function pvSystemLabel(source: SourceSummary): string {
+  const kwp = formatWithUnit(source.pvSystemKwP, "kWp", 1);
+  const surfaces = source.pvSurfaceCount ?? 1;
+  if (surfaces > 1) return `${kwp} · ${surfaces} Dachflächen`;
+  return `${kwp} · ${formatNumberDe(source.tiltDeg)}° · ${azimuthLabelDe(source.azimuthDeg)}`;
+}
+
+/** Source panel (SPEICHERGRENZE inputs and sizing) of the inputs column. */
+export function SourcePanel({ source }: { source: SourceSummary }) {
+  const withExtraLoads = Boolean(source.heatPump || source.ev);
   return (
-    <div className="space-y-panel-gap">
-      <section className={PANEL} aria-labelledby="inputs-source">
+    <section className={PANEL} aria-labelledby="inputs-source">
         <div className={PANEL_HEAD}>
           <h2 id="inputs-source" className={PANEL_HEADING}>
             Quelle
@@ -84,19 +105,44 @@ function InputsColumn({ report }: { report: Report }) {
           </span>
         </div>
         <dl className="divide-y divide-line-soft px-panel-padding-x py-1">
-          <DataRow label="Standort" value={source.locationLabel} />
+          {source.locationLabel ? <DataRow label="Standort" value={source.locationLabel} /> : null}
+          <DataRow label="PV-Anlage" value={pvSystemLabel(source)} />
           <DataRow
-            label="PV-Anlage"
-            value={`${formatWithUnit(source.pvSystemKwP, "kWp", 1)} · ${formatNumberDe(source.tiltDeg)}° · ${azimuthLabelDe(source.azimuthDeg)}`}
+            label={withExtraLoads ? "Haushaltsstrom pro Jahr" : "Jahresstromverbrauch"}
+            value={formatKwh(source.annualConsumptionKwh)}
           />
-          <DataRow label="Jahresstromverbrauch" value={formatKwh(source.annualConsumptionKwh)} />
+          {source.heatPump ? (
+            <DataRow
+              label="Wärmepumpe"
+              hint={HEAT_PUMP_LABEL[source.heatPump.technology]}
+              value={formatKwh(source.heatPump.annualConsumptionKwh)}
+            />
+          ) : null}
+          {source.ev ? (
+            <DataRow
+              label="Elektroauto"
+              hint={EV_STRATEGY_LABEL[source.ev.strategy]}
+              value={`${formatNumberDe(source.ev.annualKm)} km`}
+            />
+          ) : null}
           <DataRow
             label="Notstromreserve"
             value={source.backupReserveKwh > 0 ? formatKwh(source.backupReserveKwh, 1) : "keine"}
           />
-          <DataRow label="Planungsgröße" value={formatKwh(source.planningCapacityKwh)} />
+          <DataRow
+            label="Planungsgröße"
+            value={source.planningCapacityKwh === null ? "nicht verfügbar" : formatKwh(source.planningCapacityKwh)}
+          />
         </dl>
-      </section>
+    </section>
+  );
+}
+
+function InputsColumn({ report }: { report: Report }) {
+  const { inputs } = report;
+  return (
+    <div className="space-y-panel-gap">
+      <SourcePanel source={report.source} />
 
       <section className={PANEL} aria-labelledby="inputs-prices">
         <div className={PANEL_HEAD}>
@@ -115,7 +161,9 @@ function InputsColumn({ report }: { report: Report }) {
             hint="fest über 15 Jahre"
             value={formatCt(inputs.feedInCtPerKwh)}
           />
-          <DataRow label="Geplante Inbetriebnahme" value={String(inputs.commissioningYear)} />
+          {inputs.commissioningYear !== null ? (
+            <DataRow label="Geplante Inbetriebnahme" value={String(inputs.commissioningYear)} />
+          ) : null}
         </dl>
       </section>
 
@@ -183,7 +231,7 @@ function CapacitySelector({
 }: {
   capacities: number[];
   value: number;
-  planningCapacityKwh: number;
+  planningCapacityKwh: number | null;
   onChange: (capacityKwh: number) => void;
 }) {
   const index = capacities.indexOf(value);
@@ -284,9 +332,31 @@ function BreakdownTrack({ title, totals }: { title: string; totals: HorizonTotal
   );
 }
 
-export function SpeicherwertReport({ report }: { report: Report }) {
+/** Result column (02) of a report; also used by the live calculation flow. */
+/** Short note for a selected size whose remaining capacity is fully reserved in some years. */
+function ReserveCoverageNote({ coverage, reserveKwh }: { coverage: ReserveCoverage; reserveKwh: number }) {
+  const years = coverage.operatingYears;
+  const when =
+    years.length === 1 ? `Im ${years[0]}. Betriebsjahr` : `In den Betriebsjahren ${formatYearRanges(years)}`;
+  const usable =
+    years.length === 1
+      ? formatKwh(coverage.maxUsableCapacityKwh, 1)
+      : `höchstens ${formatKwh(coverage.maxUsableCapacityKwh, 1)}`;
+  return (
+    <p className={`mt-3 border-l-2 border-line-strong pl-3 ${NOTE}`} data-testid="reserve-coverage-note">
+      <span className="font-semibold text-ink-secondary">Notstromreserve:</span> {when} ist die
+      verbleibende nutzbare Kapazität dieses Speichers ({usable}) vollständig durch die
+      Notstromreserve von {formatKwh(reserveKwh, 1)} belegt. Im Normalbetrieb entlädt der Speicher
+      dann nicht; sein Eigenverbrauch und die Selbstentladung fallen weiter an.
+    </p>
+  );
+}
+
+export function ReportResult({ report }: { report: Report }) {
   const [scenarioId, setScenarioId] = useState(defaultScenario(report).id);
-  const [capacityKwh, setCapacityKwh] = useState(report.source.planningCapacityKwh);
+  const [capacityKwh, setCapacityKwh] = useState(
+    report.source.planningCapacityKwh ?? defaultScenario(report).capacities[0].nominalCapacityKwh,
+  );
 
   const scenario = report.scenarios.find((s) => s.id === scenarioId) ?? defaultScenario(report);
   const capacities = scenario.capacities.map((c) => c.nominalCapacityKwh);
@@ -296,18 +366,17 @@ export function SpeicherwertReport({ report }: { report: Report }) {
   const weather = report.source.weatherYears;
   const year10 = scenario.years[9];
   const year15 = scenario.years[14];
+  const reserveCoverage = report.reserveCoverage?.find((c) => c.nominalCapacityKwh === capacityKwh) ?? null;
 
-  const inputs = <InputsColumn report={report} />;
-
-  const result = (
+  return (
     <div className="flex flex-col">
       <div className="sw-completed-bar border-b border-line bg-accent-soft px-3 py-2">
-        <p className="text-sm font-semibold text-ink">Referenzanlage</p>
+        <p className="text-sm font-semibold text-ink">{report.sample ? "Referenzanlage" : "Ihre Anlage"}</p>
         <div className="sw-completed-chips ml-auto">
           <ul aria-label="Anlage">
             {[
               `PV · ${formatWithUnit(report.source.pvSystemKwP, "kWp", 1)}`,
-              `Verbrauch · ${formatKwh(report.source.annualConsumptionKwh)}`,
+              `${report.source.heatPump || report.source.ev ? "Haushalt" : "Verbrauch"} · ${formatKwh(report.source.annualConsumptionKwh)}`,
             ].map((chip) => (
               <li
                 key={chip}
@@ -374,6 +443,9 @@ export function SpeicherwertReport({ report }: { report: Report }) {
               {weather.count} historische Wetterjahre ({weather.first}–{weather.last}) in
               15-Minuten-Schritten.
             </p>
+            {reserveCoverage ? (
+              <ReserveCoverageNote coverage={reserveCoverage} reserveKwh={report.source.backupReserveKwh} />
+            ) : null}
           </div>
         </Chapter>
 
@@ -390,8 +462,11 @@ export function SpeicherwertReport({ report }: { report: Report }) {
           />
           <p className={`mt-4 max-w-reading ${BODY}`}>
             Vergleich von {formatKwh(capacities[0])} bis {formatKwh(capacities[capacities.length - 1])} bei{" "}
-            {growthLabel} Strompreisanstieg. Die Markierung zeigt die Planungsgröße aus der
-            SPEICHERGRENZE-Berechnung. Ein Klick auf einen Punkt wählt die Speichergröße.
+            {growthLabel} Strompreisanstieg.{" "}
+            {planning !== null
+              ? "Die Markierung zeigt die Planungsgröße aus der SPEICHERGRENZE-Berechnung."
+              : "Für diese Berechnung ist keine Planungsgröße innerhalb der verglichenen Speichergrößen verfügbar."}{" "}
+            Ein Klick auf einen Punkt wählt die Speichergröße.
           </p>
           <details className="mt-4 max-w-reading">
             <summary className="cursor-pointer text-sm font-medium text-accent-text">
@@ -548,17 +623,28 @@ export function SpeicherwertReport({ report }: { report: Report }) {
               Anschaffungs-, Installations- und Wartungskosten, Ersatzbeschaffung, Finanzierung,
               Steuern, dynamische Stromtarife und Regeln des Solarspitzengesetzes.
             </p>
-            <p className={`mt-3 ${NOTE}`}>
-              <span className="font-semibold text-ink-secondary">Hinweis:</span> Der Bericht gilt für
-              eine Referenzanlage in München, nicht für Ihre Anlage. Strompreis und
-              Einspeisevergütung sind angenommene Werte, keine amtlichen Werte. Stand{" "}
-              {report.generatedAt}.
-            </p>
+            {report.sample ? (
+              <p className={`mt-3 ${NOTE}`}>
+                <span className="font-semibold text-ink-secondary">Hinweis:</span> Der Bericht gilt für
+                eine Referenzanlage in München, nicht für Ihre Anlage. Strompreis und
+                Einspeisevergütung sind angenommene Werte, keine amtlichen Werte. Stand{" "}
+                {report.generatedAt}.
+              </p>
+            ) : (
+              <p className={`mt-3 ${NOTE}`}>
+                <span className="font-semibold text-ink-secondary">Hinweis:</span> Grundlage sind
+                Ihre gespeicherte SPEICHERGRENZE-Berechnung und die simulierten Netzflüsse je
+                Betriebsjahr. Strompreis und Einspeisevergütung sind Ihre Eingaben, keine amtlichen
+                Werte. Preise berechnet am {report.generatedAt}.
+              </p>
+            )}
           </div>
         </Chapter>
       </div>
     </div>
   );
+}
 
-  return <Workspace inputs={inputs} result={result} />;
+export function SpeicherwertReport({ report, inputs }: { report: Report; inputs?: ReactNode }) {
+  return <Workspace inputs={inputs ?? <InputsColumn report={report} />} result={<ReportResult report={report} />} />;
 }

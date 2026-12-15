@@ -12,6 +12,7 @@ export * from "./payloadCodec";
 export * from "./ledger";
 export * from "./jobInput";
 export * from "./rpc";
+export * from "./blockCompute";
 export * from "./jobFlow";
 export * from "./buildId";
 export * from "./simulationSlot";

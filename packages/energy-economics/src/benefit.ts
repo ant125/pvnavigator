@@ -178,3 +178,45 @@ export function calculateStorageBenefitScenarios(
     calculateStorageBenefit(ledger, { ...input, annualPriceGrowth: scenario.annualGrowth }, scenario),
   );
 }
+
+/** Totals of one capacity over operating years 1…T (display horizons 10 and 15). */
+export type BenefitHorizonTotals = {
+  lastOperatingYear: number;
+  /** Σ B_t = cumulative benefit at T (equals cumulativeBenefit10Eur / …15Eur). */
+  benefitEur: number;
+  avoidedImportCostEur: number;
+  lostFeedInRevenueEur: number;
+  avoidedImportKwh: number;
+  lostExportKwh: number;
+};
+
+/**
+ * Sums the annual values of one priced capacity over operating years 1…T,
+ * in operating-year order (same order as the cumulative benefit). Requires
+ * years 1…T to be present exactly once; nothing is rounded.
+ */
+export function benefitHorizonTotals(capacity: CapacityBenefit, lastOperatingYear: number): BenefitHorizonTotals {
+  if (!Number.isInteger(lastOperatingYear) || lastOperatingYear < 1 || lastOperatingYear > BENEFIT_OPERATING_YEARS.length) {
+    throw new EconomicsInputError(`Horizon ${lastOperatingYear} is outside operating years 1–${BENEFIT_OPERATING_YEARS.length}`);
+  }
+  const totals: BenefitHorizonTotals = {
+    lastOperatingYear,
+    benefitEur: 0,
+    avoidedImportCostEur: 0,
+    lostFeedInRevenueEur: 0,
+    avoidedImportKwh: 0,
+    lostExportKwh: 0,
+  };
+  for (let t = 1; t <= lastOperatingYear; t += 1) {
+    const year = capacity.annual[t - 1];
+    if (!year || year.operatingYear !== t) {
+      throw new EconomicsInputError(`${capacity.nominalCapacityKwh} kWh: operating year ${t} missing or out of order`);
+    }
+    totals.benefitEur += year.benefitEur;
+    totals.avoidedImportCostEur += year.avoidedImportCostEur;
+    totals.lostFeedInRevenueEur += year.lostFeedInRevenueEur;
+    totals.avoidedImportKwh += year.avoidedImportKwh;
+    totals.lostExportKwh += year.lostExportKwh;
+  }
+  return totals;
+}

@@ -54,6 +54,18 @@ merged to `main`.
 Local equivalents: `npm run dev:speicherwert` (port 3002),
 `npm run build:speicherwert`.
 
+**Block worker (B11).** The app's `build` and `dev` scripts first run
+`scripts/build-block-worker.mjs` (esbuild, devDependency of the app), which
+bundles the simulation worker into `apps/speicherwert/worker-dist/block-worker.mjs`
+(generated, gitignored). `next build` then copies it to
+`.next/server/assets/block-worker.<hash>.mjs` and lists it in the file trace of
+`/api/jobs/[jobId]/block`. Vercel's auto-detected build runs `npm run build`,
+so no custom Build Command is needed; a custom command that calls `next build`
+directly would skip the worker bundle (the block route then fails with
+`PVN_SPEICHERWERT_WORKER_FAILED`). Not yet verified on Vercel: that the
+asset is deployed with the function and that a worker thread starts there
+(Preview check below).
+
 ### Environment variables (names only; values never in the repository)
 
 | Name | Production | Notes |
@@ -63,6 +75,7 @@ Local equivalents: `npm run dev:speicherwert` (port 3002),
 | `NEXT_PUBLIC_HUB_URL` | optional | Hub origin for the login/logout links; default `https://pvnavigator.de` in production builds |
 | `AUTH_COOKIE_DOMAIN`, `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` | optional | if set, only `.pvnavigator.de` |
 | `SPEICHERWERT_SAMPLE_REPORT` | **do not set** | `1` serves the sample report at `/beispiel` (local review: `SPEICHERWERT_SAMPLE_REPORT=1 npm run start --workspace=apps/speicherwert`); unset, the route answers 404 outside `next dev` |
+| `SPEICHERWERT_CALCULATION_ENABLED` | **do not set** until rollout step 5 | exactly `1` enables `/berechnung/[id]`, the start-page list and `/api/jobs*`; unset (default), pages and API answer 404. Even when set, every calculation request is refused (503) while the readiness check fails; each fresh readiness evaluation is logged as `[speicherwert] readiness {…}` (ready flag, problems, build-id source and build id; never the key) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not for B10**; required from B11 | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
 | `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Its presence at function runtime is **not yet verified**: check it with the readiness check (below); without it a calculation fails explicitly |
 | `SPEICHERWERT_SIMULATION_BUILD_ID` | **do not set** on Vercel (ignored there) | local runs only (`next dev`, local production build): names the simulation build; change it whenever the code or build changes, otherwise a pending job could be continued by different code |
@@ -108,10 +121,23 @@ stays disabled until step 5.
    exposed at runtime; `service-role-key-missing`, `service-role-rejected`,
    `database-schema-missing` / `-outdated` or `database-unreachable` mean
    step 1 or 2 is incomplete. A second deployment must report a different id.
-5. Only then connect the calculation route and UI (separate approval).
+5. Only then set `SPEICHERWERT_CALCULATION_ENABLED=1` (separate approval).
 
-How the check is exposed on the deployment (server-only route, admin-gated or
-log-only) is decided with the B11 route; no such route exists yet.
+**Still open before step 5: Vercel Preview check of the worker.** On a
+Preview deployment with the flag set only for Preview (separate approval):
+run one combined storage-first job and check in the function log
+`[speicherwert] block worker {"event":"start",…}` followed by `"done"` with
+the block time for every window, no `"failed"`, and that page and progress
+requests to the same deployment are answered while a block runs. Local
+production builds were checked (`docs/internal/speicherwert-model.md` §8e);
+memory and timing inside a Vercel function with a worker thread are not.
+
+The readiness check runs inside the deployment when the start page `/` is
+rendered (also while the flag is unset; nothing is shown, only logged) and on
+every page render and API request of the calculation flow (cached per
+instance: 60 s when ready, 10 s when not). Step 4 is therefore read from the
+function log of a request to `/` before the flag is set. There is no separate
+readiness route.
 
 ## Why
 

@@ -50,6 +50,7 @@ import {
   checkSourceProvenance,
   checkSpeicherwertReadiness,
   compareAcrossBuilds,
+  computeLedgerBlock,
   createHeavySimulationSlot,
   createSpeicherwertJob,
   createSpeicherwertServerContext,
@@ -756,6 +757,13 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     });
     expect(await jobState(pvJob.job_id)).toBe(before);
     hold();
+    // Same instance already computing this job (e.g. a reload): the job is active.
+    const holdSame = slot.tryEnter(pvJob.job_id)!;
+    expect(await block(ctxA, pvJob.job_id, { slot })).toEqual({
+      status: "busy", jobId: pvJob.job_id, reason: "job-block-active", retryAfterSeconds: 10,
+    });
+    expect(await jobState(pvJob.job_id)).toBe(before);
+    holdSame();
   }, 180_000);
 
   it("keeps an incomplete job pending: no finalize, no ledger load, no pricing", async () => {
@@ -988,14 +996,28 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect((await rpcLoadJob(a, id)).header_content_sha256).toBeNull();
     expect(await callWrite(ctxA2.writer, "release_speicherwert_block", { p_job_id: id, p_block_token: m })).toEqual({ released: true });
 
-    // Real blocks. A is delayed past its 2 s lease inside the simulation; B takes
-    // over and stores the block; A then stops without writing anything.
+    // Real blocks. A's lease renewals stall (slow database answer) until it is
+    // past its 2 s lease; B takes over and stores the block; A then stops
+    // without writing anything. (The renewal timer keeps a healthy lease alive
+    // while the event loop is free, so the delay is modelled on the renewals.)
     const writesOfA: string[] = [];
+    let stall: { held: Promise<void>; release: () => void } | null = null;
+    const stallRenewals = () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      stall = { held, release };
+    };
     const ctxAlog: SpeicherwertServerContext = {
       ...ctxA2,
       writer: {
         userId: ctxA2.writer.userId,
-        client: { rpc: (fn, args) => { writesOfA.push(fn); return service.rpc(fn, args); } },
+        client: {
+          rpc: async (fn, args) => {
+            writesOfA.push(fn);
+            if (fn === "renew_speicherwert_block" && stall) await stall.held;
+            return service.rpc(fn, args);
+          },
+        },
       },
     };
     let b: NextBlockResult | undefined;
@@ -1004,8 +1026,11 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       renewSeconds: 1,
       onProgress: async (p) => {
         if (p.completedRuns === 1) {
+          stallRenewals();
           await sleep(2_500);
           b = await block(ctxA2, id);
+          stall!.release();
+          stall = null;
         }
       },
     });
@@ -1017,12 +1042,84 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(await leaseOf(id)).toBe("-");
 
     // Delayed past its lease without takeover: A re-validates and completes its block.
-    const resumed = await block(ctxA2, id, {
+    const resumed = await block(ctxAlog, id, {
       leaseSeconds: 2,
       renewSeconds: 1,
-      onProgress: async (p) => { if (p.completedRuns === 1) await sleep(2_500); },
+      onProgress: async (p) => {
+        if (p.completedRuns === 1) {
+          stallRenewals();
+          await sleep(2_500);
+          stall!.release();
+          stall = null;
+        }
+      },
     });
     expect(resumed).toMatchObject({ status: "block-stored", operatingYears: [6, 7, 8, 9, 10], header: "unchanged", tookOverExpiredLease: false });
+  }, 240_000);
+
+  it("off-thread computer: timer renewal keeps the lease, a failed computer releases it, a lost lease aborts it", async () => {
+    const job = createdJob(await createSpeicherwertJob(ctxA2, sources.pv, { nominalCapacitiesKwh: [4, 8] }));
+    const id = job.job_id;
+
+    // 1. Worker failure: error propagates, lease and slot are released at once, nothing stored.
+    const slot = createHeavySimulationSlot();
+    const failed = await errorCode(block(ctxA2, id, {
+      slot,
+      compute: async () => { throw new SpeicherwertStoreError("PVN_SPEICHERWERT_WORKER_FAILED", "worker exited"); },
+    }));
+    expect(failed).toBe("PVN_SPEICHERWERT_WORKER_FAILED");
+    expect(slot.active).toBeNull();
+    expect(await leaseOf(id)).toBe("-");
+    expect((await rpcLoadJob(a, id)).ledger_years).toEqual([]);
+
+    // 2. A computer that reports no progress for longer than the lease (2 s):
+    //    the timer renews it while the event loop is free; a competitor stays busy.
+    let competitor: NextBlockResult | undefined;
+    const renewed = await block(ctxA2, id, {
+      leaseSeconds: 2,
+      renewSeconds: 0.5,
+      compute: async (request) => {
+        await sleep(2_600);
+        competitor = await block(ctxA2, id);
+        await sleep(600);
+        return computeLedgerBlock(request);
+      },
+    });
+    expect(competitor).toMatchObject({ status: "busy", reason: "job-block-active" });
+    expect(renewed).toMatchObject({ status: "block-stored", operatingYears: [1, 2, 3, 4, 5], tookOverExpiredLease: false });
+
+    // 3. Renewal fails after a takeover (lease lost): the computer is aborted,
+    //    the request ends as busy and writes nothing.
+    const writesOfA: string[] = [];
+    const slowRenewals: SpeicherwertServerContext = {
+      ...ctxA2,
+      writer: {
+        userId: ctxA2.writer.userId,
+        client: {
+          rpc: async (fn, args) => {
+            writesOfA.push(fn);
+            if (fn === "renew_speicherwert_block") await sleep(1_500); // renewal arrives after expiry + takeover
+            return service.rpc(fn, args);
+          },
+        },
+      },
+    };
+    let abortedWith: unknown;
+    let takeover: NextBlockResult | undefined;
+    const lost = await block(slowRenewals, id, {
+      leaseSeconds: 1,
+      renewSeconds: 0.5,
+      compute: (_request, { signal }) =>
+        new Promise((_, reject) => {
+          setTimeout(() => void block(ctxA2, id).then((r) => (takeover = r)), 1_100);
+          signal.addEventListener("abort", () => { abortedWith = signal.reason; reject(new Error("worker terminated")); });
+        }),
+    });
+    expect(abortedWith).toMatchObject({ code: "PVN_SPEICHERWERT_LEASE_LOST" });
+    expect(lost).toMatchObject({ status: "busy", reason: "job-block-active" });
+    expect(writesOfA.filter((fn) => fn.startsWith("store_"))).toEqual([]);
+    await sleep(200);
+    expect(takeover).toMatchObject({ status: "block-stored", operatingYears: [6, 7, 8, 9, 10], tookOverExpiredLease: true });
   }, 240_000);
 
   it("reuses a completed job across builds only when source, inputs and model parameters match", async () => {
