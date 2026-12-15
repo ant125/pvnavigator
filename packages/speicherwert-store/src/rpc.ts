@@ -32,6 +32,12 @@ export type SpeicherwertServerContext = {
   /** The signed-in user's session client (owner-scoped reads). */
   reader: SpeicherwertRpcClient;
   writer: TrustedWriter;
+  /**
+   * Simulation build id of this server (see resolveSimulationBuildId). Needed
+   * only to create and compute jobs; resolved from the environment when
+   * absent. Reading and repricing completed jobs never use it.
+   */
+  simulationBuildId?: string;
 };
 
 /** Minimal shape of a Supabase session client (auth.getUser verifies the JWT with Supabase Auth). */
@@ -78,13 +84,20 @@ export type SpeicherwertJobSummary = {
   source_household_load_pipeline: string;
   battery_model_version: string;
   zero_storage_baseline_version: string;
+  /** Build that created the job; null for jobs created before build pinning. */
+  simulation_build_id: string | null;
   pv_source: "source-calculation";
   pv_sha256: string;
   header_content_sha256: string | null;
   ledger_years: number[];
+  /** Window of the block currently leased (token never exposed), else null. */
+  block_lease_operating_years: number[] | null;
+  block_lease_expires_at: string | null;
   ledger_sha256: string | null;
   validation: Record<string, unknown> | null;
   created?: boolean;
+  /** create only: a completed job of another (or the same) build with identical inputs was returned. */
+  reused_completed?: boolean;
   finalized?: boolean;
 };
 
@@ -102,12 +115,18 @@ function asSummary(data: unknown, fn: string): SpeicherwertJobSummary {
 export async function createSpeicherwertServerContext(
   session: SessionClient,
   serviceRoleClient: SpeicherwertRpcClient,
+  options: { simulationBuildId?: string } = {},
 ): Promise<SpeicherwertServerContext> {
   const { data, error } = await session.auth.getUser();
   if (error || !data.user?.id) {
     throw new SpeicherwertStoreError("PVN_SPEICHERWERT_UNAUTHENTICATED", "No verified session");
   }
-  return { reader: session, writer: { client: serviceRoleClient, userId: data.user.id } };
+  const ctx: SpeicherwertServerContext = {
+    reader: session,
+    writer: { client: serviceRoleClient, userId: data.user.id },
+  };
+  if (options.simulationBuildId !== undefined) ctx.simulationBuildId = options.simulationBuildId;
+  return ctx;
 }
 
 /** Server-only write RPC; the verified user id is always sent as p_user_id. */

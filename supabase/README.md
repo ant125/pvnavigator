@@ -170,7 +170,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 **Local only (B9, 2026-12-13). Not applied in production; no rollout approved.**
 Applied locally with `supabase migration up --local` (no reset). It adds three
 private tables (`speicherwert_jobs`, `speicherwert_ledger_years`,
-`speicherwert_pricings`) and eight `SECURITY DEFINER` functions:
+`speicherwert_pricings`) and eight `SECURITY DEFINER` functions (write signatures changed by `20261215120000`, below):
 
 - five authoritative writes (`create_speicherwert_job`,
   `store_speicherwert_ledger_header`, `store_speicherwert_ledger_year`,
@@ -242,6 +242,82 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 Rollout prerequisite (not done): the SPEICHERGRENZE server needs
 `SUPABASE_SERVICE_ROLE_KEY` (server-only) to issue and renew records; without
 it calculations still complete, but get no record.
+
+### `20261215120000_speicherwert_build_pin_and_block_lease.sql` (local only, B11)
+
+Simulation build pinning and block lease for Speicherwert jobs. Adds
+`simulation_build_id` (null for jobs created before; such pending jobs can never
+be continued) and the lease columns `block_lease_token`,
+`block_lease_operating_years`, `block_lease_expires_at` to
+`private.speicherwert_jobs`.
+
+- `create_speicherwert_job` additionally requires `job_input.simulation.buildId`
+  (part of the job digest, so another build creates another job);
+- new `acquire_speicherwert_block`, `renew_speicherwert_block`,
+  `release_speicherwert_block` (`service_role` only, owner-checked): the next
+  missing operating-year window, one lease per job, `busy` while another
+  token's lease is unexpired, takeover after expiry;
+- `store_speicherwert_ledger_header` / `_year` and `finalize_speicherwert_job`
+  are **replaced** (old signatures dropped) by versions with
+  `p_simulation_build_id` (and `p_block_token` for the writes): a pending job
+  of another build → `PVN_SPEICHERWERT_BUILD_CHANGED`; a write without the
+  current lease → `PVN_SPEICHERWERT_LEASE_LOST`, outside the leased window →
+  `PVN_SPEICHERWERT_LEASE_YEAR`; writes to a complete job →
+  `PVN_SPEICHERWERT_JOB_COMPLETE`. Completed jobs stay loadable and priceable
+  by any build.
+
+Rollout: together with the two migrations above, `20261215130000` below and
+the matching `@speicherwert/store` version (the old write signatures no longer
+exist).
+
+```bash
+supabase migration up --local
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_jobs.sql
+npm test --workspace=packages/speicherwert-store
+```
+
+### `20261215130000_speicherwert_completed_reuse_and_lease_fence.sql` (local only, B11)
+
+- `job_reuse_sha256` (job input without `simulation.buildId`, computed in SQL,
+  backfilled, not null) and a partial index on complete jobs;
+  `create_speicherwert_job` returns an existing **complete** job of the same
+  owner and source when reuse digest, EV-first flag, baseline version,
+  battery model version and PV SHA-256 match (`reused_completed: true`), after
+  all source, provenance and PV checks. Unfinished jobs stay pinned to their
+  build.
+- Lease fence: header and year writes additionally require an unexpired lease
+  on the database clock (`PVN_SPEICHERWERT_LEASE_EXPIRED`, helper
+  `private.speicherwert_require_live_lease`). Renewal after expiry is allowed
+  while no other token has taken over.
+- `speicherwert_server_readiness()` (`service_role` only) returns
+  `{"schema": "speicherwert-server/2", "migrations": [...]}` for the rollout
+  check in `@speicherwert/store` (`checkSpeicherwertReadiness`).
+
+```bash
+supabase migration up --local
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_jobs.sql
+npm test --workspace=packages/speicherwert-store
+```
+
+### Speicherwert production rollout order (not done)
+
+Each step needs separate approval; the calculation flow stays disabled until
+the readiness check passes on the deployed app (`docs/deploy.md`, "B11
+rollout order and runtime build-ID check"):
+
+1. Apply in this order: `20261213120000_speicherwert_jobs.sql`,
+   `20261214120000_calculation_provenance.sql`,
+   `20261215120000_speicherwert_build_pin_and_block_lease.sql`,
+   `20261215130000_speicherwert_completed_reuse_and_lease_fence.sql`.
+   Verify with `select version from supabase_migrations.schema_migrations
+   where version >= '20261213120000' order by version;` (these four rows).
+2. `SUPABASE_SERVICE_ROLE_KEY` on the `speicher-physik` and `speicherwert`
+   Vercel projects.
+3. Deploy SPEICHERGRENZE (provenance writing), then `speicherwert`.
+4. Readiness on the deployed `speicherwert` app: `ready: true`,
+   `buildIdSource: "vercel"`.
 
 ## Local development: local Supabase stack
 

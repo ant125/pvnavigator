@@ -173,6 +173,7 @@ begin
         'householdLoadPipeline', 'h25-dynamised',
         'latitude', 52.52, 'longitude', 13.405),
       'simulation', jsonb_build_object(
+        'buildId', 'local:sql-build-1:node-test',
         'batteryModelVersion', '1.2.0',
         'zeroStorageBaselineVersion', 'zero-storage-baseline/v2',
         'operatingYears', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]'::jsonb,

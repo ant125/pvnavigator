@@ -11,9 +11,16 @@
 --
 -- Covers: privileges, server-only writes, owner checks on the server path,
 -- owner-scoped reads, source compatibility (policy v1), required source PV,
--- job-input checks, idempotent create, retry/conflict on header and years,
--- incomplete finalize, finalization digest, pricing only after completion,
--- cascade on calculation delete, untouched foreign rows.
+-- job-input checks (incl. the simulation build id), idempotent create,
+-- build pinning (other build: PVN_SPEICHERWERT_BUILD_CHANGED, also for jobs
+-- without a build id), block lease (sequential windows, busy, lost lease,
+-- year outside the window, expiry and takeover, release), retry/conflict on
+-- header and years, incomplete finalize, finalization digest (clears the
+-- lease; idempotent for any build once complete), lease fence (expired
+-- lease: no write; renew without takeover; old token after takeover),
+-- completed-job reuse across builds (not for changed inputs or an edited
+-- source), readiness probe, pricing only after completion, cascade on
+-- calculation delete, untouched foreign rows.
 
 \set ON_ERROR_STOP on
 begin;
@@ -38,6 +45,11 @@ declare
   v_sha_b text := 'ff82c8f4966cf87540fbf4411185b3a7ee0de5d3a38423ab58f6e69c7cf19379';
   v_header_sha text := encode(extensions.digest('header-1', 'sha256'), 'hex');
   v_header_sha_other text := encode(extensions.digest('header-2', 'sha256'), 'hex');
+  v_build text := 'local:sql-build-1:node-test';
+  v_build2 text := 'local:sql-build-2:node-test';
+  v_tok uuid := gen_random_uuid();
+  v_tok2 uuid := gen_random_uuid();
+  v_tok3 uuid := gen_random_uuid();
   v_pricing_sha text := encode(extensions.digest('pricing-1', 'sha256'), 'hex');
   v_valid jsonb := '{"validator":"speicherwert-ledger-validation/v1","status":"passed"}';
   v_input_plain jsonb := '{"annualConsumptionKWh":4000,"pvSystemKwP":8,"ev":{"enabled":false}}';
@@ -61,9 +73,13 @@ begin
   -- -------------------------------------------------------------------------
   foreach v_fn in array array[
     'public.create_speicherwert_job(uuid,uuid,jsonb)',
-    'public.store_speicherwert_ledger_header(uuid,uuid,text,text,text,text,integer)',
-    'public.store_speicherwert_ledger_year(uuid,uuid,integer,text,text,text,text,integer,text,text)',
-    'public.finalize_speicherwert_job(uuid,uuid,text,jsonb)',
+    'public.acquire_speicherwert_block(uuid,uuid,text,uuid,integer)',
+    'public.renew_speicherwert_block(uuid,uuid,uuid,integer)',
+    'public.release_speicherwert_block(uuid,uuid,uuid)',
+    'public.store_speicherwert_ledger_header(uuid,uuid,text,uuid,text,text,text,text,integer)',
+    'public.store_speicherwert_ledger_year(uuid,uuid,text,uuid,integer,text,text,text,text,integer,text,text)',
+    'public.finalize_speicherwert_job(uuid,uuid,text,text,jsonb)',
+    'public.speicherwert_server_readiness()',
     'public.store_speicherwert_pricing(uuid,uuid,text,jsonb,text,text,text,text,text,integer)'
   ] loop
     if has_function_privilege('public', v_fn::regprocedure, 'EXECUTE')
@@ -95,9 +111,13 @@ begin
 
   foreach v_fn in array array[
     'public.create_speicherwert_job(uuid,uuid,jsonb)',
-    'public.store_speicherwert_ledger_header(uuid,uuid,text,text,text,text,integer)',
-    'public.store_speicherwert_ledger_year(uuid,uuid,integer,text,text,text,text,integer,text,text)',
-    'public.finalize_speicherwert_job(uuid,uuid,text,jsonb)',
+    'public.acquire_speicherwert_block(uuid,uuid,text,uuid,integer)',
+    'public.renew_speicherwert_block(uuid,uuid,uuid,integer)',
+    'public.release_speicherwert_block(uuid,uuid,uuid)',
+    'public.store_speicherwert_ledger_header(uuid,uuid,text,uuid,text,text,text,text,integer)',
+    'public.store_speicherwert_ledger_year(uuid,uuid,text,uuid,integer,text,text,text,text,integer,text,text)',
+    'public.finalize_speicherwert_job(uuid,uuid,text,text,jsonb)',
+    'public.speicherwert_server_readiness()',
     'public.store_speicherwert_pricing(uuid,uuid,text,jsonb,text,text,text,text,text,integer)',
     'public.load_speicherwert_job(uuid)',
     'public.load_speicherwert_ledger(uuid)',
@@ -120,6 +140,19 @@ begin
   ) then
     raise exception 'job-fetch PV functions still exist';
   end if;
+  -- The pre-B11 write signatures (no build id, no lease token) are gone.
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('store_speicherwert_ledger_header', 'store_speicherwert_ledger_year',
+                         'finalize_speicherwert_job')
+       and p.oid not in (
+         'public.store_speicherwert_ledger_header(uuid,uuid,text,uuid,text,text,text,text,integer)'::regprocedure,
+         'public.store_speicherwert_ledger_year(uuid,uuid,text,uuid,integer,text,text,text,text,integer,text,text)'::regprocedure,
+         'public.finalize_speicherwert_job(uuid,uuid,text,text,jsonb)'::regprocedure)
+  ) then
+    raise exception 'an unpinned ledger write signature still exists';
+  end if;
 
   foreach v_fn in array array[
     'private.speicherwert_decode_payload(text,text,integer)',
@@ -129,7 +162,11 @@ begin
     'private.speicherwert_require_server(uuid)',
     'private.speicherwert_server_job(uuid,uuid)',
     'private.speicherwert_ledger_manifest_sha(uuid)',
-    'private.speicherwert_job_json(private.speicherwert_jobs)'
+    'private.speicherwert_job_json(private.speicherwert_jobs)',
+    'private.speicherwert_require_build(private.speicherwert_jobs,text)',
+    'private.speicherwert_require_lease(private.speicherwert_jobs,uuid,integer)',
+    'private.speicherwert_next_window(private.speicherwert_jobs)',
+    'private.speicherwert_require_live_lease(private.speicherwert_jobs,uuid,integer)'
   ] loop
     if has_function_privilege('authenticated', v_fn::regprocedure, 'EXECUTE')
        or has_function_privilege('anon', v_fn::regprocedure, 'EXECUTE')
@@ -247,6 +284,7 @@ begin
         'householdLoadPipeline', s.snapshot -> 'householdLoadPipeline',
         'latitude', 52.52, 'longitude', 13.405),
       'simulation', jsonb_build_object(
+        'buildId', v_build,
         'batteryModelVersion', '1.2.0',
         'zeroStorageBaselineVersion', 'zero-storage-baseline/v2',
         'operatingYears', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]'::jsonb,
@@ -303,6 +341,9 @@ begin
      or v_result ->> 'battery_model_version' <> '1.2.0'
      or v_result -> 'source_input' <> v_input_plain
      or v_result ->> 'source_household_load_pipeline' <> 'h25-dynamised'
+     or v_result ->> 'simulation_build_id' <> v_build
+     or v_result -> 'block_lease_operating_years' <> 'null'::jsonb
+     or v_result ? 'block_lease_token'
      or v_result ->> 'job_input_sha256' <> encode(extensions.digest(i_ok::text, 'sha256'), 'hex') then
     raise exception 'unexpected create result: %', v_result;
   end if;
@@ -315,6 +356,18 @@ begin
   v_job2 := (v_result ->> 'job_id')::uuid;
   if v_job2 = v_job or not (v_result ->> 'created')::boolean then
     raise exception 'a different job input reused the job';
+  end if;
+  -- Another build on the same source: another job (build id is part of the identity).
+  v_result := public.create_speicherwert_job(v_a, c_ok,
+    jsonb_set(i_ok, '{simulation,buildId}', to_jsonb(v_build2)));
+  if (v_result ->> 'job_id')::uuid = v_job or not (v_result ->> 'created')::boolean
+     or v_result ->> 'simulation_build_id' <> v_build2 then
+    raise exception 'another build reused the job: %', v_result;
+  end if;
+  v_result := public.create_speicherwert_job(v_a, c_ok,
+    jsonb_set(i_ok, '{simulation,buildId}', to_jsonb(v_build2)));
+  if (v_result ->> 'created')::boolean then
+    raise exception 'restart on the same build did not resume its job';
   end if;
 
   v_result := public.create_speicherwert_job(v_a, c_evfirst, i_evfirst);
@@ -345,7 +398,10 @@ begin
       ('battery model in input differs', v_a, c_ok, jsonb_set(i_ok, '{simulation,batteryModelVersion}', '"1.3.0"'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('legacy baseline requested', v_a, c_ok, jsonb_set(i_ok, '{simulation,zeroStorageBaselineVersion}', '"zero-storage-baseline/v1"'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('negative reserve', v_a, c_ok, jsonb_set(i_ok, '{simulation,backupReserveKwh}', '-1'), 'PVN_SPEICHERWERT_JOB_INPUT'),
-      ('chunk 0', v_a, c_ok, jsonb_set(i_ok, '{simulation,chunkOperatingYears}', '0'), 'PVN_SPEICHERWERT_JOB_INPUT')
+      ('chunk 0', v_a, c_ok, jsonb_set(i_ok, '{simulation,chunkOperatingYears}', '0'), 'PVN_SPEICHERWERT_JOB_INPUT'),
+      ('build id missing', v_a, c_ok, i_ok #- '{simulation,buildId}', 'PVN_SPEICHERWERT_JOB_INPUT'),
+      ('build id not a string', v_a, c_ok, jsonb_set(i_ok, '{simulation,buildId}', '7'), 'PVN_SPEICHERWERT_JOB_INPUT'),
+      ('build id malformed', v_a, c_ok, jsonb_set(i_ok, '{simulation,buildId}', '"has space"'), 'PVN_SPEICHERWERT_JOB_INPUT')
     ) as t(label, usr, calc, job_input, expected)
   loop
     begin
@@ -385,6 +441,9 @@ begin
       ('header without user', 'header', null::uuid, null::uuid, 'PVN_SPEICHERWERT_UNAUTHENTICATED'),
       ('year for B on A''s job', 'year', v_b, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND'),
       ('finalize for B on A''s job', 'finalize', v_b, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND'),
+      ('acquire for B on A''s job', 'acquire', v_b, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND'),
+      ('acquire without user', 'acquire', null::uuid, null::uuid, 'PVN_SPEICHERWERT_UNAUTHENTICATED'),
+      ('release for B on A''s job', 'release', v_b, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND'),
       ('pricing for B on A''s job', 'pricing', v_b, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND'),
       ('header on missing job', 'missing', v_a, null::uuid, 'PVN_SPEICHERWERT_NOT_FOUND')
     ) as t(label, op, usr, calc, expected)
@@ -393,15 +452,17 @@ begin
       case v_rec.op
         when 'create' then perform public.create_speicherwert_job(v_rec.usr, v_rec.calc,
           case when v_rec.calc = c_b then i_b else i_ok end);
-        when 'header' then perform public.store_speicherwert_ledger_header(v_rec.usr, v_job,
+        when 'header' then perform public.store_speicherwert_ledger_header(v_rec.usr, v_job, v_build, v_tok,
           'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
-        when 'year' then perform public.store_speicherwert_ledger_year(v_rec.usr, v_job, 1,
+        when 'year' then perform public.store_speicherwert_ledger_year(v_rec.usr, v_job, v_build, v_tok, 1,
           'speicherwert-ledger-year/v1', v_gzip_a, v_sha_a, v_header_sha, 32, v_header_sha, v_sha_a);
-        when 'finalize' then perform public.finalize_speicherwert_job(v_rec.usr, v_job, v_header_sha, v_valid);
+        when 'finalize' then perform public.finalize_speicherwert_job(v_rec.usr, v_job, v_build, v_header_sha, v_valid);
+        when 'acquire' then perform public.acquire_speicherwert_block(v_rec.usr, v_job, v_build, v_tok, 60);
+        when 'release' then perform public.release_speicherwert_block(v_rec.usr, v_job, v_tok);
         when 'pricing' then perform public.store_speicherwert_pricing(v_rec.usr, v_job,
           'speicherwert-economics/v1', '{"growth":0.02}', v_header_sha, 'speicherwert-pricing-result/v1',
           v_gzip_a, v_sha_a, v_pricing_sha, 32);
-        when 'missing' then perform public.store_speicherwert_ledger_header(v_rec.usr, v_missing,
+        when 'missing' then perform public.store_speicherwert_ledger_header(v_rec.usr, v_missing, v_build, v_tok,
           'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
       end case;
       raise exception 'server path accepted: %', v_rec.label;
@@ -413,8 +474,71 @@ begin
     end;
   end loop;
 
+  -- Block lease: writes need it; the first window is years 1-5.
   begin
-    perform public.store_speicherwert_ledger_year(v_a, v_job, 1, 'speicherwert-ledger-year/v1',
+    perform public.store_speicherwert_ledger_header(v_a, v_job, v_build, v_tok,
+      'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
+    raise exception 'header stored without a lease';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_LEASE_LOST%' then
+        raise exception 'unexpected no-lease refusal: %', sqlerrm;
+      end if;
+  end;
+  for v_rec in
+    select * from (values
+      ('lease 0 s', v_build, v_tok, 0, 'PVN_SPEICHERWERT_LEASE'),
+      ('lease 901 s', v_build, v_tok, 901, 'PVN_SPEICHERWERT_LEASE'),
+      ('no token', v_build, null::uuid, 60, 'PVN_SPEICHERWERT_LEASE'),
+      ('other build', v_build2, v_tok, 60, 'PVN_SPEICHERWERT_BUILD_CHANGED'),
+      ('no build', null::text, v_tok, 60, 'PVN_SPEICHERWERT_BUILD_CHANGED')
+    ) as t(label, build, tok, secs, expected)
+  loop
+    begin
+      perform public.acquire_speicherwert_block(v_a, v_job, v_rec.build, v_rec.tok, v_rec.secs);
+      raise exception 'acquire accepted: %', v_rec.label;
+    exception
+      when invalid_parameter_value then
+        if sqlerrm not like '%' || v_rec.expected || '%' then
+          raise exception 'acquire % → unexpected refusal: %', v_rec.label, sqlerrm;
+        end if;
+    end;
+  end loop;
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build, v_tok, 60);
+  if v_result <> '{"status":"acquired","operating_years":[1,2,3,4,5],"taken_over":false}'::jsonb then
+    raise exception 'unexpected first lease: %', v_result;
+  end if;
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build, v_tok2, 60);
+  if v_result ->> 'status' <> 'busy' or v_result -> 'operating_years' <> '[1,2,3,4,5]'::jsonb
+     or (v_result ->> 'lease_expires_in_seconds')::integer not between 1 and 60 then
+    raise exception 'second lease not refused as busy: %', v_result;
+  end if;
+  -- Re-acquiring with the own token renews the same window.
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build, v_tok, 60);
+  if v_result ->> 'status' <> 'acquired' or v_result -> 'operating_years' <> '[1,2,3,4,5]'::jsonb then
+    raise exception 'own lease not renewed: %', v_result;
+  end if;
+  for v_rec in
+    select * from (values
+      ('other build', v_build2, v_tok, 'PVN_SPEICHERWERT_BUILD_CHANGED'),
+      ('other token', v_build, v_tok2, 'PVN_SPEICHERWERT_LEASE_LOST'),
+      ('no token', v_build, null::uuid, 'PVN_SPEICHERWERT_LEASE_LOST')
+    ) as t(label, build, tok, expected)
+  loop
+    begin
+      perform public.store_speicherwert_ledger_header(v_a, v_job, v_rec.build, v_rec.tok,
+        'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
+      raise exception 'header accepted: %', v_rec.label;
+    exception
+      when invalid_parameter_value then
+        if sqlerrm not like '%' || v_rec.expected || '%' then
+          raise exception 'header % → unexpected refusal: %', v_rec.label, sqlerrm;
+        end if;
+    end;
+  end loop;
+
+  begin
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 1, 'speicherwert-ledger-year/v1',
       v_gzip_a, v_sha_a, encode(extensions.digest('year-1', 'sha256'), 'hex'), 32,
       v_header_sha, v_sha_a);
     raise exception 'year stored before header';
@@ -426,18 +550,18 @@ begin
   end;
 
   -- Header: set-once.
-  v_result := public.store_speicherwert_ledger_header(v_a, v_job, 'speicherwert-ledger-header/v1',
+  v_result := public.store_speicherwert_ledger_header(v_a, v_job, v_build, v_tok, 'speicherwert-ledger-header/v1',
     v_gzip_a, v_sha_a, v_header_sha, 32);
   if v_result ->> 'status' <> 'stored' then
     raise exception 'header not stored: %', v_result;
   end if;
-  v_result := public.store_speicherwert_ledger_header(v_a, v_job, 'speicherwert-ledger-header/v1',
+  v_result := public.store_speicherwert_ledger_header(v_a, v_job, v_build, v_tok, 'speicherwert-ledger-header/v1',
     v_gzip_b, v_sha_b, v_header_sha, 41);
   if v_result ->> 'status' <> 'unchanged' then
     raise exception 'header retry not a no-op: %', v_result;
   end if;
   begin
-    perform public.store_speicherwert_ledger_header(v_a, v_job, 'speicherwert-ledger-header/v1',
+    perform public.store_speicherwert_ledger_header(v_a, v_job, v_build, v_tok, 'speicherwert-ledger-header/v1',
       v_gzip_a, v_sha_a, v_header_sha_other, 32);
     raise exception 'header replaced';
   exception
@@ -453,6 +577,7 @@ begin
       ('wrong pv', 1, v_header_sha, v_sha_b, v_gzip_a, v_sha_a, 'PVN_SPEICHERWERT_PV_MISMATCH'),
       ('year 0', 0, v_header_sha, v_sha_a, v_gzip_a, v_sha_a, 'PVN_SPEICHERWERT_YEAR'),
       ('year 16', 16, v_header_sha, v_sha_a, v_gzip_a, v_sha_a, 'PVN_SPEICHERWERT_YEAR'),
+      ('year 6 outside the leased window', 6, v_header_sha, v_sha_a, v_gzip_a, v_sha_a, 'PVN_SPEICHERWERT_LEASE_YEAR'),
       ('bad gzip sha', 1, v_header_sha, v_sha_a, v_gzip_a, v_sha_b, 'PVN_SPEICHERWERT_CHECKSUM'),
       ('oversize', 1, v_header_sha, v_sha_a, repeat('AAAA', 333334), v_sha_a, 'PVN_SPEICHERWERT_SIZE'),
       ('not gzip', 1, v_header_sha, v_sha_a, 'bm90Z3ppcCE=',
@@ -460,7 +585,7 @@ begin
     ) as t(label, yr, header_sha, pv_sha, payload, payload_sha, expected)
   loop
     begin
-      perform public.store_speicherwert_ledger_year(v_a, v_job, v_rec.yr, 'speicherwert-ledger-year/v1',
+      perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, v_rec.yr, 'speicherwert-ledger-year/v1',
         v_rec.payload, v_rec.payload_sha, encode(extensions.digest('year-1', 'sha256'), 'hex'), 32,
         v_rec.header_sha, v_rec.pv_sha);
       raise exception 'year accepted: %', v_rec.label;
@@ -472,22 +597,22 @@ begin
     end;
   end loop;
 
-  for i in 1..14 loop
-    v_result := public.store_speicherwert_ledger_year(v_a, v_job, i, 'speicherwert-ledger-year/v1',
+  for i in 1..5 loop
+    v_result := public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, i, 'speicherwert-ledger-year/v1',
       v_gzip_a, v_sha_a, encode(extensions.digest('year-' || i, 'sha256'), 'hex'), 32,
       v_header_sha, v_sha_a);
     if v_result ->> 'status' <> 'stored' then
       raise exception 'year % not stored: %', i, v_result;
     end if;
   end loop;
-  v_result := public.store_speicherwert_ledger_year(v_a, v_job, 3, 'speicherwert-ledger-year/v1',
+  v_result := public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 3, 'speicherwert-ledger-year/v1',
     v_gzip_b, v_sha_b, encode(extensions.digest('year-3', 'sha256'), 'hex'), 41,
     v_header_sha, v_sha_a);
   if v_result ->> 'status' <> 'unchanged' then
     raise exception 'year retry not a no-op: %', v_result;
   end if;
   begin
-    perform public.store_speicherwert_ledger_year(v_a, v_job, 3, 'speicherwert-ledger-year/v1',
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 3, 'speicherwert-ledger-year/v1',
       v_gzip_a, v_sha_a, encode(extensions.digest('year-3-other', 'sha256'), 'hex'), 32,
       v_header_sha, v_sha_a);
     raise exception 'year 3 replaced';
@@ -498,6 +623,38 @@ begin
       end if;
   end;
 
+  -- Sequential windows: 6-10 only after 1-5, then 11-15.
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build, v_tok, 60);
+  if v_result -> 'operating_years' <> '[6,7,8,9,10]'::jsonb then
+    raise exception 'second window not 6-10: %', v_result;
+  end if;
+  for i in 6..10 loop
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, i, 'speicherwert-ledger-year/v1',
+      v_gzip_a, v_sha_a, encode(extensions.digest('year-' || i, 'sha256'), 'hex'), 32,
+      v_header_sha, v_sha_a);
+  end loop;
+  begin
+    -- A retry of a stored year outside the current window is not accepted either.
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 3, 'speicherwert-ledger-year/v1',
+      v_gzip_a, v_sha_a, encode(extensions.digest('year-3', 'sha256'), 'hex'), 32,
+      v_header_sha, v_sha_a);
+    raise exception 'year 3 written under the 6-10 lease';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_LEASE_YEAR%' then
+        raise exception 'unexpected window refusal: %', sqlerrm;
+      end if;
+  end;
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build, v_tok, 60);
+  if v_result -> 'operating_years' <> '[11,12,13,14,15]'::jsonb then
+    raise exception 'third window not 11-15: %', v_result;
+  end if;
+  for i in 11..14 loop
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, i, 'speicherwert-ledger-year/v1',
+      v_gzip_a, v_sha_a, encode(extensions.digest('year-' || i, 'sha256'), 'hex'), 32,
+      v_header_sha, v_sha_a);
+  end loop;
+
   select encode(extensions.digest(
     'speicherwert-ledger-manifest/v1' || E'\n' || 'header:' || v_header_sha || E'\n'
       || string_agg('year:' || n || ':' || encode(extensions.digest('year-' || n, 'sha256'), 'hex'),
@@ -505,7 +662,7 @@ begin
     into v_manifest
     from generate_series(1, 15) as n;
   begin
-    perform public.finalize_speicherwert_job(v_a, v_job, v_manifest, v_valid);
+    perform public.finalize_speicherwert_job(v_a, v_job, v_build, v_manifest, v_valid);
     raise exception 'incomplete job finalized';
   exception
     when invalid_parameter_value then
@@ -525,12 +682,23 @@ begin
       end if;
   end;
 
-  v_result := public.store_speicherwert_ledger_year(v_a, v_job, 15, 'speicherwert-ledger-year/v1',
+  v_result := public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 15, 'speicherwert-ledger-year/v1',
     v_gzip_a, v_sha_a, encode(extensions.digest('year-15', 'sha256'), 'hex'), 32,
     v_header_sha, v_sha_a);
 
+  -- All years present but pending: another build may not finalize.
   begin
-    perform public.finalize_speicherwert_job(v_a, v_job, v_header_sha, v_valid);
+    perform public.finalize_speicherwert_job(v_a, v_job, v_build2, v_manifest, v_valid);
+    raise exception 'another build finalized a pending job';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_BUILD_CHANGED%' then
+        raise exception 'unexpected cross-build finalize refusal: %', sqlerrm;
+      end if;
+  end;
+
+  begin
+    perform public.finalize_speicherwert_job(v_a, v_job, v_build, v_header_sha, v_valid);
     raise exception 'wrong ledger digest accepted';
   exception
     when invalid_parameter_value then
@@ -539,7 +707,7 @@ begin
       end if;
   end;
   begin
-    perform public.finalize_speicherwert_job(v_a, v_job, v_manifest,
+    perform public.finalize_speicherwert_job(v_a, v_job, v_build, v_manifest,
       '{"validator":"speicherwert-ledger-validation/v1","status":"failed"}');
     raise exception 'failed validation accepted';
   exception
@@ -548,18 +716,38 @@ begin
         raise exception 'unexpected validation refusal: %', sqlerrm;
       end if;
   end;
-  v_result := public.finalize_speicherwert_job(v_a, v_job, v_manifest, v_valid);
+  v_result := public.finalize_speicherwert_job(v_a, v_job, v_build, v_manifest, v_valid);
   if v_result ->> 'status' <> 'complete' or not (v_result ->> 'finalized')::boolean
      or v_result ->> 'ledger_sha256' <> v_manifest
-     or v_result -> 'completed_at' = 'null'::jsonb then
+     or v_result -> 'completed_at' = 'null'::jsonb
+     or v_result -> 'block_lease_operating_years' <> 'null'::jsonb then
     raise exception 'finalize failed: %', v_result;
   end if;
-  v_result := public.finalize_speicherwert_job(v_a, v_job, v_manifest, v_valid);
+  execute 'reset role';
+  if (select block_lease_token from private.speicherwert_jobs where id = v_job) is not null then
+    raise exception 'finalize left the block lease';
+  end if;
+  execute 'set local role service_role';
+  -- Complete: idempotent for any build; leases are no longer handed out.
+  v_result := public.finalize_speicherwert_job(v_a, v_job, v_build2, v_manifest, v_valid);
   if (v_result ->> 'finalized')::boolean then
     raise exception 'second finalize was not idempotent';
   end if;
+  v_result := public.acquire_speicherwert_block(v_a, v_job, v_build2, v_tok2, 60);
+  if v_result <> '{"status":"complete"}'::jsonb then
+    raise exception 'complete job handed out a lease: %', v_result;
+  end if;
   begin
-    perform public.finalize_speicherwert_job(v_a, v_job, v_header_sha, v_valid);
+    perform public.renew_speicherwert_block(v_a, v_job, v_tok, 60);
+    raise exception 'lease renewed on a complete job';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_JOB_COMPLETE%' then
+        raise exception 'unexpected renew refusal: %', sqlerrm;
+      end if;
+  end;
+  begin
+    perform public.finalize_speicherwert_job(v_a, v_job, v_build, v_header_sha, v_valid);
     raise exception 'complete job accepted another digest';
   exception
     when invalid_parameter_value then
@@ -568,13 +756,13 @@ begin
       end if;
   end;
   begin
-    perform public.store_speicherwert_ledger_year(v_a, v_job, 7, 'speicherwert-ledger-year/v1',
+    perform public.store_speicherwert_ledger_year(v_a, v_job, v_build, v_tok, 7, 'speicherwert-ledger-year/v1',
       v_gzip_a, v_sha_a, encode(extensions.digest('year-7-late', 'sha256'), 'hex'), 32,
       v_header_sha, v_sha_a);
     raise exception 'completed ledger year replaced';
   exception
     when invalid_parameter_value then
-      if sqlerrm not like '%PVN_SPEICHERWERT_CONFLICT%' then
+      if sqlerrm not like '%PVN_SPEICHERWERT_JOB_COMPLETE%' then
         raise exception 'unexpected late write refusal: %', sqlerrm;
       end if;
   end;
@@ -620,6 +808,99 @@ begin
     raise exception 'repricing did not add a row';
   end if;
 
+  -- Readiness probe (service_role).
+  if public.speicherwert_server_readiness() ->> 'schema' <> 'speicherwert-server/2' then
+    raise exception 'readiness probe reports another schema';
+  end if;
+
+  -- Completed reuse: any build gets the completed job for identical inputs.
+  foreach v_fn in array array[v_build2, 'local:sql-build-3:node-test'] loop
+    v_result := public.create_speicherwert_job(v_a, c_ok, jsonb_set(i_ok, '{simulation,buildId}', to_jsonb(v_fn)));
+    if (v_result ->> 'job_id')::uuid <> v_job or not (v_result ->> 'reused_completed')::boolean
+       or (v_result ->> 'created')::boolean or v_result ->> 'status' <> 'complete' then
+      raise exception 'completed job not reused for build %: %', v_fn, v_result;
+    end if;
+  end loop;
+  -- Changed inputs or model parameters: no reuse.
+  for v_rec in
+    select * from (values
+      ('capacities', jsonb_set(i_ok2, '{simulation,buildId}', to_jsonb('local:sql-build-3:node-test'::text))),
+      ('battery spec', jsonb_set(jsonb_set(i_ok, '{simulation,buildId}', to_jsonb('local:sql-build-3:node-test'::text)),
+                                 '{simulation,batterySpec}', '{"auxiliaryPowerW":10}')),
+      ('curve', jsonb_set(jsonb_set(i_ok, '{simulation,buildId}', to_jsonb('local:sql-build-3:node-test'::text)),
+                          '{simulation,capacityCurveId}', '"other-curve"')),
+      ('block size', jsonb_set(jsonb_set(i_ok, '{simulation,buildId}', to_jsonb('local:sql-build-3:node-test'::text)),
+                               '{simulation,chunkOperatingYears}', '3'))
+    ) as t(label, job_input)
+  loop
+    v_result := public.create_speicherwert_job(v_a, c_ok, v_rec.job_input);
+    if (v_result ->> 'reused_completed')::boolean or (v_result ->> 'job_id')::uuid = v_job
+       or v_result ->> 'status' <> 'pending' then
+      raise exception 'completed job reused despite changed %: %', v_rec.label, v_result;
+    end if;
+  end loop;
+
+  -- Lease expiry (interrupted request): a 1 s lease blocks others until it
+  -- expires; then another request takes over and the old token is refused.
+  v_result := public.acquire_speicherwert_block(v_a, v_job2, v_build, v_tok, 1);
+  if v_result ->> 'status' <> 'acquired' then
+    raise exception 'short lease not acquired: %', v_result;
+  end if;
+  if public.acquire_speicherwert_block(v_a, v_job2, v_build, v_tok2, 60) ->> 'status' <> 'busy' then
+    raise exception 'active short lease not respected';
+  end if;
+  perform pg_sleep(1.2);
+  v_result := public.acquire_speicherwert_block(v_a, v_job2, v_build, v_tok3, 60);
+  if v_result ->> 'status' <> 'acquired' or not (v_result ->> 'taken_over')::boolean
+     or v_result -> 'operating_years' <> '[1,2,3,4,5]'::jsonb then
+    raise exception 'expired lease not taken over: %', v_result;
+  end if;
+  begin
+    perform public.store_speicherwert_ledger_header(v_a, v_job2, v_build, v_tok,
+      'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
+    raise exception 'old token wrote after takeover';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_LEASE_LOST%' then
+        raise exception 'unexpected old-token write refusal: %', sqlerrm;
+      end if;
+  end;
+  begin
+    perform public.renew_speicherwert_block(v_a, v_job2, v_tok, 60);
+    raise exception 'old token renewed a taken-over lease';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_LEASE_LOST%' then
+        raise exception 'unexpected renew refusal: %', sqlerrm;
+      end if;
+  end;
+  if (public.release_speicherwert_block(v_a, v_job2, v_tok) ->> 'released')::boolean then
+    raise exception 'old token released a taken-over lease';
+  end if;
+  -- Fence: the current holder cannot write once its lease has expired, even
+  -- without takeover; renew re-validates it while the token is unchanged.
+  perform public.renew_speicherwert_block(v_a, v_job2, v_tok3, 1);
+  perform pg_sleep(1.2);
+  begin
+    perform public.store_speicherwert_ledger_header(v_a, v_job2, v_build, v_tok3,
+      'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
+    raise exception 'expired lease holder wrote';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_LEASE_EXPIRED%' then
+        raise exception 'unexpected expired-write refusal: %', sqlerrm;
+      end if;
+  end;
+  if (public.renew_speicherwert_block(v_a, v_job2, v_tok3, 30) ->> 'status') <> 'renewed'
+     or not (public.release_speicherwert_block(v_a, v_job2, v_tok3) ->> 'released')::boolean then
+    raise exception 'lease holder could not renew and release';
+  end if;
+  execute 'reset role';
+  if (select block_lease_token from private.speicherwert_jobs where id = v_job2) is not null then
+    raise exception 'release left the lease';
+  end if;
+  execute 'set local role service_role';
+
   -- service_role has no read path (reads are owner-scoped).
   begin
     perform public.load_speicherwert_job(v_job);
@@ -650,16 +931,17 @@ begin
   if v_count <> 2 then raise exception 'owner pricing read returned % rows', v_count; end if;
 
   for v_rec in
-    select * from (values ('create'), ('header'), ('year'), ('finalize'), ('pricing')) as t(op)
+    select * from (values ('create'), ('acquire'), ('header'), ('year'), ('finalize'), ('pricing')) as t(op)
   loop
     begin
       case v_rec.op
         when 'create' then perform public.create_speicherwert_job(v_a, c_ok, i_ok2);
-        when 'header' then perform public.store_speicherwert_ledger_header(v_a, v_job2,
+        when 'acquire' then perform public.acquire_speicherwert_block(v_a, v_job2, v_build, v_tok, 60);
+        when 'header' then perform public.store_speicherwert_ledger_header(v_a, v_job2, v_build, v_tok,
           'speicherwert-ledger-header/v1', v_gzip_a, v_sha_a, v_header_sha, 32);
-        when 'year' then perform public.store_speicherwert_ledger_year(v_a, v_job2, 1,
+        when 'year' then perform public.store_speicherwert_ledger_year(v_a, v_job2, v_build, v_tok, 1,
           'speicherwert-ledger-year/v1', v_gzip_a, v_sha_a, v_header_sha, 32, v_header_sha, v_sha_a);
-        when 'finalize' then perform public.finalize_speicherwert_job(v_a, v_job2, v_manifest, v_valid);
+        when 'finalize' then perform public.finalize_speicherwert_job(v_a, v_job2, v_build, v_manifest, v_valid);
         when 'pricing' then perform public.store_speicherwert_pricing(v_a, v_job,
           'speicherwert-economics/v1', '{"growth":0.01}', v_manifest, 'speicherwert-pricing-result/v1',
           v_gzip_a, v_sha_a, v_pricing_sha, 32);
@@ -724,7 +1006,7 @@ begin
   perform set_config('request.jwt.claims',
     jsonb_build_object('sub', v_a, 'role', 'authenticated')::text, true);
   begin
-    perform public.store_speicherwert_ledger_header(v_a, v_job2, 'speicherwert-ledger-header/v1',
+    perform public.store_speicherwert_ledger_header(v_a, v_job2, v_build, v_tok, 'speicherwert-ledger-header/v1',
       v_gzip_a, v_sha_a, v_header_sha, 32);
     raise exception 'write accepted with a browser JWT';
   exception
@@ -734,11 +1016,29 @@ begin
       end if;
   end;
 
+  -- A pending job without a build id (created before build pinning) can never be continued.
+  update private.speicherwert_jobs set simulation_build_id = null where id = v_job_ev;
+  execute 'set local role service_role';
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  begin
+    perform public.acquire_speicherwert_block(v_a, v_job_ev, v_build, v_tok, 60);
+    raise exception 'job without build id leased';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_BUILD_CHANGED%' then
+        raise exception 'unexpected legacy-job refusal: %', sqlerrm;
+      end if;
+  end;
+  execute 'reset role';
+
   -- Refused calls changed nothing.
   if (select count(*) from private.speicherwert_ledger_years where job_id = v_job) <> 15
      or (select status from private.speicherwert_jobs where id = v_job) <> 'complete'
      or (select count(*) from private.speicherwert_pricings where job_id = v_job) <> 2
      or (select header_payload from private.speicherwert_jobs where id = v_job2) is not null
+     or (select header_payload from private.speicherwert_jobs where id = v_job_ev) is not null
+     or exists (select 1 from private.speicherwert_ledger_years where job_id = v_job_ev)
      or exists (select 1 from private.speicherwert_ledger_years where job_id = v_job2)
      or exists (select 1 from private.speicherwert_jobs where user_id = v_b)
      or exists (select 1 from private.speicherwert_jobs where source_calculation_id = c_nopv) then
@@ -750,6 +1050,20 @@ begin
   if (select source_input from private.speicherwert_jobs where id = v_job) <> v_input_plain then
     raise exception 'frozen source input changed with the source row';
   end if;
+  -- An edited source is no longer verified: no completed reuse.
+  execute 'set local role service_role';
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  begin
+    perform public.create_speicherwert_job(v_a, c_ok, jsonb_set(i_ok, '{simulation,buildId}', to_jsonb(v_build2)));
+    raise exception 'completed job reused for an edited source';
+  exception
+    when invalid_parameter_value then
+      if sqlerrm not like '%PVN_SPEICHERWERT_SOURCE_PROVENANCE_MISMATCH%' then
+        raise exception 'unexpected edited-source refusal: %', sqlerrm;
+      end if;
+  end;
+  execute 'reset role';
 
   -- Cascade: deleting the source removes job, ledger and pricing.
   execute 'set local role authenticated';

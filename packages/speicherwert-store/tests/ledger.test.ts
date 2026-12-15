@@ -147,6 +147,25 @@ describe("job input drift guard", () => {
   const base = buildJobInput({
     source, latitude: 48.14, longitude: 11.58, locationProvenance: "source-pv-weather",
     pv: { source: "source-calculation", sha256: "a".repeat(64) },
+    simulationBuildId: "local:test-build-1:node-v24-arm64",
+  });
+
+  it("records the simulation build id in the job input (job identity) and refuses an invalid one", () => {
+    expect(base.simulation.buildId).toBe("local:test-build-1:node-v24-arm64");
+    const other = buildJobInput({
+      source, latitude: 48.14, longitude: 11.58, locationProvenance: "source-pv-weather",
+      pv: { source: "source-calculation", sha256: "a".repeat(64) },
+      simulationBuildId: "local:test-build-2:node-v24-arm64",
+    });
+    expect(JSON.stringify(other)).not.toBe(JSON.stringify(base));
+    for (const bad of ["", " x", "a b", "x".repeat(201), "-leading-dash"]) {
+      expect(() =>
+        buildJobInput({
+          source, latitude: 48.14, longitude: 11.58, locationProvenance: "source-pv-weather",
+          pv: { source: "source-calculation", sha256: "a".repeat(64) }, simulationBuildId: bad,
+        }),
+      ).toThrow(/build id/);
+    }
   });
 
   it("accepts the job input built by the current code (also after jsonb key reordering)", () => {
@@ -175,6 +194,7 @@ describe("job input drift guard", () => {
         source: { ...source, result_snapshot: { householdLoadPipeline: "h25-unknown" } },
         latitude: 1, longitude: 1, locationProvenance: "source-pv-weather",
         pv: { source: "source-calculation", sha256: "a".repeat(64) },
+        simulationBuildId: "local:test-build-1:node-v24-arm64",
       }),
     ).toThrow();
     expect(SpeicherwertJobInputError).toBeDefined();

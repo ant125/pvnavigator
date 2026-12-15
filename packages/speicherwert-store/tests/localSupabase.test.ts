@@ -1,8 +1,8 @@
 /**
- * Speicherwert persistence through the local Supabase API (B9).
+ * Speicherwert persistence through the local Supabase API (B9 + B11 server groundwork).
  *
- * Requires `supabase start` (127.0.0.1:54321, migration 20261213120000
- * applied) and the local `supabase_db_pvnavigator-local` container; refuses
+ * Requires `supabase start` (127.0.0.1:54321, migrations 20261213120000,
+ * 20261214120000 and 20261215120000 applied) and the local `supabase_db_pvnavigator-local` container; refuses
  * any other URL. The local service-role key is read from
  * `supabase status -o env` (never printed). Two throwaway users
  * (@example.com) are created and removed; calculations of other users are
@@ -13,10 +13,17 @@
  * provenance (valid source, owner edits before job creation, missing record;
  * robustness renewal is covered in supabase/tests/calculation_provenance.sql), TS/DB
  * source-compatibility parity, required source PV (recalculation-required
- * when missing), concurrent and retried chunk writes, conflict refusal,
- * incomplete jobs, finalization, exact round trip against a single
- * in-process run, repricing, EV-first baseline marker, owner isolation and
- * cascade on source deletion.
+ * when missing), concurrent ledger writes and conflict refusal under a block
+ * lease, sequential blocks, duplicate requests (busy: job block active /
+ * instance busy), simulation build change (restart-required without writes,
+ * restart creates or resumes the job of the current build), recovery after
+ * interrupted requests (in-process failure, killed request, partial store),
+ * lease renewal, lease fence (an expired holder cannot write; it re-validates
+ * only without takeover), completed-job reuse across builds (and no reuse
+ * for changed inputs, model parameters or unfinished jobs), server readiness,
+ * incomplete jobs, finalization, exact round trip against a
+ * single in-process run, repricing of completed jobs by another build,
+ * EV-first baseline marker, owner isolation and cascade on source deletion.
  */
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -41,6 +48,9 @@ import {
   callWrite,
   canonicalJson,
   checkSourceProvenance,
+  checkSpeicherwertReadiness,
+  compareAcrossBuilds,
+  createHeavySimulationSlot,
   createSpeicherwertJob,
   createSpeicherwertServerContext,
   encodeJsonPayload,
@@ -54,11 +64,15 @@ import {
   rpcCreateJob,
   rpcLoadJob,
   rpcLoadLedger,
-  runJobChunk,
+  RESTART_REQUIRED_MESSAGE,
+  runNextJobBlock,
   scenarioInputFromJob,
   sha256Hex,
   SpeicherwertStoreError,
   type CreateJobResult,
+  type HeavySimulationSlot,
+  type NextBlockResult,
+  type RunBlockOptions,
   type SessionClient,
   type SourceCalculationRow,
   type SpeicherwertJobSummary,
@@ -75,6 +89,10 @@ const LAT = 48.14;
 const LON = 11.58;
 const CAPS = [3, 6, 10];
 const PIPELINE = "h25-dynamized-v1";
+/** Two simulation builds (e.g. two deployments). */
+const BUILD_1 = "local:swst-build-1:node-test";
+const BUILD_2 = "local:swst-build-2:node-test";
+const BUILD_3 = "local:swst-build-3:node-test";
 
 function localSupabase(): { url: string; anonKey: string } {
   const values = new Map<string, string>();
@@ -163,7 +181,32 @@ async function referenceRun(job: SpeicherwertJobSummary, pv: (year: number) => n
   });
 }
 
-const progress = { onProgress: yieldToEventLoop };
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One block request as a separate server instance (own slot) unless a slot is given. */
+function block(
+  ctx: SpeicherwertServerContext,
+  jobId: string,
+  options: RunBlockOptions = {},
+): Promise<NextBlockResult> {
+  return runNextJobBlock(ctx, jobId, {
+    slot: createHeavySimulationSlot(),
+    ...options,
+    onProgress: options.onProgress ?? yieldToEventLoop,
+  });
+}
+
+/** Runs blocks until the job is complete; returns the statuses. */
+async function runToCompletion(ctx: SpeicherwertServerContext, jobId: string): Promise<string[]> {
+  const statuses: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await block(ctx, jobId);
+    statuses.push(r.status);
+    if (r.status === "complete") return statuses;
+    if (r.status !== "block-stored") throw new Error(`unexpected block result ${r.status}`);
+  }
+  throw new Error("job did not complete after 4 blocks");
+}
 
 describe("Speicherwert persistence through the local Supabase API", () => {
   const stamp = crypto.randomUUID().slice(0, 8);
@@ -177,11 +220,25 @@ describe("Speicherwert persistence through the local Supabase API", () => {
   let a: SpeicherwertRpcClient;
   let b: SpeicherwertRpcClient;
   let ctxA: SpeicherwertServerContext;
+  /** Same user and session as ctxA, running another simulation build. */
+  let ctxA2: SpeicherwertServerContext;
   let ctxB: SpeicherwertServerContext;
   const sources: Record<string, SourceCalculationRow> = {};
   const sourcePvSha: Record<string, string> = {};
   let pvJob: SpeicherwertJobSummary;
+  let pvJob2: SpeicherwertJobSummary;
+  let fenceJob: SpeicherwertJobSummary;
   let conflictJob: SpeicherwertJobSummary;
+
+  /** Row version, lease and ledger-row count of a job (to prove that nothing was written). */
+  const jobState = (id: string) =>
+    query(
+      `select j.xmin::text || '|' || coalesce(j.block_lease_token::text, '-') || '|' || coalesce(j.header_content_sha256, '-')
+              || '|' || (select count(*) from private.speicherwert_ledger_years where job_id = j.id)
+         from private.speicherwert_jobs j where j.id = '${id}';`,
+    );
+  const leaseOf = (id: string) =>
+    query(`select coalesce(array_to_string(block_lease_operating_years, ','), '-') from private.speicherwert_jobs where id = '${id}';`);
 
   function newClient(key?: string): SupabaseClient {
     const { url, anonKey } = localSupabase();
@@ -267,6 +324,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       longitude: LON,
       locationProvenance: "source-pv-weather",
       pv: { source: "source-calculation", sha256: sourcePvSha[tag] ?? sha256Hex(`no-pv-${tag}`) },
+      simulationBuildId: BUILD_1,
       nominalCapacitiesKwh: capacities,
     });
   }
@@ -274,17 +332,18 @@ describe("Speicherwert persistence through the local Supabase API", () => {
   beforeAll(async () => {
     checksumBefore = await query(CHECKSUM_SQL);
     const applied = await query(
-      "select count(*) from supabase_migrations.schema_migrations where version = '20261213120000';",
+      "select count(*) from supabase_migrations.schema_migrations where version in ('20261213120000', '20261214120000', '20261215120000');",
     );
-    if (applied !== "1") throw new Error("Migration 20261213120000 is not applied locally");
+    if (applied !== "3") throw new Error("Speicherwert migrations are not applied locally");
     clientA = await signUp(emailA);
     clientB = await signUp(emailB);
     anon = newClient();
     service = newClient(await localServiceRoleKey());
     a = rpcClient(clientA);
     b = rpcClient(clientB);
-    ctxA = await createSpeicherwertServerContext(sessionClient(clientA), rpcClient(service));
-    ctxB = await createSpeicherwertServerContext(sessionClient(clientB), rpcClient(service));
+    ctxA = await createSpeicherwertServerContext(sessionClient(clientA), rpcClient(service), { simulationBuildId: BUILD_1 });
+    ctxA2 = { ...ctxA, simulationBuildId: BUILD_2 };
+    ctxB = await createSpeicherwertServerContext(sessionClient(clientB), rpcClient(service), { simulationBuildId: BUILD_1 });
 
     const plainSnap = { householdLoadPipeline: PIPELINE, ev: { enabled: false } };
     const evInput = storedInput({ ev: EV_FIRST_INPUT });
@@ -398,6 +457,8 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(pvJob.job_input.scenario.locationProvenance).toBe("source-pv-weather");
     expect([pvJob.job_input.scenario.latitude, pvJob.job_input.scenario.longitude]).toEqual([LAT, LON]);
     expect(pvJob.status).toBe("pending");
+    expect(pvJob.simulation_build_id).toBe(BUILD_1);
+    expect(pvJob.job_input.simulation.buildId).toBe(BUILD_1);
     // Any other PV choice is refused by the database.
     const wrongSha = { ...jobInputFor("pv", CAPS), pv: { source: "source-calculation", sha256: sha256Hex("other") } };
     expect(await errorCode(rpcCreateJob(ctxA.writer, sources.pv.id, wrongSha as never))).toBe("PVN_SPEICHERWERT_PV_SOURCE");
@@ -429,12 +490,12 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       // Browser session of the owner: allowed by RLS, but not by the record.
       const editedInput = await clientA
         .from("calculations")
-        .update({ input: { ...sources.editInput.input, annualConsumptionKWh: 4321 } })
+        .update({ input: { ...(sources.editInput.input as Record<string, unknown>), annualConsumptionKWh: 4321 } })
         .eq("id", sources.editInput.id);
       expect(editedInput.error).toBeNull();
       const editedSnapshot = await clientA
         .from("calculations")
-        .update({ result_snapshot: { ...sources.editSnapshot.result_snapshot, edited: true } })
+        .update({ result_snapshot: { ...(sources.editSnapshot.result_snapshot as Record<string, unknown>), edited: true } })
         .eq("id", sources.editSnapshot.id);
       expect(editedSnapshot.error).toBeNull();
       const otherPv = encodePvWeather({
@@ -522,21 +583,29 @@ describe("Speicherwert persistence through the local Supabase API", () => {
   it("browser credentials (user JWT, anon) cannot execute any write; owner reads still work", async () => {
     const userA = ctxA.writer.userId;
     const header = encodeJsonPayload({ formatVersion: "speicherwert-ledger-header/v1" }, PAYLOAD_CAPS.header);
+    const token = crypto.randomUUID();
     const writes: Array<[string, Record<string, unknown>]> = [
       ["create_speicherwert_job", { p_user_id: userA, p_source_calculation_id: sources.pv.id, p_job_input: jobInputFor("pv", CAPS) }],
+      ["acquire_speicherwert_block", {
+        p_user_id: userA, p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: token, p_lease_seconds: 60,
+      }],
+      ["renew_speicherwert_block", { p_user_id: userA, p_job_id: pvJob.job_id, p_block_token: token, p_lease_seconds: 60 }],
+      ["release_speicherwert_block", { p_user_id: userA, p_job_id: pvJob.job_id, p_block_token: token }],
       ["store_speicherwert_ledger_header", {
-        p_user_id: userA, p_job_id: pvJob.job_id, p_format_version: "speicherwert-ledger-header/v1",
+        p_user_id: userA, p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: token,
+        p_format_version: "speicherwert-ledger-header/v1",
         p_payload_base64: header.base64, p_sha256: header.sha256, p_content_sha256: header.contentSha256,
         p_uncompressed_bytes: header.uncompressedBytes,
       }],
       ["store_speicherwert_ledger_year", {
-        p_user_id: userA, p_job_id: pvJob.job_id, p_operating_year: 1, p_format_version: "speicherwert-ledger-year/v1",
+        p_user_id: userA, p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: token,
+        p_operating_year: 1, p_format_version: "speicherwert-ledger-year/v1",
         p_payload_base64: header.base64, p_sha256: header.sha256, p_content_sha256: header.contentSha256,
         p_uncompressed_bytes: header.uncompressedBytes, p_header_content_sha256: header.contentSha256,
         p_pv_sha256: pvJob.pv_sha256,
       }],
       ["finalize_speicherwert_job", {
-        p_user_id: userA, p_job_id: pvJob.job_id, p_ledger_sha256: sha256Hex("x"),
+        p_user_id: userA, p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_ledger_sha256: sha256Hex("x"),
         p_validation: { validator: "speicherwert-ledger-validation/v1", status: "passed" },
       }],
       ["store_speicherwert_pricing", {
@@ -555,6 +624,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     const after = await rpcLoadJob(a, pvJob.job_id);
     expect(after.header_content_sha256).toBeNull();
     expect(after.ledger_years).toEqual([]);
+    expect(after.block_lease_operating_years).toBeNull();
     expect(await rpcLoadLedger(a, pvJob.job_id)).toEqual([]);
     // Reads are not a service-role path either.
     expect(await rawRpcError(service, "load_speicherwert_job", { p_job_id: pvJob.job_id })).toMatch(/permission denied/i);
@@ -573,8 +643,12 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     // Service-role writer acting for B on A's source / job.
     expect(await errorCode(rpcCreateJob(ctxB.writer, sources.pv.id, jobInputFor("pv", CAPS)))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     const header = encodeJsonPayload({ formatVersion: "speicherwert-ledger-header/v1" }, PAYLOAD_CAPS.header);
+    expect(await errorCode(callWrite(ctxB.writer, "acquire_speicherwert_block", {
+      p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: crypto.randomUUID(), p_lease_seconds: 60,
+    }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     expect(await errorCode(callWrite(ctxB.writer, "store_speicherwert_ledger_header", {
-      p_job_id: pvJob.job_id, p_format_version: "speicherwert-ledger-header/v1",
+      p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: crypto.randomUUID(),
+      p_format_version: "speicherwert-ledger-header/v1",
       p_payload_base64: header.base64, p_sha256: header.sha256, p_content_sha256: header.contentSha256,
       p_uncompressed_bytes: header.uncompressedBytes,
     }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
@@ -585,22 +659,40 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect((await rpcLoadJob(a, pvJob.job_id)).ledger_years).toEqual([]);
   });
 
-  it("concurrent identical writes of one ledger year store it once; conflicting content is refused", async () => {
+  it("ledger writes need the pinned build and the block lease; identical writes store once, conflicts are refused", async () => {
     conflictJob = createdJob(await createSpeicherwertJob(ctxA, sources.pv, { nominalCapacitiesKwh: [3, 6] }));
     expect(conflictJob.job_id).not.toBe(pvJob.job_id);
-    expect((await runJobChunk(ctxA, conflictJob.job_id, [1], progress)).years.map((y) => y.status)).toEqual(["stored"]);
-    const header = (await rpcLoadLedger(a, conflictJob.job_id)).find((r) => r.part === "header")!;
+    const token = crypto.randomUUID();
+    const lease = await callWrite(ctxA.writer, "acquire_speicherwert_block", {
+      p_job_id: conflictJob.job_id, p_simulation_build_id: BUILD_1, p_block_token: token, p_lease_seconds: 60,
+    });
+    expect(lease).toEqual({ status: "acquired", operating_years: [1, 2, 3, 4, 5], taken_over: false });
+    const header = encodeJsonPayload({ formatVersion: "speicherwert-ledger-header/v1", marker: 1 }, PAYLOAD_CAPS.header);
+    const headerArgs = (build: string, blockToken: string) => ({
+      p_job_id: conflictJob.job_id, p_simulation_build_id: build, p_block_token: blockToken,
+      p_format_version: "speicherwert-ledger-header/v1", p_payload_base64: header.base64, p_sha256: header.sha256,
+      p_content_sha256: header.contentSha256, p_uncompressed_bytes: header.uncompressedBytes,
+    });
+    expect(await errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_header", headerArgs(BUILD_2, token))))
+      .toBe("PVN_SPEICHERWERT_BUILD_CHANGED");
+    expect(await errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_header", headerArgs(BUILD_1, crypto.randomUUID()))))
+      .toBe("PVN_SPEICHERWERT_LEASE_LOST");
+    expect(await callWrite(ctxA.writer, "store_speicherwert_ledger_header", headerArgs(BUILD_1, token)))
+      .toMatchObject({ status: "stored" });
+
     const doc = { formatVersion: "speicherwert-ledger-year/v1", operatingYear: 2, results: [{ marker: 2 }] };
     const encoded = encodeJsonPayload(doc, PAYLOAD_CAPS.year);
-    const args = (e: typeof encoded, year: number) => ({
+    const args = (e: typeof encoded, year: number, build = BUILD_1, blockToken = token) => ({
       p_job_id: conflictJob.job_id,
+      p_simulation_build_id: build,
+      p_block_token: blockToken,
       p_operating_year: year,
       p_format_version: "speicherwert-ledger-year/v1",
       p_payload_base64: e.base64,
       p_sha256: e.sha256,
       p_content_sha256: e.contentSha256,
       p_uncompressed_bytes: e.uncompressedBytes,
-      p_header_content_sha256: header.content_sha256,
+      p_header_content_sha256: header.contentSha256,
       p_pv_sha256: conflictJob.pv_sha256,
     });
     const results = await Promise.all(
@@ -617,25 +709,53 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_year", args(third, 3))),
     ]);
     expect(raced.sort()).toEqual(["OK", "PVN_SPEICHERWERT_CONFLICT"]);
-    // A structurally wrong ledger can never be finalized: the TS validator stops it first.
-    for (const w of [[4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]]) await runJobChunk(ctxA, conflictJob.job_id, w, progress);
-    expect(await errorCode(finalizeJob(ctxA, conflictJob.job_id))).toMatch(/^THROW:/);
+    // Outside the leased window, with another token or another build: refused.
+    expect(await errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_year", args(other, 7))))
+      .toBe("PVN_SPEICHERWERT_LEASE_YEAR");
+    expect(await errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_year", args(other, 4, BUILD_1, crypto.randomUUID()))))
+      .toBe("PVN_SPEICHERWERT_LEASE_LOST");
+    expect(await errorCode(callWrite(ctxA.writer, "store_speicherwert_ledger_year", args(other, 4, BUILD_2))))
+      .toBe("PVN_SPEICHERWERT_BUILD_CHANGED");
+    expect((await rpcLoadJob(a, conflictJob.job_id)).ledger_years).toEqual([2, 3]);
+    expect(await callWrite(ctxA.writer, "release_speicherwert_block", { p_job_id: conflictJob.job_id, p_block_token: token }))
+      .toEqual({ released: true });
+
+    // The real block meets a header from other content: the request fails,
+    // releases its lease and the instance slot, and finalization stays impossible.
+    const slot = createHeavySimulationSlot();
+    expect(await errorCode(block(ctxA, conflictJob.job_id, { slot }))).toBe("PVN_SPEICHERWERT_CONFLICT");
+    expect(slot.active).toBeNull();
+    expect(await leaseOf(conflictJob.job_id)).toBe("-");
+    expect(await errorCode(finalizeJob(ctxA, conflictJob.job_id))).toBe("PVN_SPEICHERWERT_INCOMPLETE");
     expect((await rpcLoadJob(a, conflictJob.job_id)).status).toBe("pending");
   }, 180_000);
 
-  it("chunk retries and concurrent duplicate chunks are idempotent", async () => {
-    const [w1] = jobChunkWindows(pvJob);
+  it("duplicate requests: one computes the next block, the other gets a retryable busy answer", async () => {
     expect(jobChunkWindows(pvJob)).toEqual([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]]);
-    const duplicate = await Promise.all([runJobChunk(ctxA, pvJob.job_id, w1, progress), runJobChunk(ctxA, pvJob.job_id, w1, progress)]);
-    for (const year of w1) {
-      const statuses = duplicate.map((d) => d.years.find((y) => y.operatingYear === year)!.status).sort();
-      expect(statuses, `year ${year}`).toEqual(["stored", "unchanged"]);
-    }
-    expect(duplicate.map((d) => d.header).sort()).toEqual(["stored", "unchanged"]);
-    const retry = await runJobChunk(ctxA, pvJob.job_id, w1, progress);
-    expect(retry.header).toBe("unchanged");
-    expect(retry.years.every((y) => y.status === "unchanged")).toBe(true);
-    expect(retry.validation.status).toBe("passed");
+    // Two tabs / two instances on the same job.
+    const duplicate = await Promise.all([block(ctxA, pvJob.job_id), block(ctxA, pvJob.job_id)]);
+    expect(duplicate.map((d) => d.status).sort()).toEqual(["block-stored", "busy"]);
+    const stored = duplicate.find((d) => d.status === "block-stored") as Extract<NextBlockResult, { status: "block-stored" }>;
+    const busy = duplicate.find((d) => d.status === "busy") as Extract<NextBlockResult, { status: "busy" }>;
+    expect(stored.operatingYears).toEqual([1, 2, 3, 4, 5]);
+    expect(stored.header).toBe("stored");
+    expect(stored.years.map((y) => y.status)).toEqual(["stored", "stored", "stored", "stored", "stored"]);
+    expect(stored.validation.status).toBe("passed");
+    expect(stored.tookOverExpiredLease).toBe(false);
+    expect(busy.reason).toBe("job-block-active");
+    expect(busy.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(busy.retryAfterSeconds).toBeLessThanOrEqual(10);
+    expect(await leaseOf(pvJob.job_id)).toBe("-");
+
+    // Same instance already computing (any job): refused before any database call.
+    const slot: HeavySimulationSlot = createHeavySimulationSlot();
+    const hold = slot.tryEnter("other-job")!;
+    const before = await jobState(pvJob.job_id);
+    expect(await block(ctxA, pvJob.job_id, { slot })).toEqual({
+      status: "busy", jobId: pvJob.job_id, reason: "instance-busy", retryAfterSeconds: 10,
+    });
+    expect(await jobState(pvJob.job_id)).toBe(before);
+    hold();
   }, 180_000);
 
   it("keeps an incomplete job pending: no finalize, no ledger load, no pricing", async () => {
@@ -648,6 +768,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     );
     expect(await errorCode(callWrite(ctxA.writer, "finalize_speicherwert_job", {
       p_job_id: pvJob.job_id,
+      p_simulation_build_id: BUILD_1,
       p_ledger_sha256: manifest,
       p_validation: { validator: "speicherwert-ledger-validation/v1", status: "passed" },
     }))).toBe("PVN_SPEICHERWERT_INCOMPLETE");
@@ -661,43 +782,321 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(summary.ledger_years).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("another build gets restart-required without any write; a restart creates or resumes the job of its build", async () => {
+    const before = await jobState(pvJob.job_id);
+    const restart = await block(ctxA2, pvJob.job_id);
+    expect(restart).toEqual({
+      status: "restart-required",
+      jobId: pvJob.job_id,
+      reason: "simulation-build-changed",
+      message: "Die Berechnung wurde mit einer früheren Version gestartet. Bitte starten Sie sie erneut.",
+    });
+    expect(RESTART_REQUIRED_MESSAGE).toBe(restart.status === "restart-required" ? restart.message : "");
+    // The database refuses the other build on every path, before writing.
+    const token = crypto.randomUUID();
+    const header = encodeJsonPayload({ formatVersion: "speicherwert-ledger-header/v1" }, PAYLOAD_CAPS.header);
+    const refused = await Promise.all([
+      errorCode(callWrite(ctxA2.writer, "acquire_speicherwert_block", {
+        p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_2, p_block_token: token, p_lease_seconds: 60,
+      })),
+      errorCode(callWrite(ctxA2.writer, "store_speicherwert_ledger_header", {
+        p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_2, p_block_token: token,
+        p_format_version: "speicherwert-ledger-header/v1", p_payload_base64: header.base64, p_sha256: header.sha256,
+        p_content_sha256: header.contentSha256, p_uncompressed_bytes: header.uncompressedBytes,
+      })),
+      errorCode(callWrite(ctxA2.writer, "store_speicherwert_ledger_year", {
+        p_job_id: pvJob.job_id, p_simulation_build_id: BUILD_2, p_block_token: token, p_operating_year: 6,
+        p_format_version: "speicherwert-ledger-year/v1", p_payload_base64: header.base64, p_sha256: header.sha256,
+        p_content_sha256: header.contentSha256, p_uncompressed_bytes: header.uncompressedBytes,
+        p_header_content_sha256: pvJob.pv_sha256, p_pv_sha256: pvJob.pv_sha256,
+      })),
+      errorCode(finalizeJob(ctxA2, pvJob.job_id)),
+    ]);
+    expect(refused).toEqual([
+      "PVN_SPEICHERWERT_BUILD_CHANGED", "PVN_SPEICHERWERT_BUILD_CHANGED",
+      "PVN_SPEICHERWERT_BUILD_CHANGED", "PVN_SPEICHERWERT_INCOMPLETE",
+    ]);
+    expect(await jobState(pvJob.job_id)).toBe(before);
+
+    // Restart on the same verified source: a new job for the new build, resumed on repeat.
+    const restarted = await createSpeicherwertJob(ctxA2, sources.pv, { nominalCapacitiesKwh: CAPS });
+    expect(restarted.status).toBe("created");
+    pvJob2 = createdJob(restarted);
+    expect(pvJob2.job_id).not.toBe(pvJob.job_id);
+    expect(pvJob2.simulation_build_id).toBe(BUILD_2);
+    expect(pvJob2.job_input.simulation.buildId).toBe(BUILD_2);
+    expect(pvJob2.job_input_sha256).not.toBe(pvJob.job_input_sha256);
+    expect(pvJob2.ledger_years).toEqual([]);
+    const resumed = await createSpeicherwertJob(ctxA2, sources.pv, { nominalCapacitiesKwh: CAPS });
+    expect(resumed).toMatchObject({ status: "existing", job: { job_id: pvJob2.job_id } });
+    // The original build still resumes its own job.
+    const original = await createSpeicherwertJob(ctxA, sources.pv, { nominalCapacitiesKwh: CAPS });
+    expect(original).toMatchObject({ status: "existing", job: { job_id: pvJob.job_id, ledger_years: [1, 2, 3, 4, 5] } });
+    // And the new build's job is refused to the old build.
+    expect(await block(ctxA, pvJob2.job_id)).toMatchObject({ status: "restart-required" });
+    expect(await jobState(pvJob.job_id)).toBe(before);
+  }, 60_000);
+
   let reference: OperatingYearSimulationResult;
 
-  it("finalizes after all years 1–15 and round-trips the exact single-run ledger", async () => {
-    const [, w2, w3] = jobChunkWindows(pvJob);
-    await Promise.all([runJobChunk(ctxA, pvJob.job_id, w2, progress), runJobChunk(ctxA, pvJob.job_id, w3, progress)]);
-    const finals = await Promise.all([finalizeJob(ctxA, pvJob.job_id), finalizeJob(ctxA, pvJob.job_id)]);
-    expect(finals.every((f) => f.status === "complete")).toBe(true);
-    expect(finals.filter((f) => f.finalized === true)).toHaveLength(1);
-    expect(finals[0].ledger_sha256).toBe(finals[1].ledger_sha256);
-    expect(finals[0].validation).toMatchObject({
+  it("runs the remaining blocks in order, finalizes after the last and round-trips the exact single-run ledger", async () => {
+    const second = await block(ctxA, pvJob.job_id);
+    expect(second).toMatchObject({ status: "block-stored", operatingYears: [6, 7, 8, 9, 10], header: "unchanged" });
+    const last = await block(ctxA, pvJob.job_id);
+    expect(last).toMatchObject({ status: "complete", finalized: true });
+    const final = (last as Extract<NextBlockResult, { status: "complete" }>).job;
+    expect(final.status).toBe("complete");
+    expect(final.validation).toMatchObject({
       validator: "speicherwert-ledger-validation/v1",
       status: "passed",
       rowsChecked: 15 * CAPS.length * 15,
     });
+    expect(final.block_lease_operating_years).toBeNull();
+    expect(await leaseOf(pvJob.job_id)).toBe("-");
 
     const { job, ledger } = await loadCompletedLedger(a, pvJob.job_id);
     reference = await referenceRun(job, (y) => seasonalPv(y));
+    // Same build pipeline (this process): exact.
     expect(canonicalJson(ledger)).toBe(canonicalJson(reference));
     expect(ledger.zeroStorageBaselineVersion).toBeUndefined();
 
-    // Completed: further chunk writes are no-ops when identical.
-    const late = await runJobChunk(ctxA, pvJob.job_id, [7], progress);
-    expect(late.years[0].status).toBe("unchanged");
-    expect((await finalizeJob(ctxA, pvJob.job_id)).ledger_sha256).toBe(finals[0].ledger_sha256);
+    // Completed: further block requests and finalizes change nothing, for any build.
+    const state = await jobState(pvJob.job_id);
+    expect(await block(ctxA, pvJob.job_id)).toMatchObject({ status: "complete", finalized: false });
+    expect(await block(ctxA2, pvJob.job_id)).toMatchObject({ status: "complete", finalized: false });
+    expect((await finalizeJob(ctxA2, pvJob.job_id)).ledger_sha256).toBe(final.ledger_sha256);
+    expect(await jobState(pvJob.job_id)).toBe(state);
   }, 240_000);
 
-  it("reprices the completed ledger without physics or PV access", async () => {
+  it("recovers after interrupted requests: in-process failure, killed request, partial store", async () => {
+    const id = pvJob2.job_id;
+
+    // 1. In-process failure during the simulation: lease and slot are released at once.
+    const slot = createHeavySimulationSlot();
+    const failure = await errorCode(block(ctxA2, id, {
+      slot,
+      onProgress: () => { throw new Error("simulated crash"); },
+    }));
+    expect(failure).toBe("THROW:Error");
+    expect(slot.active).toBeNull();
+    expect(await leaseOf(id)).toBe("-");
+    expect((await rpcLoadJob(a, id)).ledger_years).toEqual([]);
+
+    // 2. Killed request: its lease stays until it expires; then the next request takes over.
+    const deadToken = crypto.randomUUID();
+    expect(await callWrite(ctxA2.writer, "acquire_speicherwert_block", {
+      p_job_id: id, p_simulation_build_id: BUILD_2, p_block_token: deadToken, p_lease_seconds: 3,
+    })).toMatchObject({ status: "acquired", operating_years: [1, 2, 3, 4, 5] });
+    const waiting = await block(ctxA2, id);
+    expect(waiting).toMatchObject({ status: "busy", reason: "job-block-active" });
+    expect((waiting as Extract<NextBlockResult, { status: "busy" }>).retryAfterSeconds).toBeLessThanOrEqual(3);
+    await sleep(3_500);
+    const takeover = await block(ctxA2, id);
+    expect(takeover).toMatchObject({
+      status: "block-stored", operatingYears: [1, 2, 3, 4, 5], header: "stored", tookOverExpiredLease: true,
+    });
+    // The dead request can no longer write or renew.
+    expect(await errorCode(callWrite(ctxA2.writer, "renew_speicherwert_block", {
+      p_job_id: id, p_block_token: deadToken, p_lease_seconds: 60,
+    }))).toBe("PVN_SPEICHERWERT_LEASE_LOST");
+    expect(await callWrite(ctxA2.writer, "release_speicherwert_block", { p_job_id: id, p_block_token: deadToken }))
+      .toEqual({ released: false });
+
+    // 3. Killed while storing: two years stored, then the process died (no release).
+    let yearWrites = 0;
+    const dying: SpeicherwertServerContext = {
+      ...ctxA2,
+      writer: {
+        userId: ctxA2.writer.userId,
+        client: {
+          rpc: (fn, args) => {
+            if (fn === "store_speicherwert_ledger_year" && ++yearWrites > 2) throw new Error("process killed");
+            if (fn === "release_speicherwert_block") throw new Error("process killed");
+            return service.rpc(fn, args);
+          },
+        },
+      },
+    };
+    // Renewed before every write, so its lease is still live when it dies.
+    expect(await errorCode(block(dying, id, { leaseSeconds: 2, renewSeconds: 0 }))).toBe("THROW:Error");
+    expect((await rpcLoadJob(a, id)).ledger_years).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(await leaseOf(id)).toBe("6,7,8,9,10");
+    expect(await block(ctxA2, id)).toMatchObject({ status: "busy", reason: "job-block-active" });
+    await sleep(2_500);
+    // Same build: the retry reproduces the stored years exactly (insert-once, `unchanged`).
+    const retried = await block(ctxA2, id);
+    expect(retried).toMatchObject({ status: "block-stored", operatingYears: [6, 7, 8, 9, 10], header: "unchanged", tookOverExpiredLease: true });
+    expect((retried as Extract<NextBlockResult, { status: "block-stored" }>).years.map((y) => y.status))
+      .toEqual(["unchanged", "unchanged", "stored", "stored", "stored"]);
+  }, 240_000);
+
+  it("renews the lease while a block computes, so a long block is never taken over", async () => {
+    const id = pvJob2.job_id;
+    let progressCalls = 0;
+    let competitor: NextBlockResult | undefined;
+    const result = await block(ctxA2, id, {
+      leaseSeconds: 2,
+      renewSeconds: 0.3,
+      onProgress: async () => {
+        progressCalls += 1;
+        await sleep(400);
+        // By now more than the 2 s lease has passed since it was acquired.
+        if (progressCalls === 7) competitor = await block(ctxA2, id);
+      },
+    });
+    expect(progressCalls).toBeGreaterThanOrEqual(7);
+    expect(competitor).toMatchObject({ status: "busy", reason: "job-block-active" });
+    expect(result).toMatchObject({ status: "complete", finalized: true });
+
+    // Two "builds" of the same code in one process: identical; the cross-build
+    // comparison reports zero differences.
+    const one = await loadCompletedLedger(a, pvJob.job_id);
+    const two = await loadCompletedLedger(a, id);
+    const comparison = compareAcrossBuilds(one.ledger, two.ledger);
+    expect(comparison.equal).toBe(true);
+    expect(comparison.numeric.differing).toEqual({ kwh: 0, eur: 0 });
+    expect(two.job.ledger_sha256).toBe(one.job.ledger_sha256);
+  }, 240_000);
+
+  it("lease fence: an expired holder cannot write; after takeover its token is refused", async () => {
+    fenceJob = createdJob(await createSpeicherwertJob(ctxA2, sources.pv, { nominalCapacitiesKwh: [3, 6] }));
+    expect(fenceJob.simulation_build_id).toBe(BUILD_2);
+    const id = fenceJob.job_id;
+    const header = encodeJsonPayload({ formatVersion: "speicherwert-ledger-header/v1", probe: true }, PAYLOAD_CAPS.header);
+    const headerWrite = (token: string) => errorCode(callWrite(ctxA2.writer, "store_speicherwert_ledger_header", {
+      p_job_id: id, p_simulation_build_id: BUILD_2, p_block_token: token,
+      p_format_version: "speicherwert-ledger-header/v1", p_payload_base64: header.base64, p_sha256: header.sha256,
+      p_content_sha256: header.contentSha256, p_uncompressed_bytes: header.uncompressedBytes,
+    }));
+    const acquire = (token: string, seconds: number) => callWrite(ctxA2.writer, "acquire_speicherwert_block", {
+      p_job_id: id, p_simulation_build_id: BUILD_2, p_block_token: token, p_lease_seconds: seconds,
+    });
+
+    // Raw RPCs: expired without takeover → no write; renew re-validates; after takeover → refused.
+    const k = crypto.randomUUID();
+    expect(await acquire(k, 1)).toMatchObject({ status: "acquired" });
+    await sleep(1_300);
+    expect(await headerWrite(k)).toBe("PVN_SPEICHERWERT_LEASE_EXPIRED");
+    expect(await callWrite(ctxA2.writer, "renew_speicherwert_block", { p_job_id: id, p_block_token: k, p_lease_seconds: 1 }))
+      .toEqual({ status: "renewed" });
+    await sleep(1_300);
+    const m = crypto.randomUUID();
+    expect(await acquire(m, 60)).toMatchObject({ status: "acquired", taken_over: true });
+    expect(await headerWrite(k)).toBe("PVN_SPEICHERWERT_LEASE_LOST");
+    expect(await errorCode(callWrite(ctxA2.writer, "renew_speicherwert_block", { p_job_id: id, p_block_token: k, p_lease_seconds: 60 })))
+      .toBe("PVN_SPEICHERWERT_LEASE_LOST");
+    expect((await rpcLoadJob(a, id)).header_content_sha256).toBeNull();
+    expect(await callWrite(ctxA2.writer, "release_speicherwert_block", { p_job_id: id, p_block_token: m })).toEqual({ released: true });
+
+    // Real blocks. A is delayed past its 2 s lease inside the simulation; B takes
+    // over and stores the block; A then stops without writing anything.
+    const writesOfA: string[] = [];
+    const ctxAlog: SpeicherwertServerContext = {
+      ...ctxA2,
+      writer: {
+        userId: ctxA2.writer.userId,
+        client: { rpc: (fn, args) => { writesOfA.push(fn); return service.rpc(fn, args); } },
+      },
+    };
+    let b: NextBlockResult | undefined;
+    const resultA = await block(ctxAlog, id, {
+      leaseSeconds: 2,
+      renewSeconds: 1,
+      onProgress: async (p) => {
+        if (p.completedRuns === 1) {
+          await sleep(2_500);
+          b = await block(ctxA2, id);
+        }
+      },
+    });
+    expect(b).toMatchObject({ status: "block-stored", operatingYears: [1, 2, 3, 4, 5], tookOverExpiredLease: true });
+    expect(resultA).toMatchObject({ status: "busy", reason: "job-block-active" });
+    expect(writesOfA.filter((fn) => fn.startsWith("store_"))).toEqual([]);
+    expect(writesOfA).toContain("renew_speicherwert_block");
+    expect((await rpcLoadJob(a, id)).ledger_years).toEqual([1, 2, 3, 4, 5]);
+    expect(await leaseOf(id)).toBe("-");
+
+    // Delayed past its lease without takeover: A re-validates and completes its block.
+    const resumed = await block(ctxA2, id, {
+      leaseSeconds: 2,
+      renewSeconds: 1,
+      onProgress: async (p) => { if (p.completedRuns === 1) await sleep(2_500); },
+    });
+    expect(resumed).toMatchObject({ status: "block-stored", operatingYears: [6, 7, 8, 9, 10], header: "unchanged", tookOverExpiredLease: false });
+  }, 240_000);
+
+  it("reuses a completed job across builds only when source, inputs and model parameters match", async () => {
+    const ctx3: SpeicherwertServerContext = { ...ctxA, simulationBuildId: BUILD_3 };
+    // Same verified source and inputs: the earliest completed job, from BUILD_1.
+    const reused = await createSpeicherwertJob(ctx3, sources.pv, { nominalCapacitiesKwh: CAPS });
+    expect(reused).toMatchObject({ status: "existing", reusedCompleted: true });
+    const job = createdJob(reused);
+    expect([job.job_id, job.status, job.simulation_build_id]).toEqual([pvJob.job_id, "complete", BUILD_1]);
+    expect(await block(ctx3, job.job_id)).toMatchObject({ status: "complete", finalized: false });
+    const priced = await priceCompletedJob(ctx3, job.job_id, {
+      importTariff: { grossVariablePriceEurPerKwh: 0.3 },
+      feedInTariff: { segments: [{ fromOperatingYear: 1, toOperatingYear: 15, eurPerKwh: 0.08 }] },
+    });
+    expect(priced.document.ledgerSha256).toBe(job.ledger_sha256);
+
+    // Changed inputs: a new job for the current build, no reuse.
+    for (const options of [{ nominalCapacitiesKwh: [3, 6, 10, 12] }, { nominalCapacitiesKwh: CAPS, chunkOperatingYears: 3 }]) {
+      const fresh = await createSpeicherwertJob(ctx3, sources.pv, options);
+      expect(fresh, JSON.stringify(options)).toMatchObject({ status: "created", reusedCompleted: false });
+      expect([createdJob(fresh).status, createdJob(fresh).simulation_build_id]).toEqual(["pending", BUILD_3]);
+    }
+    // Changed model parameters (battery spec, capacity curve) in the job input: no reuse.
+    const base = (await rpcLoadJob(a, pvJob.job_id)).job_input;
+    const withBuild3 = { ...base, simulation: { ...base.simulation, buildId: BUILD_3 } };
+    const variants = [
+      { ...withBuild3, simulation: { ...withBuild3.simulation, batterySpec: { ...withBuild3.simulation.batterySpec, auxiliaryPowerW: 10 } } },
+      { ...withBuild3, simulation: { ...withBuild3.simulation, capacityCurveId: "usable-capacity-other-v9" } },
+    ];
+    for (const variant of variants) {
+      const created = await rpcCreateJob(ctx3.writer, sources.pv.id, variant as never);
+      expect([created.created, created.reused_completed, created.status]).toEqual([true, false, "pending"]);
+    }
+    // A battery model version other than the source's is refused outright.
+    expect(await errorCode(rpcCreateJob(ctx3.writer, sources.pv.id, {
+      ...withBuild3, simulation: { ...withBuild3.simulation, batteryModelVersion: "1.3.0" },
+    } as never))).toBe("PVN_SPEICHERWERT_JOB_INPUT");
+    // Unfinished jobs are never reused across builds: conflictJob ([3, 6], BUILD_1) stays pending.
+    const notReused = await createSpeicherwertJob(ctx3, sources.pv, { nominalCapacitiesKwh: [3, 6] });
+    expect(notReused).toMatchObject({ status: "created", reusedCompleted: false });
+    expect(createdJob(notReused).job_id).not.toBe(conflictJob.job_id);
+    // The original build still gets its completed job back (same identity, no reuse lookup needed).
+    expect(await createSpeicherwertJob(ctxA, sources.pv, { nominalCapacitiesKwh: CAPS }))
+      .toMatchObject({ status: "existing", job: { job_id: pvJob.job_id } });
+  }, 60_000);
+
+  it("reports server readiness: schema, service-role credentials and build id", async () => {
+    const env = { SPEICHERWERT_SIMULATION_BUILD_ID: "swst", SUPABASE_SERVICE_ROLE_KEY: "present" };
+    const ready = await checkSpeicherwertReadiness({ serviceClient: rpcClient(service), env });
+    expect(ready).toMatchObject({ ready: true, problems: [], buildIdSource: "local" });
+    expect((await checkSpeicherwertReadiness({ serviceClient: rpcClient(clientA), env })).problems)
+      .toEqual(["service-role-rejected"]);
+    expect((await checkSpeicherwertReadiness({ serviceClient: rpcClient(anon), env })).problems)
+      .toEqual(["service-role-rejected"]);
+    expect((await checkSpeicherwertReadiness({ serviceClient: rpcClient(service), env: {} })).problems)
+      .toEqual(["build-id-unavailable", "service-role-key-missing"]);
+  });
+
+  it("reprices a completed ledger from another build without physics, PV access or build check", async () => {
     const readLog: string[] = [];
     const writeLog: string[] = [];
+    // pvJob was computed by BUILD_1; this server runs BUILD_2.
     const logged: SpeicherwertServerContext = {
       reader: rpcClient(clientA, readLog),
       writer: { client: rpcClient(service, writeLog), userId: ctxA.writer.userId },
+      simulationBuildId: BUILD_2,
     };
     const base = {
       importTariff: { grossVariablePriceEurPerKwh: 0.34 },
       feedInTariff: { segments: [{ fromOperatingYear: 1, toOperatingYear: 15, eurPerKwh: 0.0786 }] },
     };
+    // The reuse test above already priced this job once (other assumptions).
+    const before = (await loadPricings(a, pvJob.job_id)).length;
+    readLog.length = 0;
     const first = await priceCompletedJob(logged, pvJob.job_id, base);
     const retry = await priceCompletedJob(logged, pvJob.job_id, base);
     const higher = await priceCompletedJob(logged, pvJob.job_id, { ...base, importTariff: { grossVariablePriceEurPerKwh: 0.42 } });
@@ -707,8 +1106,8 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(new Set(writeLog)).toEqual(new Set(["store_speicherwert_pricing"]));
     expect(canonicalJson(first.document.scenarios)).toBe(canonicalJson(calculateStorageBenefitScenarios(reference, base)));
     const stored = await loadPricings(a, pvJob.job_id);
-    expect(stored).toHaveLength(2);
-    expect(canonicalJson(stored[0].document)).toBe(canonicalJson(first.document));
+    expect(stored).toHaveLength(before + 2);
+    expect(stored.map((p) => canonicalJson(p.document))).toContain(canonicalJson(first.document));
     expect(stored.every((p) => p.document.ledgerSha256 === first.document.ledgerSha256)).toBe(true);
   }, 60_000);
 
@@ -716,8 +1115,8 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     const job = createdJob(await createSpeicherwertJob(ctxA, sources.evFirst, { nominalCapacitiesKwh: [3, 10] }));
     expect(job.source_ev_first).toBe(true);
     expect(job.source_zero_storage_baseline_version).toBe("zero-storage-baseline/v2");
-    for (const w of jobChunkWindows(job)) await runJobChunk(ctxA, job.job_id, w, progress);
-    expect((await finalizeJob(ctxA, job.job_id)).status).toBe("complete");
+    expect(await runToCompletion(ctxA, job.job_id)).toEqual(["block-stored", "block-stored", "complete"]);
+    expect((await rpcLoadJob(a, job.job_id)).status).toBe("complete");
     const { ledger } = await loadCompletedLedger(a, job.job_id);
     expect(ledger.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
     expect(canonicalJson(ledger)).toBe(canonicalJson(await referenceRun(job, (y) => seasonalPv(y))));
@@ -729,7 +1128,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(await errorCode(rpcLoadJob(b, pvJob.job_id))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     expect(await rpcLoadLedger(b, pvJob.job_id)).toEqual([]);
     expect(await loadPricings(b, pvJob.job_id)).toEqual([]);
-    expect(await errorCode(runJobChunk(ctxB, pvJob.job_id, [1]))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    expect(await errorCode(block(ctxB, pvJob.job_id))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     expect(await errorCode(finalizeJob(ctxB, pvJob.job_id))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
     expect(await errorCode(priceCompletedJob(ctxB, pvJob.job_id, {
       importTariff: { grossVariablePriceEurPerKwh: 0.3 },
@@ -743,7 +1142,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
   it("removes the job, ledger and pricings with the source calculation", async () => {
     const { error } = await clientA.from("calculations").delete().eq("id", sources.pv.id);
     expect(error).toBeNull();
-    for (const id of [pvJob.job_id, conflictJob.job_id]) {
+    for (const id of [pvJob.job_id, pvJob2.job_id, conflictJob.job_id, fenceJob.job_id]) {
       expect(await errorCode(rpcLoadJob(a, id))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
       const counts = await query(
         `select (select count(*) from private.speicherwert_jobs where id = '${id}') || ',' ||

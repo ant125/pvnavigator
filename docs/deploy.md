@@ -64,6 +64,8 @@ Local equivalents: `npm run dev:speicherwert` (port 3002),
 | `AUTH_COOKIE_DOMAIN`, `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` | optional | if set, only `.pvnavigator.de` |
 | `SPEICHERWERT_SAMPLE_REPORT` | **do not set** | `1` serves the sample report at `/beispiel` (local review: `SPEICHERWERT_SAMPLE_REPORT=1 npm run start --workspace=apps/speicherwert`); unset, the route answers 404 outside `next dev` |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not for B10**; required from B11 | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
+| `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Its presence at function runtime is **not yet verified**: check it with the readiness check (below); without it a calculation fails explicitly |
+| `SPEICHERWERT_SIMULATION_BUILD_ID` | **do not set** on Vercel (ignored there) | local runs only (`next dev`, local production build): names the simulation build; change it whenever the code or build changes, otherwise a pending job could be continued by different code |
 
 On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
 `next=speicherwert` / `returnTo=speicherwert` lead (default
@@ -73,18 +75,43 @@ On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
 
 - **Hub alias:** the return to `speicherwert.pvnavigator.de` after Hub
   sign-in/sign-out needs the `speicherwert` alias in `@pv-auth/session`
-  (`redirects.ts`) in the **deployed Hub**. The Hub's production deployment
-  follows `main`; until a Hub build containing the alias is live, the
-  production Hub ignores `next=speicherwert` / `returnTo=speicherwert` and uses
-  its default destinations.
+  (`redirects.ts`) in the **deployed Hub** (production follows `main`).
+  Live and verified by the owner with a real account (2026-12-15).
 - **Sessions:** only `speicherwert.pvnavigator.de` receives the shared
   `.pvnavigator.de` cookie. Automatic `*.vercel.app` deployment URLs always
   show the signed-out state; there is deliberately no separate Preview
   hostname.
 - **Database:** the repository knows one hosted Supabase project
   (production). The skeleton only calls `auth.getUser()` and writes nothing.
-  From B11 the app writes Speicherwert rows; the Speicherwert migration exists
-  only locally, so its rollout is a separate approved step.
+  From B11 the app writes Speicherwert rows; the Speicherwert migrations
+  (`20261213120000`, `20261214120000`, `20261215120000`, `20261215130000`)
+  exist only locally, so their rollout is a separate approved step.
+
+### B11 rollout order and runtime build-ID check
+
+Not done yet; every step needs its own approval. The real calculation flow
+stays disabled until step 5.
+
+1. Apply the four Speicherwert migrations to the production database in order
+   (`supabase/README.md`, "Speicherwert jobs").
+2. Set `SUPABASE_SERVICE_ROLE_KEY` (server-only, Sensitive) on the
+   `speicher-physik` and `speicherwert` projects.
+3. Deploy SPEICHERGRENZE; a new calculation must get a provenance record
+   (no `Calculation provenance not recorded` in the function log).
+4. Deploy `speicherwert` and run `checkSpeicherwertReadiness`
+   (`@speicherwert/store`) **inside a function of that deployment** (the check
+   reads the runtime environment, so a local run proves nothing about Vercel).
+   Required: `ready: true`, `problems: []`, `buildIdSource: "vercel"`, and
+   `simulationBuildId` = `vercel:<deployment id>:node-<version>-<arch>` with
+   the deployment id shown for that deployment in the Vercel dashboard
+   (`dpl_…`). `build-id-unavailable` means `VERCEL_DEPLOYMENT_ID` is not
+   exposed at runtime; `service-role-key-missing`, `service-role-rejected`,
+   `database-schema-missing` / `-outdated` or `database-unreachable` mean
+   step 1 or 2 is incomplete. A second deployment must report a different id.
+5. Only then connect the calculation route and UI (separate approval).
+
+How the check is exposed on the deployment (server-only route, admin-gated or
+log-only) is decided with the B11 route; no such route exists yet.
 
 ## Why
 

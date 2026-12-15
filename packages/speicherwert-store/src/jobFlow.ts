@@ -1,5 +1,5 @@
 /**
- * Speicherwert job flow (B9, persistence only; no UI, no route). Server-only.
+ * Speicherwert job flow (B9 persistence, B11 server groundwork; no UI, no route). Server-only.
  *
  * Every step takes a {@link SpeicherwertServerContext}: the signed-in user's
  * session client for owner-scoped reads and a {@link TrustedWriter}
@@ -10,9 +10,16 @@
  *    the PV profile stored with the source calculation. Missing PV or an
  *    incompatible source returns `recalculation-required`; otherwise the
  *    idempotent create RPC pins that PV (the database re-checks everything).
- * 2. runJobChunk — load the pinned PV (checksum + coordinates), prepare the
- *    scenario from the frozen source input, simulate one operating-year
- *    window, validate it, store header (set-once) and years (insert-once).
+ *    The job input carries the simulation build id (part of the job identity).
+ *    A completed job with the same source, inputs and model versions is
+ *    reused from any build (`reusedCompleted`); unfinished jobs are per build.
+ * 2. runNextJobBlock — one operating-year block per call, in window order,
+ *    under a database lease (one block per job across tabs and instances) and
+ *    the per-instance slot (one heavy simulation per server instance). Loads
+ *    the pinned PV, prepares the scenario from the frozen source input,
+ *    simulates and validates the window, stores header (set-once) and years
+ *    (insert-once), and finalizes after the last block. A pending job of
+ *    another simulation build returns `restart-required` without writing.
  * 3. finalizeJob — load all stored years, validate the full 1–15 ledger
  *    without physics, compute the manifest digest, finalize in the database.
  * 4. loadCompletedLedger / priceCompletedJob — reprice a completed ledger
@@ -61,7 +68,10 @@ import {
   type LedgerValidationReport,
   type LedgerYearDocument,
 } from "./ledger";
+import { randomUUID } from "node:crypto";
+import { simulationBuildIdOf } from "./buildId";
 import { decodeJsonPayload, encodeJsonPayload, PAYLOAD_CAPS } from "./payloadCodec";
+import { processHeavySimulationSlot, type HeavySimulationSlot } from "./simulationSlot";
 import {
   callRpc,
   callWrite,
@@ -169,7 +179,16 @@ export type SourceProvenanceStatus = {
 };
 
 export type CreateJobResult =
-  | { status: "created" | "existing"; job: SpeicherwertJobSummary }
+  | {
+      status: "created" | "existing";
+      job: SpeicherwertJobSummary;
+      /**
+       * True when the database returned a completed job with the same verified
+       * source, inputs and model versions, computed by any simulation build
+       * (no new simulation; reprice it). Unfinished jobs are never reused across builds.
+       */
+      reusedCompleted: boolean;
+    }
   | { status: "recalculation-required"; reason: RecalculationRequiredReason; message: string };
 
 /** German customer-facing text; the reason code is the stable contract. */
@@ -249,11 +268,12 @@ export async function createSpeicherwertJob(
     longitude: doc.longitude,
     locationProvenance: "source-pv-weather",
     pv: { source: "source-calculation", sha256: pvRow.sha256 },
+    simulationBuildId: simulationBuildIdOf(ctx),
     ...options,
   });
   try {
     const job = await rpcCreateJob(ctx.writer, source.id, jobInput);
-    return { status: job.created ? "created" : "existing", job };
+    return { status: job.created ? "created" : "existing", job, reusedCompleted: job.reused_completed === true };
   } catch (caught) {
     // The database is authoritative: a race (e.g. PV removed) still ends as a clear result.
     if (caught instanceof SpeicherwertStoreError && DB_RECALCULATION_REASON[caught.code]) {
@@ -264,38 +284,69 @@ export async function createSpeicherwertJob(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Chunks
+// 2. Blocks (sequential, leased, build-pinned)
 // ---------------------------------------------------------------------------
 
 export type StoredPartStatus = "stored" | "unchanged";
 
-export type ChunkOutcome = {
+/** German customer-facing text for `restart-required` (owner wording, 2026-12-15). */
+export const RESTART_REQUIRED_MESSAGE =
+  "Die Berechnung wurde mit einer früheren Version gestartet. Bitte starten Sie sie erneut.";
+
+/** Lease of one block; renewed while the block computes (see runNextJobBlock). */
+export const BLOCK_LEASE_SECONDS = 60;
+export const BLOCK_LEASE_RENEW_SECONDS = 15;
+/** Suggested client retry delay for `busy`. */
+export const BUSY_RETRY_AFTER_SECONDS = 10;
+
+export type BlockWriteAuthority = {
+  simulationBuildId: string;
+  blockToken: string;
+  /** Called before every write (lease renewal). */
+  beforeWrite?: () => Promise<void>;
+};
+
+export type StoredBlock = {
   jobId: string;
   operatingYears: number[];
   header: StoredPartStatus;
   years: Array<{ operatingYear: number; status: StoredPartStatus; contentSha256: string }>;
-  validation: LedgerValidationReport;
 };
 
+/**
+ * Writes header (set-once) and years (insert-once) under the block lease.
+ * The database refuses another build (PVN_SPEICHERWERT_BUILD_CHANGED), a lost
+ * lease (PVN_SPEICHERWERT_LEASE_LOST) and years outside the leased window.
+ * A retry within the same build must reproduce stored content exactly
+ * (`unchanged`); any difference is PVN_SPEICHERWERT_CONFLICT.
+ */
 export async function storeLedgerResult(
   writer: TrustedWriter,
   job: SpeicherwertJobSummary,
   result: OperatingYearSimulationResult,
-): Promise<Omit<ChunkOutcome, "validation">> {
-  const header = encodeJsonPayload(ledgerHeaderOf(result), PAYLOAD_CAPS.header);
-  const headerResult = (await callWrite(writer, "store_speicherwert_ledger_header", {
+  authority: BlockWriteAuthority,
+): Promise<StoredBlock> {
+  const lease = {
     p_job_id: job.job_id,
+    p_simulation_build_id: authority.simulationBuildId,
+    p_block_token: authority.blockToken,
+  };
+  const header = encodeJsonPayload(ledgerHeaderOf(result), PAYLOAD_CAPS.header);
+  await authority.beforeWrite?.();
+  const headerResult = (await callWrite(writer, "store_speicherwert_ledger_header", {
+    ...lease,
     p_format_version: LEDGER_HEADER_FORMAT,
     p_payload_base64: header.base64,
     p_sha256: header.sha256,
     p_content_sha256: header.contentSha256,
     p_uncompressed_bytes: header.uncompressedBytes,
   })) as { status: StoredPartStatus };
-  const years: ChunkOutcome["years"] = [];
+  const years: StoredBlock["years"] = [];
   for (const doc of ledgerYearsOf(result)) {
     const encoded = encodeJsonPayload(doc, PAYLOAD_CAPS.year);
+    await authority.beforeWrite?.();
     const stored = (await callWrite(writer, "store_speicherwert_ledger_year", {
-      p_job_id: job.job_id,
+      ...lease,
       p_operating_year: doc.operatingYear,
       p_format_version: LEDGER_YEAR_FORMAT,
       p_payload_base64: encoded.base64,
@@ -310,23 +361,74 @@ export async function storeLedgerResult(
   return { jobId: job.job_id, operatingYears: result.operatingYears.slice(), header: headerResult.status, years };
 }
 
-export type RunChunkOptions = {
-  onProgress?: SimulateOperatingYearsOptions["onProgress"];
+/** Operating-year windows of the job (default 3 × 5), in the order they are computed. */
+export function jobChunkWindows(job: SpeicherwertJobSummary): number[][] {
+  const size = job.job_input.simulation.chunkOperatingYears;
+  const years = job.job_input.simulation.operatingYears ?? DEFAULT_OPERATING_YEARS;
+  const windows: number[][] = [];
+  for (let i = 0; i < years.length; i += size) windows.push(years.slice(i, i + size));
+  return windows;
+}
+
+export type RestartRequiredResult = {
+  status: "restart-required";
+  jobId: string;
+  reason: "simulation-build-changed";
+  message: typeof RESTART_REQUIRED_MESSAGE;
 };
 
-export async function runJobChunk(
+export type BusyResult = {
+  status: "busy";
+  jobId: string;
+  /** `instance-busy`: this server already computes a block; `job-block-active`: another request computes this job. */
+  reason: "instance-busy" | "job-block-active";
+  retryAfterSeconds: number;
+};
+
+export type NextBlockResult =
+  | (StoredBlock & {
+      status: "block-stored";
+      validation: LedgerValidationReport;
+      /** True when another request's expired lease was taken over (interrupted request). */
+      tookOverExpiredLease: boolean;
+    })
+  | { status: "complete"; jobId: string; job: SpeicherwertJobSummary; finalized: boolean }
+  | BusyResult
+  | RestartRequiredResult;
+
+export type RunBlockOptions = {
+  onProgress?: SimulateOperatingYearsOptions["onProgress"];
+  /** Default: the process-wide slot (one heavy simulation per server instance). */
+  slot?: HeavySimulationSlot;
+  leaseSeconds?: number;
+  renewSeconds?: number;
+};
+
+function restartRequired(jobId: string): RestartRequiredResult {
+  return { status: "restart-required", jobId, reason: "simulation-build-changed", message: RESTART_REQUIRED_MESSAGE };
+}
+
+function busy(jobId: string, reason: BusyResult["reason"], leaseSeconds?: number): BusyResult {
+  const remaining = leaseSeconds === undefined ? BUSY_RETRY_AFTER_SECONDS : Math.max(1, leaseSeconds);
+  return { status: "busy", jobId, reason, retryAfterSeconds: Math.min(BUSY_RETRY_AFTER_SECONDS, remaining) };
+}
+
+function isStoreError(caught: unknown, code: string): boolean {
+  return caught instanceof SpeicherwertStoreError && caught.code === code;
+}
+
+type AcquireResult =
+  | { status: "complete" | "all-years-present" }
+  | { status: "busy"; operating_years: number[]; lease_expires_in_seconds: number }
+  | { status: "acquired"; operating_years: number[]; taken_over: boolean };
+
+async function computeBlock(
   ctx: SpeicherwertServerContext,
-  jobId: string,
+  job: SpeicherwertJobSummary,
   operatingYears: readonly number[],
-  options: RunChunkOptions = {},
-): Promise<ChunkOutcome> {
-  const job = await rpcLoadJob(ctx.reader, jobId);
+  onProgress: RunBlockOptions["onProgress"],
+): Promise<{ result: OperatingYearSimulationResult; validation: LedgerValidationReport }> {
   const jobInput = job.job_input;
-  assertJobInputRunnable(jobInput);
-  const allowed = new Set(jobInput.simulation.operatingYears);
-  if (operatingYears.length === 0 || operatingYears.some((t) => !allowed.has(t))) {
-    fail("CHUNK", `Operating years ${operatingYears.join(",")} are not part of the job`);
-  }
   const doc = await loadJobPvDocument(ctx.reader, job);
   const scenario = await prepareScenario(
     scenarioInputFromJob(jobInput, (year) => {
@@ -340,20 +442,148 @@ export async function runJobChunk(
     operatingYears,
     capacityCurve: capacityCurveById(jobInput.simulation.capacityCurveId),
     backupReserveKwh: jobInput.simulation.backupReserveKwh,
-    onProgress: options.onProgress,
+    onProgress,
   });
   const validation = validateLedger(result, ledgerExpectationFromJob(jobInput, job.source_ev_first, operatingYears));
-  const stored = await storeLedgerResult(ctx.writer, job, result);
-  return { ...stored, validation };
+  return { result, validation };
 }
 
-/** Operating-year windows of the job (default 3 × 5). */
-export function jobChunkWindows(job: SpeicherwertJobSummary): number[][] {
-  const size = job.job_input.simulation.chunkOperatingYears;
-  const years = job.job_input.simulation.operatingYears ?? DEFAULT_OPERATING_YEARS;
-  const windows: number[][] = [];
-  for (let i = 0; i < years.length; i += size) windows.push(years.slice(i, i + size));
-  return windows;
+/**
+ * Computes and stores the next missing operating-year block of a job, then
+ * finalizes the job after the last block. One call = at most one block.
+ *
+ * - Completed job: `complete` (any build; repricing needs no simulation).
+ * - Pending job of another simulation build: `restart-required` before any
+ *   lease or write (the database enforces the same rule on every write).
+ * - This server instance already computes a block: `busy` / `instance-busy`.
+ * - Another request (tab, instance) holds the job's block lease: `busy` /
+ *   `job-block-active`. Blocks therefore run strictly one after another, in
+ *   window order (the database hands out the first missing window).
+ * - The lease is renewed while the block computes (after each kernel run and
+ *   before each write, at most every renewSeconds) and released in `finally`.
+ *   Writes need the current, unexpired lease (database clock): a request
+ *   delayed past its lease cannot write; it re-validates only if no other
+ *   request took over, otherwise it ends as `busy`. A killed request leaves
+ *   its lease until expiry (≤ leaseSeconds); the next call then takes it over
+ *   and recomputes the window. Years the interrupted request already stored
+ *   must be reproduced exactly (`unchanged`).
+ *   Measured (2026-12-15, combined case, M1): longest stretch without an
+ *   event-loop turn ≈ 6.3 s, lease refreshed at most every 16 s with ≥ 44 s
+ *   of the 60 s lease left.
+ */
+export async function runNextJobBlock(
+  ctx: SpeicherwertServerContext,
+  jobId: string,
+  options: RunBlockOptions = {},
+): Promise<NextBlockResult> {
+  const buildId = simulationBuildIdOf(ctx);
+  const leaseSeconds = options.leaseSeconds ?? BLOCK_LEASE_SECONDS;
+  const renewMs = (options.renewSeconds ?? BLOCK_LEASE_RENEW_SECONDS) * 1000;
+  if (!(leaseSeconds >= 1 && leaseSeconds <= 900) || !(renewMs >= 0 && renewMs < leaseSeconds * 1000)) {
+    fail("PVN_SPEICHERWERT_LEASE", "Lease renewal interval must be shorter than the lease (1–900 s)");
+  }
+
+  const job = await rpcLoadJob(ctx.reader, jobId);
+  if (job.status === "complete") return { status: "complete", jobId, job, finalized: false };
+  if (job.simulation_build_id !== buildId) return restartRequired(jobId);
+  assertJobInputRunnable(job.job_input);
+
+  const releaseSlot = (options.slot ?? processHeavySimulationSlot()).tryEnter(jobId);
+  if (!releaseSlot) return busy(jobId, "instance-busy");
+
+  const token = randomUUID();
+  let leased = false;
+  let failed = false;
+  try {
+    let lease: AcquireResult;
+    const acquireSent = Date.now();
+    try {
+      lease = (await callWrite(ctx.writer, "acquire_speicherwert_block", {
+        p_job_id: jobId,
+        p_simulation_build_id: buildId,
+        p_block_token: token,
+        p_lease_seconds: leaseSeconds,
+      })) as AcquireResult;
+    } catch (caught) {
+      if (isStoreError(caught, "PVN_SPEICHERWERT_BUILD_CHANGED")) return restartRequired(jobId);
+      throw caught;
+    }
+    if (lease.status === "busy") return busy(jobId, "job-block-active", lease.lease_expires_in_seconds);
+    if (lease.status === "complete") {
+      return { status: "complete", jobId, job: await rpcLoadJob(ctx.reader, jobId), finalized: false };
+    }
+    if (lease.status === "all-years-present") {
+      const finalized = await finalizeJob(ctx, jobId);
+      return { status: "complete", jobId, job: finalized, finalized: finalized.finalized === true };
+    }
+    if (lease.status !== "acquired") fail("PVN_SPEICHERWERT_RPC", "Unexpected block lease answer");
+    leased = true;
+
+    const window = lease.operating_years;
+    if (!jobChunkWindows(job).some((w) => w.length === window.length && w.every((t, i) => t === window[i]))) {
+      fail("PVN_SPEICHERWERT_RPC", `Leased window ${window.join(",")} is not a block of the job`);
+    }
+
+    // Conservative: measured from when a request was sent (the database sets
+    // the expiry later). Writes need an unexpired lease (database clock), so a
+    // holder delayed past its lease can never write; it re-validates here,
+    // which succeeds only if no other request has taken over.
+    let lastRenewalSent = acquireSent;
+    const keepAlive = async () => {
+      if (Date.now() - lastRenewalSent < renewMs) return;
+      const sent = Date.now();
+      await callWrite(ctx.writer, "renew_speicherwert_block", {
+        p_job_id: jobId,
+        p_block_token: token,
+        p_lease_seconds: leaseSeconds,
+      });
+      lastRenewalSent = sent;
+    };
+
+    const { result, validation } = await computeBlock(ctx, job, window, async (progress) => {
+      await keepAlive();
+      await options.onProgress?.(progress);
+    });
+    const stored = await storeLedgerResult(ctx.writer, job, result, {
+      simulationBuildId: buildId,
+      blockToken: token,
+      beforeWrite: keepAlive,
+    });
+
+    const after = await rpcLoadJob(ctx.reader, jobId);
+    const present = new Set(after.ledger_years);
+    if (after.job_input.simulation.operatingYears.every((t) => present.has(t))) {
+      // Last block: finalize in the same request (finalize clears the lease).
+      const finalized = await finalizeJob(ctx, jobId);
+      leased = false;
+      return { status: "complete", jobId, job: finalized, finalized: finalized.finalized === true };
+    }
+    return { status: "block-stored", ...stored, validation, tookOverExpiredLease: lease.taken_over };
+  } catch (caught) {
+    failed = true;
+    if (isStoreError(caught, "PVN_SPEICHERWERT_LEASE_LOST")) {
+      // Another request took over an expired lease; it now owns the block.
+      leased = false;
+      return busy(jobId, "job-block-active");
+    }
+    if (isStoreError(caught, "PVN_SPEICHERWERT_LEASE_EXPIRED")) {
+      // Delayed past the lease: nothing was written after expiry. The lease is
+      // released below (if still ours) and the next call recomputes the window.
+      return busy(jobId, "job-block-active");
+    }
+    throw caught;
+  } finally {
+    try {
+      if (leased) {
+        await callWrite(ctx.writer, "release_speicherwert_block", { p_job_id: jobId, p_block_token: token });
+      }
+    } catch (releaseError) {
+      // The lease expires on its own; an earlier error takes precedence.
+      if (!failed) throw releaseError;
+    } finally {
+      releaseSlot();
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -412,6 +642,11 @@ async function loadAndDecodeLedger(
   };
 }
 
+/**
+ * Finalizes a pending job whose years are all stored (same simulation build
+ * only; the database refuses another build). A completed job is returned as
+ * stored, for any build.
+ */
 export async function finalizeJob(
   ctx: SpeicherwertServerContext,
   jobId: string,
@@ -424,6 +659,7 @@ export async function finalizeJob(
   const manifest = ledgerManifestSha256(decoded.headerContentSha256, decoded.years);
   const finalized = await callWrite(ctx.writer, "finalize_speicherwert_job", {
     p_job_id: jobId,
+    p_simulation_build_id: simulationBuildIdOf(ctx),
     p_ledger_sha256: manifest,
     p_validation: report,
   });

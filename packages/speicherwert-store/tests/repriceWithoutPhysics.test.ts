@@ -45,6 +45,7 @@ describe("repricing a completed ledger", () => {
     const jobInput = buildJobInput({
       source, latitude: 48.14, longitude: 11.58, locationProvenance: "source-pv-weather",
       pv: { source: "source-calculation", sha256: sha256Hex("pv") }, nominalCapacitiesKwh: [3, 6],
+      simulationBuildId: "local:test-build-1:node-v24-arm64",
     });
     const scenario = await actual.prepareScenario({
       annualConsumptionKWh: 4500, pvSystemKwP: 9, latitude: 48.14, longitude: 11.58,

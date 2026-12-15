@@ -6,7 +6,9 @@
  * household-load pipeline token and the PV location (taken from the stored
  * source PV document; v1 has no other location source). Simulation parameters
  * and the full battery spec are recorded so a ledger can be reproduced and
- * model drift is detected before any chunk runs.
+ * model drift is detected before any chunk runs. `simulation.buildId` pins the
+ * job to the build that computes it (B11); being part of the job input, it is
+ * part of the job identity (job_input_sha256).
  */
 import {
   BATTERY_MODEL_VERSION,
@@ -28,6 +30,7 @@ import {
 import { PV_WEATHER_FORMAT_VERSION } from "@energy-simulation/core/pvWeatherFormat";
 import { sortedJson } from "./payloadCodec";
 import { capacityCurveById, type LedgerExpectation } from "./ledger";
+import { assertSimulationBuildId } from "./buildId";
 
 export const JOB_INPUT_FORMAT = "speicherwert-job-input/v1" as const;
 /** Locked recommendation (B7): three five-year chunks. */
@@ -66,6 +69,8 @@ export type SpeicherwertJobInput = {
     locationProvenance: LocationProvenance;
   };
   simulation: {
+    /** Simulation build that computes the ledger (resolveSimulationBuildId). */
+    buildId: string;
     batteryModelVersion: string;
     zeroStorageBaselineVersion: string;
     batterySpec: Record<string, unknown>;
@@ -97,6 +102,7 @@ export type BuildJobInputArgs = {
   longitude: number;
   locationProvenance: LocationProvenance;
   pv: JobPvChoice;
+  simulationBuildId: string;
   nominalCapacitiesKwh?: readonly number[];
   capacityCurveId?: string;
   chunkOperatingYears?: number;
@@ -112,6 +118,7 @@ export function buildJobInput(args: BuildJobInputArgs): SpeicherwertJobInput {
   if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
     throw new SpeicherwertJobInputError("Coordinates out of range");
   }
+  assertSimulationBuildId(args.simulationBuildId);
   const curve = capacityCurveById(args.capacityCurveId ?? USABLE_CAPACITY_LINEAR_100_80_70_V1.id);
   const reserve = source.input.backupReserveKwh ?? 0;
   const backupReserveKwh = finiteNumber(reserve, "backupReserveKwh");
@@ -139,6 +146,7 @@ export function buildJobInput(args: BuildJobInputArgs): SpeicherwertJobInput {
       locationProvenance: args.locationProvenance,
     },
     simulation: {
+      buildId: args.simulationBuildId,
       batteryModelVersion: BATTERY_MODEL_VERSION,
       zeroStorageBaselineVersion: ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
       batterySpec: { ...DEFAULT_BATTERY_SPEC },

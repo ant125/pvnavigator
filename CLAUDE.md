@@ -59,8 +59,8 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
 - `apps/speicherwert` — financial storage benefit app. B10 placeholder deployed at
   speicherwert.pvnavigator.de (own Vercel project, Production Branch `feat/speicherwert` for now):
-  shared-session reader and one placeholder page; no calculation. Live Hub auth round trip
-  pending: the production Hub (from `main`) needs the `speicherwert` alias (PR #2).
+  shared-session reader and one placeholder page; no calculation. Hub auth round trip live
+  and verified (owner, 2026-12-15).
   User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
   data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
   not linked); not connected to a calculation.
@@ -76,7 +76,11 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   benefit from meter flows; no physics imports.
 - `packages/speicherwert-store` (`@speicherwert/store`) — server-only Speicherwert job persistence
   (ledger codec/validation, RPC wrappers, job flow). Writes only via service role + session-verified
-  user id. Migration local only; no Speicherwert app or route exists yet.
+  user id. B11 groundwork: unfinished jobs pinned to a simulation build id (`restart-required`
+  otherwise), completed jobs reused across builds when source/inputs/model versions match,
+  sequential leased blocks (`runNextJobBlock`; writes need an unexpired lease on the DB clock),
+  one heavy simulation per instance, cross-build comparison (1e-6 kWh/EUR), rollout readiness
+  check (`checkSpeicherwertReadiness`). Migrations local only; no Speicherwert route uses it yet.
 - `packages/pvgis-adapter` — PVGIS fetch/normalisation, UTC→Berlin alignment, raw-data validation.
 - `packages/bdew-profile` — BDEW H25 quarter-hour profile and dynamisation (H0 legacy).
 - `packages/ev-profile`, `packages/heatpump-profile` — EV and measured heat-pump load models.
