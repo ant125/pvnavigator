@@ -6,7 +6,19 @@ import type { NextConfig } from "next";
  * calculation flow is wired (B11).
  */
 const nextConfig: NextConfig = {
-  transpilePackages: ["@pv-auth/session"],
+  transpilePackages: [
+    "@pv-auth/session",
+    // Bench branch: Speicherwert chunk benchmark (store + shared engine).
+    "@speicherwert/store",
+    "@energy-simulation/core",
+    "@energy-economics/core",
+    "@pv-core/calculations",
+    "@pvgis-adapter/core",
+    "@bdew-profile/loader",
+    "@heatpump-profile/loader",
+    "@ev-profile/loader",
+    "@pv-methodology/registry",
+  ],
 };
 
 export default nextConfig;
