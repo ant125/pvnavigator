@@ -62,9 +62,9 @@ bundles the simulation worker into `apps/speicherwert/worker-dist/block-worker.m
 `/api/jobs/[jobId]/block`. Vercel's auto-detected build runs `npm run build`,
 so no custom Build Command is needed; a custom command that calls `next build`
 directly would skip the worker bundle (the block route then fails with
-`PVN_SPEICHERWERT_WORKER_FAILED`). Not yet verified on Vercel: that the
-asset is deployed with the function and that a worker thread starts there
-(Preview check below).
+`PVN_SPEICHERWERT_WORKER_FAILED`). Verified on a Vercel Preview (2026-12-15,
+see below): the default build produces the bundle, the asset is deployed with
+the function and the worker thread starts there.
 
 ### Environment variables (names only; values never in the repository)
 
@@ -77,7 +77,7 @@ asset is deployed with the function and that a worker thread starts there
 | `SPEICHERWERT_SAMPLE_REPORT` | **do not set** | `1` serves the sample report at `/beispiel` (local review: `SPEICHERWERT_SAMPLE_REPORT=1 npm run start --workspace=apps/speicherwert`); unset, the route answers 404 outside `next dev` |
 | `SPEICHERWERT_CALCULATION_ENABLED` | **do not set** until rollout step 5 | exactly `1` enables `/berechnung/[id]`, the start-page list and `/api/jobs*`; unset (default), pages and API answer 404. Even when set, every calculation request is refused (503) while the readiness check fails; each fresh readiness evaluation is logged as `[speicherwert] readiness {…}` (ready flag, problems, build-id source and build id; never the key) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **not for B10**; required from B11 | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
-| `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Its presence at function runtime is **not yet verified**: check it with the readiness check (below); without it a calculation fails explicitly |
+| `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Present at function runtime on a Preview deployment (2026-12-15, worker Preview check below); confirm it on Production with the readiness check (step 4); without it a calculation fails explicitly |
 | `SPEICHERWERT_SIMULATION_BUILD_ID` | **do not set** on Vercel (ignored there) | local runs only (`next dev`, local production build): names the simulation build; change it whenever the code or build changes, otherwise a pending job could be continued by different code |
 
 On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
@@ -123,14 +123,25 @@ stays disabled until step 5.
    step 1 or 2 is incomplete. A second deployment must report a different id.
 5. Only then set `SPEICHERWERT_CALCULATION_ENABLED=1` (separate approval).
 
-**Still open before step 5: Vercel Preview check of the worker.** On a
-Preview deployment with the flag set only for Preview (separate approval):
-run one combined storage-first job and check in the function log
-`[speicherwert] block worker {"event":"start",…}` followed by `"done"` with
-the block time for every window, no `"failed"`, and that page and progress
-requests to the same deployment are answered while a block runs. Local
-production builds were checked (`docs/internal/speicherwert-model.md` §8e);
-memory and timing inside a Vercel function with a worker thread are not.
+**Vercel Preview check of the worker: done (2026-12-15).** Database-free
+bench branch `bench/speicherwert-worker` (`4056182` on top of `33a5f15`, not
+for merge): the real `runNextJobBlock` with `processWorkerBlockComputer()`
+against an in-memory stand-in for the block RPCs and the B7 combined
+storage-first fixture, on Preview deployment `dpl_2gbzW76U…` (deleted after
+the check). Default build: `npm run build` ran `build-block-worker` before
+`next build`; the function had `block-worker.21ac67a6.mjs`. Years 1–5 and
+11–15: worker start → done once per call, 73.6–77.0 s per block (1 vCPU Xeon
+2.5 GHz; the inline path took 80.2 s on the same instance, B7 measured
+≈ 50 s on a 2.9 GHz host), RSS of main + worker ≤ 605 MiB, cgroup peak
+≤ 633 MiB of 2 GiB, validation passed (2100 rows), parity with the B7 Vercel
+ledger within 1e-6 kWh (max 3.6e-12 kWh). During every block the busy
+instance answered lightweight requests (58/58 HTTP 200, median ≈ 0.4 s from
+Germany, the same as an idle instance; main-thread event-loop delay ≤ 59 ms).
+Runtime build id `vercel:dpl_2gbzW76U…:node-v24.24.0-x64` matched the
+deployment. Report and data: `research/speicherwert-benchmark/vercel-worker/`.
+Not covered there (database-free): the real database round trip, the
+flag-on user flow and a worker crash on Vercel — these are checked with
+steps 1–5 above.
 
 The readiness check runs inside the deployment when the start page `/` is
 rendered (also while the flag is unset; nothing is shown, only logged) and on

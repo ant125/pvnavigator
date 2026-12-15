@@ -56,6 +56,8 @@ next-env.d.ts
 
 # Research raw datasets (local only; never commit)
 research/**/raw/*
+# Speicherwert worker benchmark: raw ledger payloads stay local (~2 MB)
+research/speicherwert-benchmark/vercel-worker/payloads/
 !research/**/raw/.gitkeep
 research/**/.DS_Store
 research/**/*.hdf5
