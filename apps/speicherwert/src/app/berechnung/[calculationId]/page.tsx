@@ -12,6 +12,7 @@ import { FLOW_MESSAGES } from "@/calculation/messages";
 import { PRICE_QUERY, validatePrices } from "@/calculation/prices";
 import { getServerUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { ReportTitle } from "@/report/ReportTitle";
 import { isCalculationEnabled } from "@/server/config";
 import { loadSourceRow } from "@/server/flow";
 import { serverReadiness } from "@/server/readiness";
@@ -26,11 +27,8 @@ export const dynamic = "force-dynamic";
 
 function PageHeader() {
   return (
-    <div className="mb-title-section-gap min-w-0">
-      <h1 className="text-[1.875rem] font-bold leading-none tracking-[-0.035em] text-ink sm:text-[2.375rem] lg:text-[2.875rem]">
-        Ihr Speichernutzen
-      </h1>
-      <p className="mt-1.5 text-[1.125rem] leading-[1.45] text-ink-secondary">Finanzielle Analyse</p>
+    <div className="mb-title-section-gap sm:mb-6">
+      <ReportTitle />
     </div>
   );
 }
@@ -60,7 +58,7 @@ export default async function BerechnungPage({
   const user = await getServerUser();
   if (!user) {
     return (
-      <div className="min-w-0 px-layout-gap pb-10 pt-5">
+      <div className="min-w-0 px-layout-gap pb-10 pt-5 sm:pt-7">
         <PageHeader />
         <Message>
           <p>{FLOW_MESSAGES.unauthenticated}</p>
@@ -77,7 +75,7 @@ export default async function BerechnungPage({
   const readiness = await serverReadiness();
   if (!readiness.ready) {
     return (
-      <div className="min-w-0 px-layout-gap pb-10 pt-5">
+      <div className="min-w-0 px-layout-gap pb-10 pt-5 sm:pt-7">
         <PageHeader />
         <Message>
           <p>{FLOW_MESSAGES.unavailable}</p>
@@ -104,7 +102,7 @@ export default async function BerechnungPage({
   const parsed = validatePrices(initialFields);
 
   return (
-    <div className="min-w-0 px-layout-gap pb-3 pt-5">
+    <div className="min-w-0 px-layout-gap pb-3 pt-5 sm:pt-7">
       <PageHeader />
       <CalculationFlow
         calculationId={row.id}

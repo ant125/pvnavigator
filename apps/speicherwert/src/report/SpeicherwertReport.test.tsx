@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { formatNumberDe } from "./format";
+import { formatEurSigned } from "./format";
 import { defaultScenario } from "./model";
 import { loadSampleReport } from "./sample";
 import { SpeicherwertReport } from "./SpeicherwertReport";
@@ -22,10 +22,11 @@ describe("SpeicherwertReport (sample data)", () => {
   });
 
   it("leads with the 10- and 15-year benefit of the planning size at the default 2 %", () => {
-    expect(html).toContain("Nutzen nach 10 Jahren");
-    expect(html).toContain("Nutzen nach 15 Jahren");
-    expect(html).toContain(`>${formatNumberDe(planning.after10Years.benefitEur)}<`);
-    expect(html).toContain(`>${formatNumberDe(planning.after15Years.benefitEur)}<`);
+    const cells = [...html.matchAll(/sw-overview-label">([^<]+)<\/p><p class="sw-overview-value[^"]*">([^<]+)</g)];
+    expect(cells.map((m) => [m[1], m[2]])).toEqual([
+      ["Nach 10 Jahren", formatEurSigned(planning.after10Years.benefitEur)],
+      ["Nach 15 Jahren", formatEurSigned(planning.after15Years.benefitEur)],
+    ]);
     expect(html).toMatch(/aria-checked="true"[^>]*>2 %</);
   });
 
@@ -49,9 +50,13 @@ describe("SpeicherwertReport (sample data)", () => {
     expect(html).not.toMatch(/Speichergrenze/); // brand spelling only in capitals
   });
 
-  it("gives the 10- and 15-year totals the same style", () => {
-    const values = [...html.matchAll(/<span class="([^"]*sw-result-value[^"]*)">/g)].map((m) => m[1]);
-    expect(values).toEqual(["sw-result-value", "sw-result-value"]);
+  it("gives the 10- and 15-year totals the same type style, with the accent on year 15 only", () => {
+    const values = [...html.matchAll(/<p class="(sw-overview-value[^"]*)">/g)].map((m) => m[1]);
+    expect(values).toEqual(["sw-overview-value", "sw-overview-value text-accent-text"]);
+  });
+
+  it("marks the planning size below the capacity controls", () => {
+    expect(html).toContain('<p class="sw-capacity-note">Planungsgröße aus SPEICHERGRENZE</p>');
   });
 
   it("separates modelled mid-year capacity (71 %) from extrapolated end-of-year capacity (70 %)", () => {

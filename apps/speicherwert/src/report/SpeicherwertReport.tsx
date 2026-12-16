@@ -205,14 +205,14 @@ function GrowthSelector({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="min-w-0">
-      <p className="text-xs font-semibold text-ink" id="growth-label">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <p className="text-sm text-ink-secondary" id="growth-label">
         Strompreisanstieg pro Jahr
       </p>
       <div
         role="radiogroup"
         aria-labelledby="growth-label"
-        className="mt-1.5 inline-flex rounded-sm border border-line bg-surface-muted p-1"
+        className="inline-flex gap-1 border border-accent/30 bg-accent-soft p-1"
       >
         {scenariosAscending(report).map((scenario) => {
           const active = scenario.id === value;
@@ -224,10 +224,8 @@ function GrowthSelector({
               aria-checked={active}
               onMouseDown={suppressPointerFocus}
               onClick={() => onChange(scenario.id)}
-              className={`min-h-10 min-w-16 rounded-sm px-3 text-sm tabular-nums transition-colors ${
-                active
-                  ? "border border-line-strong bg-field font-semibold text-ink shadow-sm"
-                  : "border border-transparent text-ink-secondary hover:text-ink"
+              className={`min-h-10 min-w-[3.75rem] px-3.5 text-base tabular-nums transition-colors ${
+                active ? "bg-accent font-semibold text-white" : "text-ink hover:bg-field"
               }`}
             >
               {formatPct(scenario.annualGrowthPct)}
@@ -235,13 +233,15 @@ function GrowthSelector({
           );
         })}
       </div>
-      <p className="mt-1 text-xs text-ink-muted">
-        Standard: {formatPct(defaultScenario(report).annualGrowthPct)} · Szenarien, keine Prognose
-      </p>
     </div>
   );
 }
 
+/**
+ * Selected capacity between − and + steps. The large figure is also the
+ * select: the native control lies transparently on top of it, so a size can
+ * still be chosen directly and by keyboard.
+ */
 function CapacitySelector({
   capacities,
   value,
@@ -254,17 +254,15 @@ function CapacitySelector({
   onChange: (capacityKwh: number) => void;
 }) {
   const index = capacities.indexOf(value);
-  const stepButton =
-    "inline-flex min-h-10 w-10 items-center justify-center border border-field-border bg-field text-lg text-ink hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40";
   return (
-    <div className="min-w-0">
-      <label htmlFor="capacity-select" className="text-xs font-semibold text-ink">
-        Speichergröße
+    <div className="sw-overview-cell">
+      <label htmlFor="capacity-select" className="sw-overview-label">
+        Nutzbare Kapazität
       </label>
-      <div className="mt-1.5 flex items-stretch">
+      <div className="sw-capacity-controls">
         <button
           type="button"
-          className={`${stepButton} rounded-l-sm`}
+          className="sw-capacity-step"
           aria-label="Kleinere Speichergröße"
           disabled={index <= 0}
           onMouseDown={suppressPointerFocus}
@@ -272,22 +270,27 @@ function CapacitySelector({
         >
           −
         </button>
-        <select
-          id="capacity-select"
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
-          className="min-h-10 min-w-0 border-y border-field-border bg-field px-3 font-mono text-sm tabular-nums text-ink"
-        >
-          {capacities.map((capacity) => (
-            <option key={capacity} value={capacity}>
-              {formatKwh(capacity)}
-              {capacity === planningCapacityKwh ? " · Planungsgröße" : ""}
-            </option>
-          ))}
-        </select>
+        <span className="sw-capacity-figure">
+          <span className="sw-capacity-value" aria-hidden>
+            {formatKwh(value)}
+          </span>
+          <select
+            id="capacity-select"
+            value={value}
+            onChange={(event) => onChange(Number(event.target.value))}
+            className="sw-capacity-select"
+          >
+            {capacities.map((capacity) => (
+              <option key={capacity} value={capacity}>
+                {formatKwh(capacity)}
+                {capacity === planningCapacityKwh ? " · Planungsgröße" : ""}
+              </option>
+            ))}
+          </select>
+        </span>
         <button
           type="button"
-          className={`${stepButton} rounded-r-sm`}
+          className="sw-capacity-step"
           aria-label="Größere Speichergröße"
           disabled={index >= capacities.length - 1}
           onMouseDown={suppressPointerFocus}
@@ -296,7 +299,12 @@ function CapacitySelector({
           +
         </button>
       </div>
-      <p className="mt-1 text-xs text-ink-muted">Nutzbare Kapazität beim Kauf</p>
+      {/* The line keeps its height, so stepping past the planning size moves nothing. */}
+      {planningCapacityKwh !== null ? (
+        <p className="sw-capacity-note">
+          {value === planningCapacityKwh ? "Planungsgröße aus SPEICHERGRENZE" : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -307,20 +315,18 @@ function Chapter({
   id,
   eyebrow,
   title,
-  first = false,
   children,
 }: {
   id: string;
   eyebrow: string;
-  title?: string;
-  first?: boolean;
+  title: string;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className={`sw-result-anchor min-w-0 max-w-full ${first ? "" : CHAPTER_RULE}`}>
+    <section id={id} className={`sw-result-anchor min-w-0 max-w-full ${CHAPTER_RULE}`}>
       <p className={CHAPTER_EYEBROW}>{eyebrow}</p>
-      {title ? <h2 className={`mt-2 ${CHAPTER_TITLE}`}>{title}</h2> : null}
-      <div className={title ? "mt-[1.125rem]" : "mt-4"}>{children}</div>
+      <h2 className={`mt-2 ${CHAPTER_TITLE}`}>{title}</h2>
+      <div className="mt-[1.125rem]">{children}</div>
     </section>
   );
 }
@@ -411,62 +417,59 @@ export function ReportResult({ report }: { report: Report }) {
       <ResultNavigation />
 
       <div className="sw-report min-w-0 w-full bg-surface p-5 sm:p-6 lg:pb-3">
-        <Chapter id={RESULT_SECTIONS[0].id} eyebrow="Überblick" first>
-          <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
-            <CapacitySelector
-              capacities={capacities}
-              value={capacityKwh}
-              planningCapacityKwh={planning}
-              onChange={setCapacityKwh}
-            />
+        <section id={RESULT_SECTIONS[0].id} className="sw-result-anchor min-w-0 max-w-full">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
+            <p className="font-mono text-xs font-semibold uppercase leading-snug tracking-[0.2em] text-accent-text sm:text-sm sm:tracking-[0.22em]">
+              Kumulierter Speichernutzen
+            </p>
             <GrowthSelector report={report} value={scenario.id} onChange={setScenarioId} />
           </div>
 
-          <div className="sw-result-pair mt-6 max-w-reading">
-            <div className="sw-result-pair-grid">
-              <div className="sw-result-col">
-                <p className="sw-result-figure">
-                  <span className="sw-result-value">
-                    {formatNumberDe(selected.after10Years.benefitEur)}
-                  </span>
-                  <span className="sw-result-unit">€</span>
-                </p>
-                <p className="sw-result-title">Nutzen nach 10 Jahren</p>
-                <p className="sw-result-caption">
-                  Nutzbare Kapazität im 10. Jahr: im Mittel {formatPct(year10.usableCapacityPct, 0)},
-                  am Jahresende {formatPct(year10.usableCapacityEndOfYearPct, 0)} der Kaufkapazität.
-                </p>
+          <div className="sw-overview mt-[1.125rem]">
+            <div className="sw-overview-grid">
+              <CapacitySelector
+                capacities={capacities}
+                value={capacityKwh}
+                planningCapacityKwh={planning}
+                onChange={setCapacityKwh}
+              />
+              <div className="sw-overview-cell">
+                <p className="sw-overview-label">Nach 10 Jahren</p>
+                <p className="sw-overview-value">{formatEurSigned(selected.after10Years.benefitEur)}</p>
               </div>
-              <div className="sw-result-col sw-result-divided">
-                <p className="sw-result-figure">
-                  <span className="sw-result-value">
-                    {formatNumberDe(selected.after15Years.benefitEur)}
-                  </span>
-                  <span className="sw-result-unit">€</span>
-                </p>
-                <p className="sw-result-title">Nutzen nach 15 Jahren</p>
-                <p className="sw-result-caption">
-                  Nutzbare Kapazität im 15. Jahr: im Mittel {formatPct(year15.usableCapacityPct, 0)},
-                  am Jahresende {formatPct(year15.usableCapacityEndOfYearPct, 0)}. Jahre 11–15 sind
-                  fortgeschrieben.
+              <div className="sw-overview-cell">
+                <p className="sw-overview-label">Nach 15 Jahren</p>
+                <p className="sw-overview-value text-accent-text">
+                  {formatEurSigned(selected.after15Years.benefitEur)}
                 </p>
               </div>
             </div>
-            <p className={`mt-4 ${BODY}`}>
+          </div>
+
+          <div className="mt-[1.125rem] max-w-reading">
+            <p className={BODY}>
               Kumulierter finanzieller Nutzen eines Speichers mit{" "}
-              <span className="font-semibold text-ink">{formatKwh(capacityKwh)}</span> gegenüber
-              derselben PV-Anlage ohne Speicher, bei {growthLabel} Strompreisanstieg pro Jahr.
+              <span className="font-semibold text-ink">{formatKwh(capacityKwh)}</span> nutzbarer
+              Kapazität beim Kauf gegenüber derselben PV-Anlage ohne Speicher, bei {growthLabel}{" "}
+              Strompreisanstieg pro Jahr.
+            </p>
+            <p className={`mt-2 ${NOTE}`}>
+              Nutzbare Kapazität im 10. Jahr: im Mittel {formatPct(year10.usableCapacityPct, 0)}, am
+              Jahresende {formatPct(year10.usableCapacityEndOfYearPct, 0)} der Kaufkapazität; im 15.
+              Jahr: im Mittel {formatPct(year15.usableCapacityPct, 0)}, am Jahresende{" "}
+              {formatPct(year15.usableCapacityEndOfYearPct, 0)}. Jahre 11–15 sind fortgeschrieben.
             </p>
             <p className={`mt-2 ${NOTE}`}>
               Anschaffungs- und Installationskosten sind nicht abgezogen. Grundlage sind{" "}
               {weather.count} historische Wetterjahre ({weather.first}–{weather.last}) in
-              15-Minuten-Schritten.
+              15-Minuten-Schritten. Strompreisanstieg: Standard{" "}
+              {formatPct(defaultScenario(report).annualGrowthPct)}; Szenarien, keine Prognose.
             </p>
             {reserveCoverage ? (
               <ReserveCoverageNote coverage={reserveCoverage} reserveKwh={report.source.backupReserveKwh} />
             ) : null}
           </div>
-        </Chapter>
+        </section>
 
         <Chapter id={RESULT_SECTIONS[1].id} eyebrow="Speichergröße" title="Nutzen nach Speichergröße">
           <BenefitChart

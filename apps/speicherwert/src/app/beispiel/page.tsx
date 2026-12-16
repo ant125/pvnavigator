@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ReportTitle } from "@/report/ReportTitle";
 import { loadSampleReport } from "@/report/sample";
 import { isSampleReportEnabled } from "@/report/sampleRoute";
 import { SpeicherwertReport } from "@/report/SpeicherwertReport";
@@ -22,16 +23,9 @@ export default function BeispielPage() {
   if (!isSampleReportEnabled()) notFound();
   const report = loadSampleReport();
   return (
-    <div className="min-w-0 px-layout-gap pb-3 pt-5">
-      <div className="mb-title-section-gap flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
-        <div className="min-w-0">
-          <h1 className="text-[1.875rem] font-bold leading-none tracking-[-0.035em] text-ink sm:text-[2.375rem] lg:text-[2.875rem]">
-            Ihr Speichernutzen
-          </h1>
-          <p className="mt-1.5 text-[1.125rem] leading-[1.45] text-ink-secondary">
-            Finanzielle Analyse
-          </p>
-        </div>
+    <div className="min-w-0 px-layout-gap pb-3 pt-5 sm:pt-7">
+      <div className="mb-title-section-gap flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 sm:mb-6">
+        <ReportTitle />
         <p className="flex items-center gap-2" role="status">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
           <span className="text-base font-semibold leading-[1.45] text-ink">Beispieldaten</span>
