@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { BUTTON, SECONDARY_BUTTON } from "@/components/ui";
 import type { SourceSummary, SpeicherwertReport } from "@/report/model";
 import { ReportResult, SourcePanel } from "@/report/SpeicherwertReport";
 import { Workspace } from "@/report/Workspace";
@@ -25,17 +26,13 @@ type Phase =
   | { kind: "report"; report: SpeicherwertReport; jobId: string }
   | { kind: "restart-required"; message: string }
   | { kind: "recalculation-required"; message: string }
-  | { kind: "error"; message: string; previous: SpeicherwertReport | null };
+  | { kind: "error"; message: string; signInRequired: boolean; previous: SpeicherwertReport | null };
 
 const PANEL = "rounded-none border border-line-soft bg-surface";
 const PANEL_HEAD =
   "flex min-w-0 items-center justify-between gap-x-3 border-b border-line-soft bg-surface-muted/30 px-panel-padding-x py-1.5";
 const FIELD =
   "mt-1 min-h-10 w-full rounded-sm border border-field-border bg-field px-3 font-mono text-sm tabular-nums text-ink";
-const BUTTON =
-  "inline-flex min-h-10 items-center justify-center rounded-sm bg-accent px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50";
-const SECONDARY_BUTTON =
-  "inline-flex min-h-10 items-center justify-center rounded-sm border border-line bg-surface px-4 text-sm font-semibold text-ink";
 const BODY = "text-sm leading-[1.45] text-ink-secondary";
 
 function formatCtInput(value: number): string {
@@ -138,6 +135,7 @@ export function CalculationFlow({
   initialPrices,
   initialFields,
   speicherGrenzeUrl,
+  signInUrl,
 }: {
   calculationId: string;
   source: SourceSummary;
@@ -145,6 +143,8 @@ export function CalculationFlow({
   initialPrices: PriceInput | null;
   initialFields: { importCtPerKwh: string; feedInCtPerKwh: string };
   speicherGrenzeUrl: string;
+  /** Hub sign-in that returns to this calculation (session expired while the page was open). */
+  signInUrl: string;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [fields, setFields] = useState(initialFields);
@@ -208,7 +208,7 @@ export function CalculationFlow({
             setPhase({ kind: "recalculation-required", message: outcome.message });
             break;
           case "error":
-            setPhase({ kind: "error", message: outcome.message, previous });
+            setPhase({ kind: "error", message: outcome.message, signInRequired: outcome.signInRequired === true, previous });
             break;
         }
       });
@@ -367,7 +367,14 @@ export function CalculationFlow({
       );
       break;
     case "error":
-      result = (
+      result = phase.signInRequired ? (
+        <Notice title="Bitte melden Sie sich erneut an">
+          <p>Ihre Sitzung ist abgelaufen. Nach der Anmeldung kehren Sie zu dieser Berechnung zurück.</p>
+          <a className={BUTTON} href={signInUrl}>
+            Anmelden
+          </a>
+        </Notice>
+      ) : (
         <Notice title={FLOW_MESSAGES.failed}>
           <p>{phase.message}</p>
           <button type="button" className={BUTTON} onClick={restart}>
@@ -378,5 +385,13 @@ export function CalculationFlow({
       break;
   }
 
-  return <Workspace inputs={inputs} result={result} />;
+  // Below `lg` the price fields stay on screen until a calculation starts. With prices
+  // from the URL it starts on load, so the form must not flash up first.
+  return (
+    <Workspace
+      inputs={inputs}
+      result={result}
+      inputsFirst={phase.kind === "idle" && initialPrices === null}
+    />
+  );
 }

@@ -77,12 +77,14 @@ import {
   wwOverviewSentence,
 } from "@/lib/robustnessReportCopy";
 import { PdfDownloadButton } from "./PdfDownloadButton";
+import { SpeicherwertAction } from "./SpeicherwertAction";
 import {
   RobustnessPendingPanel,
   type RobustnessPendingProgress,
 } from "../calculate/RobustnessPendingPanel";
 import { type ReportAccessKind } from "@pv-access/core";
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
+import type { SpeicherwertSourceStatus } from "@/lib/speicherwertSource";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import EnergyDemo from "@/app/home-demo/EnergyDemo";
@@ -283,6 +285,8 @@ export type SpeicherReportViewProps = {
   savedAt?: string | null;
   batteryModelVersion?: string | null;
   pdfCalculationId?: string | null;
+  /** Whether SPEICHERWERT can use this saved calculation; a new one is `usable`. */
+  speicherwertSource?: SpeicherwertSourceStatus;
   /**
    * Stored when the report was saved. It no longer changes the report:
    * every PDF is free for private and commercial use.
@@ -333,6 +337,7 @@ export function SpeicherReportView({
   savedAt = null,
   batteryModelVersion = null,
   pdfCalculationId = null,
+  speicherwertSource = "usable",
   bodyClassName,
   bodyHidden = false,
   mastheadRef,
@@ -1926,6 +1931,16 @@ export function SpeicherReportView({
             <div className={bodyClassName} aria-hidden={bodyHidden || undefined}>
               {chapters}
             </div>
+            {/* Edited inputs: the saved calculation no longer matches them, so no handoff. */}
+            {bodyHidden ? null : (
+              <div className="mt-8 empty:hidden">
+                <SpeicherwertAction
+                  calculationId={pdfCalculationId}
+                  sourceStatus={speicherwertSource}
+                  robustnessPending={robustnessPending}
+                />
+              </div>
+            )}
             <div className="mt-8 flex min-w-0 flex-col gap-2">
               <PdfDownloadButton
                 calculationId={pdfCalculationId}

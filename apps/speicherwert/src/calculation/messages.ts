@@ -4,6 +4,10 @@ export const FLOW_MESSAGES = {
   unavailable: "Die Berechnung ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut.",
   unauthenticated: "Bitte melden Sie sich an, um den Speicherwert zu berechnen.",
   notFound: "Die SPEICHERGRENZE-Berechnung wurde nicht gefunden.",
+  sourceCheckFailed:
+    "Es konnte gerade nicht geprüft werden, ob diese Berechnung verwendet werden kann. Das liegt nicht an Ihrer Berechnung. Bitte versuchen Sie es erneut.",
+  sourceInvalid:
+    "Die gespeicherten Daten dieser Berechnung sind widersprüchlich. Sie kann für den Speicherwert nicht verwendet werden.",
   invalidRequest: "Ungültige Anfrage.",
   failed: "Bei der Berechnung ist ein Fehler aufgetreten.",
   network: "Die Verbindung zum Server ist unterbrochen.",

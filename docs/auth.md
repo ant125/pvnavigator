@@ -25,7 +25,7 @@ handoff, or a service-specific Auth project.
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
 | `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
-| `speicherwert.pvnavigator.de` (B10 placeholder deployed; live Hub auth round trip pending until the production Hub contains the `speicherwert` alias) | Financial storage benefit (`apps/speicherwert`, skeleton) | Session reader; login alias `next=speicherwert`, logout `returnTo=speicherwert` |
+| `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (start page) and `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation), logout `returnTo=speicherwert` |
 
 ## Future services
 
@@ -67,6 +67,13 @@ https://pvnavigator.de/anmelden?next=speicher-calculate
 
 Approved `next` aliases map to a fixed product URL. Arbitrary external URLs
 are rejected.
+
+Two aliases carry an id: `speicher-result:<uuid>` and
+`speicherwert-calculation:<uuid>`. The Hub accepts only a well-formed UUID after
+the fixed prefix and builds the URL itself; anything else falls back to the
+default target. The id grants nothing: the target app reads the calculation
+through the user's own session (RLS). Known limit: a new account that has to
+confirm its e-mail address loses the return target.
 
 ## One authentication flow
 

@@ -42,7 +42,8 @@ export type FlowOutcome =
   | { kind: "report"; report: SpeicherwertReport; jobId: string }
   | { kind: "restart-required"; message: string }
   | { kind: "recalculation-required"; message: string }
-  | { kind: "error"; message: string };
+  /** `signInRequired`: the session expired; only a new sign-in helps. */
+  | { kind: "error"; message: string; signInRequired?: boolean };
 
 /** Waits before the 1st, 2nd and 3rd retry of a transient failure (network, 5xx). */
 export const TRANSIENT_RETRY_SECONDS = [3, 6, 12] as const;
@@ -95,7 +96,11 @@ export type RunCalculationArgs = {
   sleep?: (seconds: number, signal: AbortSignal) => Promise<void>;
 };
 
-type PostResult<T> = { ok: true; data: T } | { ok: false; message: string };
+type PostFailure = { ok: false; message: string; signInRequired?: boolean };
+type PostResult<T> = { ok: true; data: T } | PostFailure;
+
+const errorOutcome = ({ message, signInRequired }: PostFailure): FlowOutcome =>
+  signInRequired ? { kind: "error", message, signInRequired } : { kind: "error", message };
 
 export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutcome> {
   const fetchImpl = args.fetchImpl ?? fetch;
@@ -119,6 +124,7 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
         const json = (await response.json().catch(() => null)) as { message?: unknown } | null;
         if (response.ok && json) return { ok: true, data: json as T };
         message = typeof json?.message === "string" ? json.message : FLOW_MESSAGES.failed;
+        if (status === 401) return { ok: false, message, signInRequired: true };
         if (!TRANSIENT_STATUS.has(status)) return { ok: false, message };
       } catch (caught) {
         if (signal.aborted) throw new Aborted();
@@ -135,7 +141,7 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
     let jobId = args.jobId;
     if (!jobId) {
       const started = await post<StartResponse>("/api/jobs", { calculationId: args.calculationId });
-      if (!started.ok) return { kind: "error", message: started.message };
+      if (!started.ok) return errorOutcome(started);
       if (started.data.status === "recalculation-required") {
         return { kind: "recalculation-required", message: started.data.message };
       }
@@ -145,7 +151,7 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
       let busyWaits = 0;
       while (!progress.complete) {
         const block = await post<BlockResponse>(`/api/jobs/${jobId}/block`, {});
-        if (!block.ok) return { kind: "error", message: block.message };
+        if (!block.ok) return errorOutcome(block);
         const answer = block.data;
         if (answer.status === "restart-required") return { kind: "restart-required", message: answer.message };
         if (answer.status === "busy") {
@@ -158,7 +164,7 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
           // request answers only when its own block ends, so refresh the
           // stored progress first (same job, read only).
           const fresh: PostResult<ProgressResponse> = await post<ProgressResponse>(`/api/jobs/${jobId}/progress`, {});
-          if (!fresh.ok) return { kind: "error", message: fresh.message };
+          if (!fresh.ok) return errorOutcome(fresh);
           if (fresh.data.progress.jobId !== jobId) return { kind: "error", message: FLOW_MESSAGES.failed };
           progress = fresh.data.progress;
           onEvent({ kind: "progress", progress });
@@ -171,7 +177,7 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
     }
     onEvent({ kind: "pricing" });
     const priced = await post<PriceResponse>(`/api/jobs/${jobId}/pricing`, args.prices);
-    if (!priced.ok) return { kind: "error", message: priced.message };
+    if (!priced.ok) return errorOutcome(priced);
     return { kind: "report", report: priced.data.report, jobId };
   } catch (caught) {
     if (caught instanceof Aborted || signal.aborted) return { kind: "error", message: "aborted" };

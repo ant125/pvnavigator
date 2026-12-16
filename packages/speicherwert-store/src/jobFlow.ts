@@ -228,6 +228,83 @@ export async function checkSourceProvenance(
   return { status, mismatched };
 }
 
+/** Reason why this provenance status needs a new calculation, or null when it is valid. */
+function provenanceRecalculationReason(status: SourceProvenanceStatus["status"]): RecalculationRequiredReason | null {
+  if (status === "valid") return null;
+  return status === "missing" ? "source-provenance-missing" : "source-provenance-mismatch";
+}
+
+/** Fields of a stored calculation the reuse policy reads (the snapshot may be reduced to them). */
+export type AssessableSource = Pick<
+  SourceCalculationRow,
+  "id" | "input" | "result_snapshot" | "result_schema_version" | "battery_model_version"
+>;
+
+export type SourceAssessment =
+  | { status: "usable" }
+  /** Definitive: this stored calculation can never be used, a new one is needed. */
+  | { status: "recalculation-required"; reason: RecalculationRequiredReason }
+  /** The stored data contradict themselves (not a version question). */
+  | { status: "invalid"; message: string }
+  /** The check itself did not succeed; it says nothing about the calculation and can be repeated. */
+  | { status: "check-failed"; code: string };
+
+/** Upper bound of `check_speicherwert_sources` (migration 20261216120000). */
+export const MAX_SOURCE_BATCH = 50;
+
+/**
+ * Which stored calculations a job could be created from, for display before
+ * the job exists. Same rules as {@link createSpeicherwertJob}, which stays
+ * authoritative. At most one database request for all rows: versions are
+ * judged from the rows themselves, provenance and PV presence of the rest
+ * come from one batched read. Never throws for a failed check; those rows
+ * are `check-failed`, never `recalculation-required`.
+ */
+export async function assessSourceCalculations(
+  writer: TrustedWriter,
+  sources: readonly AssessableSource[],
+): Promise<Map<string, SourceAssessment>> {
+  if (sources.length > MAX_SOURCE_BATCH) fail("SOURCE_BATCH", `More than ${MAX_SOURCE_BATCH} sources`);
+  const result = new Map<string, SourceAssessment>();
+  /** Rows the database has to judge, with the error of unreadable metadata if any. */
+  const open = new Map<string, string | null>();
+  for (const source of sources) {
+    try {
+      const reuse = assessSourceReuseV1(source);
+      if (reuse.status === "reusable") open.set(source.id, null);
+      else result.set(source.id, { status: "recalculation-required", reason: reuse.reason });
+    } catch (caught) {
+      open.set(source.id, caught instanceof Error ? caught.message : String(caught));
+    }
+  }
+  if (open.size === 0) return result;
+
+  let checks: Map<string, { status?: unknown; pv_weather_stored?: unknown }>;
+  try {
+    const data = await callWrite(writer, "check_speicherwert_sources", { p_calculation_ids: [...open.keys()] });
+    if (!Array.isArray(data)) fail("PROVENANCE", "Unexpected answer of the source check");
+    checks = new Map(data.map((item) => [String(item?.calculation_id), item]));
+  } catch (caught) {
+    const code = caught instanceof SpeicherwertStoreError ? caught.code : "PVN_SPEICHERWERT_RPC";
+    for (const id of open.keys()) result.set(id, { status: "check-failed", code });
+    return result;
+  }
+  for (const [id, unreadable] of open) {
+    const check = checks.get(id);
+    const status = check?.status;
+    if ((status !== "valid" && status !== "missing" && status !== "mismatch") || typeof check?.pv_weather_stored !== "boolean") {
+      result.set(id, { status: "check-failed", code: "PVN_SPEICHERWERT_SOURCE_UNCHECKED" });
+      continue;
+    }
+    const reason = provenanceRecalculationReason(status);
+    if (reason) result.set(id, { status: "recalculation-required", reason });
+    else if (unreadable !== null) result.set(id, { status: "invalid", message: unreadable });
+    else if (!check.pv_weather_stored) result.set(id, { status: "recalculation-required", reason: "source-pv-missing" });
+    else result.set(id, { status: "usable" });
+  }
+  return result;
+}
+
 /**
  * `source` is read by the caller with the user's session (RLS). The source
  * provenance is checked first: without a valid server-written record the
@@ -247,8 +324,8 @@ export async function createSpeicherwertJob(
     message: RECALCULATION_REQUIRED_MESSAGE,
   });
   const provenance = await checkSourceProvenance(ctx.writer, source.id);
-  if (provenance.status === "missing") return recalculation("source-provenance-missing");
-  if (provenance.status !== "valid") return recalculation("source-provenance-mismatch");
+  const provenanceReason = provenanceRecalculationReason(provenance.status);
+  if (provenanceReason) return recalculation(provenanceReason);
   const assessment = assessSourceReuseV1(source);
   if (assessment.status !== "reusable") return recalculation(assessment.reason);
   const pvRow = await loadSourcePvRow(ctx.reader, source.id);

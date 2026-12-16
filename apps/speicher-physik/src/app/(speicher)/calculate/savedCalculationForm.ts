@@ -2,6 +2,7 @@ import type { ReportAccessKind } from "@pv-access/core";
 
 import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculation";
 import type { SizingMethodology } from "@/lib/speicherRecommendation";
+import type { SpeicherwertSourceStatus } from "@/lib/speicherwertSource";
 import type { ReportHeatPumpCitation } from "@/lib/reportMethodologySources";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
@@ -66,6 +67,8 @@ export type SavedCalculationView = {
   sizingMethodology: SizingMethodology;
   dayProfiles?: TechnicalDayProfiles | null;
   householdLoadPipeline?: HouseholdLoadPipeline | null;
+  /** Whether SPEICHERWERT can use this saved calculation. */
+  speicherwertSource: SpeicherwertSourceStatus;
   hydrated: HydratedSavedInputs;
 };
 

@@ -12,6 +12,7 @@ import {
   resolveHistoricalSpeicherReport,
   type CalculationHistoryRow,
 } from "@/lib/historicalSpeicherReport";
+import { speicherwertSourceStatus } from "@/lib/speicherwertSource";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -125,6 +126,12 @@ export default async function HistoricalSpeicherResultPage({
   }
 
   const { report } = outcome;
+  const row = data as unknown as CalculationHistoryRow;
+  const speicherwertSource = await speicherwertSourceStatus({
+    userId: user.id,
+    calculationId: report.id,
+    row,
+  });
 
   return (
     <SpeicherCalculatePage
@@ -147,6 +154,7 @@ export default async function HistoricalSpeicherResultPage({
         sizingMethodology: report.sizingMethodology,
         dayProfiles: report.dayProfiles ?? null,
         householdLoadPipeline: report.householdLoadPipeline,
+        speicherwertSource,
         hydrated: hydrateSavedCalculationInput(
           isRecord(data?.input) ? data.input : null
         ),

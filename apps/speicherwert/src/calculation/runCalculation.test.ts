@@ -55,6 +55,17 @@ async function run(script: Record<string, Reply[]>, jobId: string | null = null)
   return { outcome, calls, events, sleeps };
 }
 
+describe("expired session", () => {
+  it("asks for a new sign-in at once instead of offering a useless retry", async () => {
+    const { outcome, calls, sleeps } = await run({
+      start: [{ status: 401, body: { status: "error", message: FLOW_MESSAGES.unauthenticated } }],
+    });
+    expect(outcome).toEqual({ kind: "error", message: FLOW_MESSAGES.unauthenticated, signInRequired: true });
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+});
+
 describe("block windows", () => {
   it("splits 15 operating years into 1–5, 6–10, 11–15 and finds the first incomplete one", () => {
     expect(blockWindows(progress([])).map((w) => [w[0], w.at(-1)])).toEqual([[1, 5], [6, 10], [11, 15]]);

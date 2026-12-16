@@ -301,6 +301,26 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 npm test --workspace=packages/speicherwert-store
 ```
 
+### `20261216120000_speicherwert_source_check_batch.sql`
+
+- `check_speicherwert_sources(p_user_id uuid, p_calculation_ids uuid[])`,
+  `SECURITY DEFINER`, read only, `service_role` only, at most 50 ids per call.
+  For each id that is a SPEICHERGRENZE calculation of that user it returns the
+  provenance status, the mismatched fields and whether the PV profile is stored.
+  Foreign and unknown ids are left out of the answer. No payload is returned,
+  no table or existing function changes.
+- Used by the SPEICHERWERT start page (one call for the whole list) and by the
+  check before the price form on `/berechnung/[calculationId]`.
+- Rollout: apply **before** deploying the app version that calls it. Without the
+  function that version reports „Prüfung gerade nicht möglich“ for every
+  calculation and shows no price form.
+
+```bash
+supabase migration up --local
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_source_check_batch.sql
+```
+
 ### Speicherwert production rollout order (not done)
 
 Each step needs separate approval; the calculation flow stays disabled until

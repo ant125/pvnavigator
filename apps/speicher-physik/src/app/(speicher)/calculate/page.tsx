@@ -775,6 +775,9 @@ export default function SpeicherCalculatePage({
           householdLoadPipeline={householdLoadPipeline}
           calculationDurationMs={calculationDurationMs}
           pdfCalculationId={completedCalculationId}
+          speicherwertSource={
+            saved && saved.id === completedCalculationId ? saved.speicherwertSource : "usable"
+          }
           accessKind={completedAccessTier}
           bodyClassName={
             editing

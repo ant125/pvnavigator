@@ -5,7 +5,8 @@
  * is taken from the displayed (rounded) value: a value that rounds to zero
  * keeps the default wording.
  */
-import { formatEurSigned, formatKwh } from "./format";
+import { azimuthLabelDe, formatEurSigned, formatKwh, formatNumberDe, formatWithUnit } from "./format";
+import type { SourceSummary } from "./model";
 
 export type BreakdownLine = { label: string; value: string };
 
@@ -50,4 +51,24 @@ export function formatKwhChange(changeKwh: number): string {
   const rounded = Math.round(changeKwh);
   if (rounded === 0) return formatKwh(0);
   return `${rounded > 0 ? "+" : "−"}${formatKwh(Math.abs(rounded))}`;
+}
+
+/* Facts of the source calculation (inputs column and start-page list). */
+
+export const HEAT_PUMP_LABEL: Record<NonNullable<SourceSummary["heatPump"]>["technology"], string> = {
+  luftwasser: "Luft/Wasser",
+  wasserwasser: "Wasser/Wasser",
+};
+
+export const EV_STRATEGY_LABEL: Record<NonNullable<SourceSummary["ev"]>["strategy"], string> = {
+  unmanaged: "Standardladen",
+  "pv-surplus-storage-first": "PV-Überschussladen, Heimspeicher zuerst",
+  "pv-surplus-ev-first": "PV-Überschussladen, Fahrzeug zuerst",
+};
+
+export function pvSystemLabel(source: SourceSummary): string {
+  const kwp = formatWithUnit(source.pvSystemKwP, "kWp", 1);
+  const surfaces = source.pvSurfaceCount ?? 1;
+  if (surfaces > 1) return `${kwp} · ${surfaces} Dachflächen`;
+  return `${kwp} · ${formatNumberDe(source.tiltDeg)}° · ${azimuthLabelDe(source.azimuthDeg)}`;
 }

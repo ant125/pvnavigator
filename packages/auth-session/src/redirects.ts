@@ -3,6 +3,8 @@ export const AUTH_RETURN_SPEICHER = "speicher";
 export const AUTH_NEXT_SPEICHER_RESULT_PREFIX = "speicher-result:";
 /** Post-login alias for the financial storage benefit app (apps/speicherwert). */
 export const AUTH_NEXT_SPEICHERWERT = "speicherwert";
+/** Post-login alias for tariff entry of one calculation: prefix + calculation UUID. */
+export const AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX = "speicherwert-calculation:";
 /** Post-logout alias for the financial storage benefit app. */
 export const AUTH_RETURN_SPEICHERWERT = "speicherwert";
 export const AUTH_SIGN_IN_PATH = "/auth/sign-in";
@@ -84,6 +86,28 @@ export function getHubLoginUrlForSpeicherwert(): string {
   return url.toString();
 }
 
+/**
+ * Tariff entry in SPEICHERWERT for exactly this SPEICHERGRENZE calculation.
+ * Carries the id only; ownership and compatibility are checked there.
+ */
+export function getSpeicherwertCalculationUrl(id: string): string | null {
+  const uuid = id.trim();
+  if (!isPvNavigatorUuid(uuid)) return null;
+  return `${getSpeicherwertOrigin()}/berechnung/${uuid.toLowerCase()}`;
+}
+
+/** Hub login that returns to the same SPEICHERWERT calculation. */
+export function getHubLoginUrlForSpeicherwertCalculation(id: string): string {
+  const uuid = id.trim();
+  if (!isPvNavigatorUuid(uuid)) return getHubLoginUrlForSpeicherwert();
+  const url = new URL("/anmelden", getHubOrigin());
+  url.searchParams.set(
+    "next",
+    `${AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX}${uuid.toLowerCase()}`,
+  );
+  return url.toString();
+}
+
 export function getSpeicherGrenzeCalculateUrl(): string {
   return `${getSpeicherGrenzeOrigin()}/calculate`;
 }
@@ -113,13 +137,22 @@ export function getHubLoginUrlForSpeicherResult(id: string): string {
   return url.toString();
 }
 
-function parseSpeicherResultNext(raw: unknown): string | null {
+/** `<prefix><uuid>` in canonical form, or null when the rest is not a UUID. */
+function parseIdNext(raw: unknown, prefix: string): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith(AUTH_NEXT_SPEICHER_RESULT_PREFIX)) return null;
-  const id = trimmed.slice(AUTH_NEXT_SPEICHER_RESULT_PREFIX.length);
+  if (!trimmed.startsWith(prefix)) return null;
+  const id = trimmed.slice(prefix.length);
   if (!isPvNavigatorUuid(id)) return null;
-  return `${AUTH_NEXT_SPEICHER_RESULT_PREFIX}${id.trim().toLowerCase()}`;
+  return `${prefix}${id.trim().toLowerCase()}`;
+}
+
+function parseSpeicherResultNext(raw: unknown): string | null {
+  return parseIdNext(raw, AUTH_NEXT_SPEICHER_RESULT_PREFIX);
+}
+
+function parseSpeicherwertCalculationNext(raw: unknown): string | null {
+  return parseIdNext(raw, AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX);
 }
 
 export function getHubKontoUrl(): string {
@@ -241,6 +274,11 @@ export function resolvePostLoginRedirect(raw: unknown, fallback = "/"): string {
     const id = resultNext.slice(AUTH_NEXT_SPEICHER_RESULT_PREFIX.length);
     return getSpeicherGrenzeResultUrl(id) ?? getSpeicherGrenzeCalculateUrl();
   }
+  const calculationNext = parseSpeicherwertCalculationNext(raw);
+  if (calculationNext) {
+    const id = calculationNext.slice(AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX.length);
+    return getSpeicherwertCalculationUrl(id) ?? `${getSpeicherwertOrigin()}/`;
+  }
   return sanitizeNextPath(raw, fallback);
 }
 
@@ -276,5 +314,7 @@ export function parseAuthNextParam(raw: unknown, fallback = "/"): string {
   }
   const resultNext = parseSpeicherResultNext(raw);
   if (resultNext) return resultNext;
+  const calculationNext = parseSpeicherwertCalculationNext(raw);
+  if (calculationNext) return calculationNext;
   return sanitizeNextPath(raw, fallback);
 }

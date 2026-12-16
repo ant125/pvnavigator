@@ -38,7 +38,8 @@ export async function SessionBar() {
           <span className="mx-0.5 font-normal tracking-normal text-ink-muted sm:mx-[0.3125rem]" aria-hidden>
             /
           </span>
-          <Link href="/" className={wordmarkLink}>
+          {/* No prefetch: "/" is rendered per request and checks the session. */}
+          <Link href="/" prefetch={false} className={wordmarkLink}>
             SPEICHERWERT
           </Link>
         </span>

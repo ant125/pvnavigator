@@ -57,14 +57,14 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
   `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
-- `apps/speicherwert` — financial storage benefit app. B10 placeholder deployed at
-  speicherwert.pvnavigator.de (own Vercel project, Production Branch `feat/speicherwert` for now):
-  shared-session reader and one placeholder page; no calculation. Hub auth round trip live
-  and verified (owner, 2026-12-15).
+- `apps/speicherwert` — financial storage benefit app, live at speicherwert.pvnavigator.de
+  (own Vercel project, Production Branch `feat/speicherwert` for now; status: `docs/deploy.md`).
+  Shared-session reader, sign-in on the Hub.
   User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
   data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
-  not linked). B11 calculation flow wired locally (not deployed): `/` lists the user's
-  SPEICHERGRENZE calculations, `/berechnung/[calculationId]` runs the job via `/api/jobs*`
+  not linked). B11 calculation flow: `/` is the start page (existing calculation or new
+  system; source list and check in `src/server/sourceList.ts`, needs migration
+  `20261216120000`), `/berechnung/[calculationId]` runs the job via `/api/jobs*`
   (`src/server/`, `src/calculation/`); off unless `SPEICHERWERT_CALCULATION_ENABLED=1` (404 by
   default) and refused while the server readiness check fails. The block simulation runs in a
   worker thread (`src/server/blockWorker/`, bundled by `scripts/build-block-worker.mjs` before

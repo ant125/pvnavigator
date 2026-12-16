@@ -676,6 +676,35 @@ describe("SpeicherReportView Trustpilot invitation", () => {
   });
 });
 
+describe("SpeicherReportView handoff to SPEICHERWERT", () => {
+  const ID = "68d070b0-9b45-488f-9d92-1522e91b6d01";
+  const LABEL = "Finanziellen Speichernutzen berechnen";
+  const render = (props: object) =>
+    renderToStaticMarkup(
+      <SpeicherReportView mode="live" variant="workspace" {...sharedProps} pdfCalculationId={ID} {...props} />,
+    );
+
+  it("offers it once, above the PDF, for a saved calculation", () => {
+    const html = render({});
+    expect(html.split(LABEL)).toHaveLength(2);
+    expect(html).toContain(`/berechnung/${ID}"`);
+    expect(indexOf(html, LABEL)).toBeLessThan(indexOf(html, "PDF herunterladen"));
+  });
+
+  it("hides it while edited inputs no longer match the saved calculation", () => {
+    const html = render({ bodyHidden: true });
+    expect(html).not.toContain(LABEL);
+    expect(html).toContain("PDF herunterladen");
+  });
+
+  it("does not offer it for an unsaved or outdated calculation", () => {
+    expect(render({ pdfCalculationId: null })).not.toContain(LABEL);
+    const outdated = render({ speicherwertSource: "recalculation-required" });
+    expect(outdated).not.toContain(LABEL);
+    expect(outdated).toContain("Neuberechnung nötig");
+  });
+});
+
 describe("SpeicherReportView deferred Robustheit", () => {
   it("shows progress copy while the individual report remains available", () => {
     const html = renderToStaticMarkup(

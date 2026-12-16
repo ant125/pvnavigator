@@ -78,6 +78,26 @@ describe("Hub auth routes return to the Speicherwert app", () => {
     expect(location.searchParams.get("next")).toBe("speicherwert");
   });
 
+  it("returns to the same calculation after a session expired there", async () => {
+    const id = "ab0b27a9-30a1-469c-99ca-679aa597f80f";
+    const ok = await signInPost(signInRequest(`speicherwert-calculation:${id}`));
+    expect(ok.status).toBe(303);
+    expect(ok.headers.get("location")).toBe(`${APP}/berechnung/${id}`);
+
+    signInWithPassword.mockResolvedValue({
+      error: { message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+    });
+    const failed = await signInPost(signInRequest(`speicherwert-calculation:${id}`));
+    expect(new URL(failed.headers.get("location") ?? "").searchParams.get("next")).toBe(
+      `speicherwert-calculation:${id}`,
+    );
+  });
+
+  it("does not follow anything but a calculation id behind the alias", async () => {
+    const res = await signInPost(signInRequest("speicherwert-calculation:https://evil.example"));
+    expect(res.headers.get("location")).toBe(`${HUB}/konto`);
+  });
+
   it("does not follow an absolute app URL passed as next", async () => {
     const res = await signInPost(signInRequest(`${APP}/`));
     expect(res.headers.get("location")).toBe(`${HUB}/konto`);

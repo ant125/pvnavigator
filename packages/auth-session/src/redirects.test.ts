@@ -7,10 +7,12 @@ import {
   AUTH_RETURN_SPEICHERWERT,
   getHubLoginUrlForSpeicherCalculate,
   getHubLoginUrlForSpeicherwert,
+  getHubLoginUrlForSpeicherwertCalculation,
   getHubLoginUrlForSpeicherResult,
   getHubSignOutUrl,
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeResultUrl,
+  getSpeicherwertCalculationUrl,
   getSpeicherwertOrigin,
   getHubOrigin,
   isAllowedHubFormOrigin,
@@ -361,6 +363,50 @@ describe("speicherwert alias (apps/speicherwert)", () => {
     expect(resolvePostLogoutLocation("https://speicherwert.pvnavigator.de/")).toBe(
       "https://pvnavigator.de/",
     );
+  });
+
+  const ID = "ab0b27a9-30a1-469c-99ca-679aa597f80f";
+
+  it("links to tariff entry of one calculation by id only", () => {
+    production();
+    expect(getSpeicherwertCalculationUrl(ID)).toBe(
+      `https://speicherwert.pvnavigator.de/berechnung/${ID}`,
+    );
+    expect(getSpeicherwertCalculationUrl(` ${ID.toUpperCase()} `)).toBe(
+      `https://speicherwert.pvnavigator.de/berechnung/${ID}`,
+    );
+    for (const bad of ["", "calc-pending", `${ID}/../x`, `${ID}?strompreis=1`]) {
+      expect(getSpeicherwertCalculationUrl(bad)).toBeNull();
+    }
+  });
+
+  it("returns to the same calculation after the hub login", () => {
+    production();
+    const next = `speicherwert-calculation:${ID}`;
+    expect(getHubLoginUrlForSpeicherwertCalculation(ID)).toBe(
+      `https://pvnavigator.de/anmelden?next=speicherwert-calculation%3A${ID}`,
+    );
+    expect(parseAuthNextParam(next)).toBe(next);
+    expect(parseAuthNextParam(`speicherwert-calculation:${ID.toUpperCase()}`)).toBe(next);
+    expect(resolvePostLoginLocation(next)).toBe(
+      `https://speicherwert.pvnavigator.de/berechnung/${ID}`,
+    );
+  });
+
+  it("accepts nothing but a calculation id behind the prefix", () => {
+    production();
+    expect(getHubLoginUrlForSpeicherwertCalculation("evil")).toBe(
+      "https://pvnavigator.de/anmelden?next=speicherwert",
+    );
+    for (const bad of [
+      "speicherwert-calculation:",
+      "speicherwert-calculation:https://evil.example",
+      `speicherwert-calculation:${ID}/../../x`,
+      `speicherwert-calculation:${ID}@evil.example`,
+    ]) {
+      expect(parseAuthNextParam(bad, "/konto")).toBe("/konto");
+      expect(resolvePostLoginLocation(bad)).toBe("https://pvnavigator.de/konto");
+    }
   });
 
   it("returns to the app after hub logout", () => {

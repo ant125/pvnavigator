@@ -16,8 +16,18 @@ export function suppressPointerFocus(event: React.MouseEvent) {
 /**
  * Two-column workspace: inputs (01) left, result (02) right. Below `lg` the
  * inputs column is hidden and opens as a modal panel, as on SPEICHERGRENZE.
+ * With `inputsFirst` (nothing calculated yet) it stays visible above the result
+ * column instead, so the fields the page asks for are on screen.
  */
-export function Workspace({ inputs, result }: { inputs: ReactNode; result: ReactNode }) {
+export function Workspace({
+  inputs,
+  result,
+  inputsFirst = false,
+}: {
+  inputs: ReactNode;
+  result: ReactNode;
+  inputsFirst?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
   const scrollYRef = useRef(0);
@@ -81,16 +91,18 @@ export function Workspace({ inputs, result }: { inputs: ReactNode; result: React
 
   return (
     <>
-      <button
-        type="button"
-        className="sw-mobile-inputs mb-3 inline-flex border border-line bg-transparent px-3 py-1.5 text-left text-sm font-medium text-ink-secondary lg:hidden"
-        aria-controls="inputs-panel"
-        aria-expanded={open}
-        onMouseDown={suppressPointerFocus}
-        onClick={openInputs}
-      >
-        Eingabedaten anzeigen
-      </button>
+      {inputsFirst ? null : (
+        <button
+          type="button"
+          className="sw-mobile-inputs mb-3 inline-flex border border-line bg-transparent px-3 py-1.5 text-left text-sm font-medium text-ink-secondary lg:hidden"
+          aria-controls="inputs-panel"
+          aria-expanded={open}
+          onMouseDown={suppressPointerFocus}
+          onClick={openInputs}
+        >
+          Eingabedaten anzeigen
+        </button>
+      )}
       {open ? (
         <button
           type="button"
@@ -106,7 +118,7 @@ export function Workspace({ inputs, result }: { inputs: ReactNode; result: React
           aria-label="Eingabedaten"
           role={open ? "dialog" : undefined}
           aria-modal={open ? true : undefined}
-          className={`sw-form-column sw-form-pin min-w-0 rounded-none border border-line bg-surface${
+          className={`${inputsFirst ? "" : "sw-form-column "}sw-form-pin min-w-0 rounded-none border border-line bg-surface${
             open ? " sw-form-dialog-open" : ""
           }`}
         >
@@ -115,16 +127,18 @@ export function Workspace({ inputs, result }: { inputs: ReactNode; result: React
               <span>01</span>
               <span>Eingabedaten</span>
             </p>
-            <button
-              type="button"
-              data-close-inputs
-              className="-mr-1 inline-flex min-h-9 shrink-0 items-center px-2 font-mono text-base font-bold text-white lg:hidden"
-              aria-label="Eingabedaten schließen"
-              onMouseDown={suppressPointerFocus}
-              onClick={() => setOpen(false)}
-            >
-              ×
-            </button>
+            {inputsFirst ? null : (
+              <button
+                type="button"
+                data-close-inputs
+                className="-mr-1 inline-flex min-h-9 shrink-0 items-center px-2 font-mono text-base font-bold text-white lg:hidden"
+                aria-label="Eingabedaten schließen"
+                onMouseDown={suppressPointerFocus}
+                onClick={() => setOpen(false)}
+              >
+                ×
+              </button>
+            )}
           </header>
           <div className="sw-form-body p-panel-gap">{inputs}</div>
         </section>

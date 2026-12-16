@@ -4,7 +4,6 @@ import { useState, type ReactNode } from "react";
 
 import { BenefitChart } from "./BenefitChart";
 import {
-  azimuthLabelDe,
   formatCt,
   formatEur,
   formatEurSigned,
@@ -15,11 +14,14 @@ import {
   formatYearRanges,
 } from "./format";
 import {
+  EV_STRATEGY_LABEL,
   feedInChange,
   feedInRevenue,
   formatKwhChange,
   gridImportChange,
   gridImportCost,
+  HEAT_PUMP_LABEL,
+  pvSystemLabel,
 } from "./labels";
 import {
   defaultScenario,
@@ -90,24 +92,6 @@ function DataRow({
       </dd>
     </div>
   );
-}
-
-const HEAT_PUMP_LABEL: Record<NonNullable<SourceSummary["heatPump"]>["technology"], string> = {
-  luftwasser: "Luft/Wasser",
-  wasserwasser: "Wasser/Wasser",
-};
-
-const EV_STRATEGY_LABEL: Record<NonNullable<SourceSummary["ev"]>["strategy"], string> = {
-  unmanaged: "Standardladen",
-  "pv-surplus-storage-first": "PV-Überschussladen, Heimspeicher zuerst",
-  "pv-surplus-ev-first": "PV-Überschussladen, Fahrzeug zuerst",
-};
-
-function pvSystemLabel(source: SourceSummary): string {
-  const kwp = formatWithUnit(source.pvSystemKwP, "kWp", 1);
-  const surfaces = source.pvSurfaceCount ?? 1;
-  if (surfaces > 1) return `${kwp} · ${surfaces} Dachflächen`;
-  return `${kwp} · ${formatNumberDe(source.tiltDeg)}° · ${azimuthLabelDe(source.azimuthDeg)}`;
 }
 
 /** Source panel (SPEICHERGRENZE inputs and sizing) of the inputs column. */
