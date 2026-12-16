@@ -59,14 +59,33 @@ const PANEL_HEAD =
   "flex min-w-0 items-center justify-between gap-x-3 border-b border-line-soft bg-surface-muted/30 px-panel-padding-x py-1.5";
 const PANEL_HEADING = "min-w-0 text-sm font-bold uppercase text-ink";
 
-function DataRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/** `wrapValue`: free text (an address) wraps in its column; figures stay on one line. */
+function DataRow({
+  label,
+  value,
+  hint,
+  wrapValue = false,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  wrapValue?: boolean;
+}) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-2">
+    <div
+      className={`grid items-baseline gap-x-4 py-2 ${
+        wrapValue ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_auto]"
+      }`}
+    >
       <dt className="min-w-0 text-xs leading-snug text-ink-secondary">
         {label}
         {hint ? <span className="block text-[11px] text-ink-muted">{hint}</span> : null}
       </dt>
-      <dd className="whitespace-nowrap text-right font-mono text-xs font-medium tabular-nums text-ink">
+      <dd
+        className={`text-right font-mono text-xs font-medium tabular-nums text-ink ${
+          wrapValue ? "min-w-0 wrap-break-word" : "whitespace-nowrap"
+        }`}
+      >
         {value}
       </dd>
     </div>
@@ -105,7 +124,7 @@ export function SourcePanel({ source }: { source: SourceSummary }) {
           </span>
         </div>
         <dl className="divide-y divide-line-soft px-panel-padding-x py-1">
-          {source.locationLabel ? <DataRow label="Standort" value={source.locationLabel} /> : null}
+          {source.locationLabel ? <DataRow label="Standort" value={source.locationLabel} wrapValue /> : null}
           <DataRow label="PV-Anlage" value={pvSystemLabel(source)} />
           <DataRow
             label={withExtraLoads ? "Haushaltsstrom pro Jahr" : "Jahresstromverbrauch"}

@@ -40,6 +40,20 @@ describe("job report (real data)", () => {
     expect(html).toContain("Haushaltsstrom pro Jahr");
   });
 
+  it("lets a long address wrap while the figures stay on one line", () => {
+    const report = buildJobReport(pricedJob(), PRICES, VALID);
+    const address = "Beispielstraße 44, 86154 Augsburg–Oberhausen, Deutschland";
+    const html = renderToStaticMarkup(
+      <SourcePanel source={{ ...report.source, locationLabel: address }} />,
+    );
+    const values = [...html.matchAll(/<dd class="([^"]*)">([^<]*)</g)].map((m) => ({
+      nowrap: m[1].split(" ").includes("whitespace-nowrap"),
+      text: m[2],
+    }));
+    expect(values.filter((v) => !v.nowrap).map((v) => v.text)).toEqual([address]);
+    expect(values.length).toBeGreaterThan(1);
+  });
+
   it("notes the years in which the backup reserve takes all remaining capacity of the selected size", () => {
     // Reserve 2.5 kWh: 3 kWh × s_t ≤ 2.5 from year 9 (s_9 = 0.83); 4 kWh never.
     const report = buildJobReport(pricedJob({ reserveKwh: 2.5 }), PRICES, { ...VALID, provenanceValid: false });
