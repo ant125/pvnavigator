@@ -429,6 +429,39 @@ Deployment decisions (owner, 2026-12-14): own Vercel project `speicherwert`; `sp
 
 **Not covered:** abandoned pending jobs (cleanup follow-up), Methodik (B13), PDF (B14), the database round trip and flag-on flow on Vercel (rollout steps in `docs/deploy.md`; the worker Preview check is done).
 
+## 8f. Saved evaluations and the Hub account (2026-12-17, local, not deployed)
+
+**Saved-evaluation view.** `/berechnung/<calc>?auftrag=<job>&bewertung=<pricing>` shows one stored pricing exactly as saved. The three ids must be UUIDs; one parameter alone or a malformed value gives 404. The URL is built by `getSpeicherwertEvaluationUrl` (`@pv-auth/session`). The view sits behind the same `SPEICHERWERT_CALCULATION_ENABLED` gate as the flow. It has **no readiness check and no source check**, so a saved result stays reachable while those checks fail. Nothing is computed or written: no job, block or pricing request on load, refresh or return after sign-in. `loadSavedEvaluation` (`src/server/savedResult.ts`) reads in this order:
+1. The source row through the user's session (RLS, `product_key = speicher_grenze`).
+2. `loadStoredPricedJob` (`@speicherwert/store`, owner-scoped RPCs only). The job must be complete and its `source_calculation_id` must equal the route id. The ledger digest is re-verified. The pricing must belong to that job and to its ledger SHA-256.
+3. The entered prices, read back from the stored assumptions by `pricesFromAssumptions`. It accepts one import price and one feed-in segment for operating years 1–15. The value `ct / 100` must round-trip within 1e-12 EUR/kWh, which is float noise and far below 0.01 ct. Anything else is refused.
+4. The display model: the unchanged `buildJobReport`, dated with the pricing's `created_at`.
+
+Outcomes:
+- *not found* (404): an unknown or foreign calculation, or ids that do not belong together. These cases are indistinguishable on purpose.
+- *unreadable*: a stored pricing this version cannot show. The page says „Gespeicherte Bewertung nicht lesbar“ and links to tariff entry. Prices are never guessed.
+- *read failed*: a technical failure. The page says „Laden gerade nicht möglich“ and offers a retry.
+- *provenance unchecked*: the read-only provenance check failed technically. The report still renders, without the SPEICHERGRENZE sizing figures and the planning marker, plus a notice.
+
+Signed out, the page links to Hub sign-in with `next=speicherwert-evaluation:<calc>:<job>:<pricing>` (`docs/auth.md`), which returns to the same evaluation. The header's „Anmelden“ does the same on a saved evaluation (`HeaderSignInLink`, `src/components/headerSignIn.ts`: the root layout cannot read the query, so a client component reads the URL). On every other page, and for a malformed evaluation URL, the header keeps `next=speicherwert` (start page).
+
+**Tariff change from the view.** A tariff change calls only the pricing route, as in §8e. `POST /api/jobs/[jobId]/pricing` now also returns `pricingId`. After every successful pricing the browser replaces the URL with the evaluation form (`urlWithEvaluation`, `src/calculation/urlState.ts`), which drops `strompreis`/`einspeisung`. A refresh then re-reads the stored pricing instead of posting prices again. Entering new prices sets the price parameters and drops `auftrag`/`bewertung` (`urlWithPrices`).
+
+**Hub account** (`apps/pvnavigator-web`, no physics imports). Two read-only functions from migration `20261217120000` (`supabase/README.md`):
+- `list_speicherwert_evaluations()` is granted to `authenticated` and scoped to `auth.uid()`. It returns one row per source calculation that has at least one pricing on a completed job. Each row holds the newest pricing (`created_at desc, id desc`): its source, job and pricing ids, its time, the import and feed-in price in ct/kWh (feed-in only for a single segment), and the number of pricings. The Hub reads it once per page with the user's session. A malformed or duplicate row makes the whole answer a load error, never a silent drop.
+- `check_speicherwert_eligibility(p_user_id, p_calculation_ids)` is `service_role` only and accepts at most 50 ids. It gives the same verdict, in the same order of checks, as `assessSourceCalculations`: reuse policy v1 (`private.speicherwert_assess_source`), provenance record, unreadable metadata, stored PV. Results are `usable`, `recalculation-required` (with reason) or `invalid`. Foreign and unknown ids are left out. The Hub calls it only on `/konto/berechnungen`, only for calculations without a saved evaluation, in batches of 50 with at most 2 in flight. The user id comes from Supabase Auth on the Hub server. A failed batch, a missing id in the answer or a missing service-role key marks only the affected calculations as *check failed*. That is a temporary state („… lässt sich gerade nicht prüfen. Das liegt nicht an Ihrer Berechnung.“), never shown as „Neuberechnung nötig“.
+
+Evaluations and eligibility load independently, so opening a saved evaluation never depends on the check. `/konto` shows up to 10 reports of both products, newest first: SPEICHERGRENZE dated by `created_at`, SPEICHERWERT dated by its newest pricing. Links that open a finished report are labelled „Speicherwert-Bericht öffnen“ (saved evaluation) and „Speichergrenze-Bericht öffnen“ (technical report); these labels were set by the owner. A SPEICHERWERT row on `/konto` carries both links. Its technical link is built from the evaluation's `source_calculation_id`, so it opens the exact source even when several calculations share the address or the source is not among the 10 rows. `/konto/berechnungen` groups calculations by address. Each calculation has one slot per report: technical (SPEICHERGRENZE) and financial (SPEICHERWERT). The financial slot is one of: evaluated (opens the newest pricing), eligible („Speicherwert berechnen“ → `/berechnung/<calc>`), recalculation required, invalid, check failed, or list failed.
+
+**Hub flag.** `ACCOUNT_SPEICHERWERT_ENABLED` (server-only) must be exactly `1`. When unset, the Hub makes no SPEICHERWERT request and shows SPEICHERGRENZE reports only. Release order is in `docs/deploy.md`: the Hub links to saved evaluations only after SPEICHERWERT serves them.
+
+**Checked locally (2026-12-17).** Setup: dev servers of the Hub (flag on), SPEICHERGRENZE and SPEICHERWERT against local Supabase, headless Chrome at 1440 and 390 px. Test data: two accounts; account A has three calculations at one address (one with three pricings, one eligible, one without a provenance record) plus two other addresses, and account B has one evaluated calculation. Results:
+- The account opens the newest pricing.
+- Refresh, sign-out and the return after sign-in show the same evaluation and prices.
+- The counts of jobs, ledger years and pricings, and the row versions (`xmin`), were unchanged after open, refresh, sign-in return and the start page of an eligible calculation.
+- Account B gets 404 for A's evaluation and A's calculation.
+- No horizontal overflow.
+
 ## 9. Open decisions (not approved; no implementation may assume them)
 
 Decided in B6 and removed from this list:

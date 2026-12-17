@@ -80,6 +80,7 @@ import {
   type SpeicherwertJobSummary,
   type SpeicherwertRpcClient,
   type SpeicherwertServerContext,
+  type PricingRow,
   type StoredPayloadRow,
   type TrustedWriter,
 } from "./rpc";
@@ -763,7 +764,13 @@ export async function loadCompletedLedger(
   reader: SpeicherwertRpcClient,
   jobId: string,
 ): Promise<{ job: SpeicherwertJobSummary; ledger: OperatingYearSimulationResult }> {
-  const job = await rpcLoadJob(reader, jobId);
+  return completedLedgerOf(reader, await rpcLoadJob(reader, jobId));
+}
+
+async function completedLedgerOf(
+  reader: SpeicherwertRpcClient,
+  job: SpeicherwertJobSummary,
+): Promise<{ job: SpeicherwertJobSummary; ledger: OperatingYearSimulationResult }> {
   if (job.status !== "complete" || !job.ledger_sha256) {
     fail("PVN_SPEICHERWERT_NOT_COMPLETE", "Speicherwert job is not complete");
   }
@@ -835,13 +842,18 @@ export async function priceCompletedJob(
   return { pricingId: stored.pricing_id, status: stored.status, document, job, ledger };
 }
 
-export async function loadPricings(
-  reader: SpeicherwertRpcClient,
-  jobId: string,
-): Promise<Array<{ pricingId: string; assumptions: Record<string, unknown>; document: PricingDocument }>> {
-  const rows = await rpcLoadPricings(reader, jobId);
-  return rows.map((row) => ({
+export type StoredPricing = {
+  pricingId: string;
+  /** When the pricing was stored (database clock, ISO 8601). */
+  createdAt: string;
+  assumptions: Record<string, unknown>;
+  document: PricingDocument;
+};
+
+function decodePricing(row: PricingRow): StoredPricing {
+  return {
     pricingId: row.pricing_id,
+    createdAt: row.created_at,
     assumptions: row.assumptions,
     document: decodeJsonPayload(row.payload_base64, {
       sha256: row.sha256,
@@ -849,5 +861,66 @@ export async function loadPricings(
       uncompressedBytes: row.uncompressed_bytes,
       maxUncompressed: PAYLOAD_CAPS.pricing.maxUncompressed,
     }) as PricingDocument,
-  }));
+  };
+}
+
+export async function loadPricings(reader: SpeicherwertRpcClient, jobId: string): Promise<StoredPricing[]> {
+  return (await rpcLoadPricings(reader, jobId)).map(decodePricing);
+}
+
+/** The three ids of one saved evaluation, as a link carries them. */
+export type StoredEvaluationRef = { sourceCalculationId: string; jobId: string; pricingId: string };
+
+export type StoredPricedJob = PricedJob & { createdAt: string; assumptions: Record<string, unknown> };
+
+/**
+ * One saved evaluation for display: the completed job, its verified ledger
+ * and one stored pricing of that job. Owner-scoped reads only; never
+ * simulates and never stores a pricing. The ids must belong together (the job
+ * to the source calculation, the pricing to the job and to its finalized
+ * ledger); otherwise PVN_SPEICHERWERT_NOT_FOUND, exactly as for a foreign id.
+ * A stored pricing that contradicts its job is an error, not "not found".
+ */
+export async function loadStoredPricedJob(
+  reader: SpeicherwertRpcClient,
+  ref: StoredEvaluationRef,
+): Promise<StoredPricedJob> {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const job = await rpcLoadJob(reader, ref.jobId);
+  if (!same(job.source_calculation_id, ref.sourceCalculationId)) {
+    fail("PVN_SPEICHERWERT_NOT_FOUND", "The job does not belong to this calculation");
+  }
+  if (job.status !== "complete" || !job.ledger_sha256) {
+    fail("PVN_SPEICHERWERT_NOT_FOUND", "The job has no completed ledger");
+  }
+  const row = (await rpcLoadPricings(reader, job.job_id)).find((r) => same(r.pricing_id, ref.pricingId));
+  if (!row) fail("PVN_SPEICHERWERT_NOT_FOUND", "The pricing does not belong to this job");
+  if (row.economics_version !== ECONOMICS_VERSION || row.format_version !== PRICING_RESULT_FORMAT) {
+    fail("PVN_SPEICHERWERT_FORMAT", "Unsupported stored pricing format");
+  }
+  if (row.ledger_sha256 !== job.ledger_sha256) {
+    fail("PVN_SPEICHERWERT_LEDGER_MISMATCH", "Stored pricing belongs to another ledger");
+  }
+  if (typeof row.created_at !== "string" || Number.isNaN(Date.parse(row.created_at))) {
+    fail("PVN_SPEICHERWERT_RPC", "Stored pricing has no creation time");
+  }
+  const pricing = decodePricing(row);
+  const { document } = pricing;
+  if (
+    document.formatVersion !== PRICING_RESULT_FORMAT ||
+    document.economicsVersion !== ECONOMICS_VERSION ||
+    document.ledgerSha256 !== job.ledger_sha256
+  ) {
+    fail("PVN_SPEICHERWERT_LEDGER_MISMATCH", "Stored pricing document differs from its job");
+  }
+  const { ledger } = await completedLedgerOf(reader, job);
+  return {
+    pricingId: pricing.pricingId,
+    status: "unchanged",
+    document,
+    job,
+    ledger,
+    createdAt: pricing.createdAt,
+    assumptions: pricing.assumptions,
+  };
 }

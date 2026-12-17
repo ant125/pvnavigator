@@ -5,12 +5,14 @@ import { AccountNav } from "./AccountNav";
 
 export function AccountUnavailable() {
   return (
-    <div className="px-4 py-8 md:py-10">
-      <div className="mx-auto w-full max-w-6xl">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-[1.75rem]">Mein Konto</h1>
-        <div className="hub-panel mt-8 max-w-lg p-6 sm:p-8">
-          <AuthEnvMissing />
+    <div className="ac-page">
+      <header className="ac-intro">
+        <div>
+          <h1>Mein Konto</h1>
         </div>
+      </header>
+      <div className="hub-panel max-w-lg p-6 sm:p-8">
+        <AuthEnvMissing />
       </div>
     </div>
   );
@@ -30,14 +32,13 @@ export function AccountShell({
   children: ReactNode;
 }) {
   return (
-    <div className="hub-workspace">
-      <header className="hub-intro">
-        <div>
-          <p className="hub-kicker">PVNAVIGATOR_ / Mein Konto</p>
+    <div className="ac-page">
+      <header className="ac-intro">
+        <div className="min-w-0">
           <h1>{title}</h1>
-          {subtitle ? <p className="hub-subtitle">{subtitle}</p> : null}
+          {subtitle ? <p className="ac-subtitle">{subtitle}</p> : null}
         </div>
-        {actions}
+        {actions ? <div className="ac-intro-actions">{actions}</div> : null}
       </header>
       <AccountNav unread={unread} />
       {children}

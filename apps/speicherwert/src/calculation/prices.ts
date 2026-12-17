@@ -48,3 +48,37 @@ export function validatePrices(raw: { importCtPerKwh: unknown; feedInCtPerKwh: u
 export function toEurPerKwh(ct: number): number {
   return ct / 100;
 }
+
+/** Far below a hundredth of a cent (1e-4 EUR), far above float noise (~1e-17 EUR). */
+const ROUND_TRIP_TOLERANCE_EUR = 1e-12;
+
+/**
+ * Entered prices (ct/kWh) of a stored pricing, from its assumptions: the
+ * inverse of {@link toEurPerKwh} for the flow's tariff shape (one import
+ * price, one feed-in segment over operating years 1–15). A stored value must
+ * equal a whole hundredth of a cent up to the float noise of the division
+ * (32.55 / 100 is stored as 0.32549999999999996; 0.3255 is the same price).
+ * Null when the assumptions have another shape or another value; the caller
+ * must then fail visibly instead of showing other prices.
+ */
+export function pricesFromAssumptions(assumptions: unknown): PriceInput | null {
+  if (!assumptions || typeof assumptions !== "object") return null;
+  const { importTariff, feedInTariff } = assumptions as {
+    importTariff?: { grossVariablePriceEurPerKwh?: unknown };
+    feedInTariff?: { segments?: unknown };
+  };
+  const importEur = importTariff?.grossVariablePriceEurPerKwh;
+  const segments = feedInTariff?.segments;
+  if (typeof importEur !== "number" || !Array.isArray(segments) || segments.length !== 1) return null;
+  const segment = segments[0] as { fromOperatingYear?: unknown; toOperatingYear?: unknown; eurPerKwh?: unknown };
+  if (segment?.fromOperatingYear !== 1 || segment.toOperatingYear !== 15 || typeof segment.eurPerKwh !== "number") {
+    return null;
+  }
+  const toCt = (eur: number) => Math.round(eur * 10_000) / 100;
+  const importCt = toCt(importEur);
+  const feedInCt = toCt(segment.eurPerKwh);
+  const same = (ct: number, eur: number) => Math.abs(toEurPerKwh(ct) - eur) <= ROUND_TRIP_TOLERANCE_EUR;
+  if (!same(importCt, importEur) || !same(feedInCt, segment.eurPerKwh)) return null;
+  const valid = validatePrices({ importCtPerKwh: importCt, feedInCtPerKwh: feedInCt });
+  return valid.ok ? valid.prices : null;
+}

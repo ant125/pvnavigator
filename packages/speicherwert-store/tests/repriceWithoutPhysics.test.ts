@@ -28,7 +28,8 @@ import * as simulation from "@energy-simulation/core";
 import { buildJobInput } from "../src/jobInput";
 import { ledgerHeaderOf, ledgerManifestSha256, ledgerYearsOf } from "../src/ledger";
 import { canonicalJson, encodeJsonPayload, PAYLOAD_CAPS, sha256Hex } from "../src/payloadCodec";
-import { loadPricings, priceCompletedJob } from "../src/jobFlow";
+import { loadPricings, loadStoredPricedJob, priceCompletedJob } from "../src/jobFlow";
+import { SpeicherwertStoreError } from "../src/rpc";
 import type { SpeicherwertRpcClient, SpeicherwertServerContext } from "../src/rpc";
 import { seasonalPv, storedInput, yieldToEventLoop } from "./fixtures";
 
@@ -97,6 +98,7 @@ describe("repricing a completed ledger", () => {
               ledger_sha256: a.p_ledger_sha256, format_version: a.p_format_version,
               payload_base64: a.p_payload_base64, sha256: a.p_sha256, content_sha256: a.p_content_sha256,
               uncompressed_bytes: a.p_uncompressed_bytes, compressed_bytes: 0,
+              created_at: `2026-12-1${i + 5}T10:00:00+00:00`,
             })), error: null };
           default:
             return { data: null, error: { message: `unexpected read RPC ${fn}` } };
@@ -139,5 +141,33 @@ describe("repricing a completed ledger", () => {
     }
     const loaded = await loadPricings(reader, "job-1");
     expect(loaded.map((p) => canonicalJson(p.document))).toEqual([priced.document, again.document].map(canonicalJson));
+    expect(loaded.map((p) => p.createdAt)).toEqual(["2026-12-15T10:00:00+00:00", "2026-12-16T10:00:00+00:00"]);
+
+    // Reopening a saved evaluation: reads only, the exact stored pricing, ids checked together.
+    calls.length = 0;
+    const reopened = await loadStoredPricedJob(reader, { sourceCalculationId: source.id, jobId: "job-1", pricingId: "p1" });
+    expect(canonicalJson(reopened.document)).toBe(canonicalJson(priced.document));
+    expect(reopened.status).toBe("unchanged");
+    expect(reopened.createdAt).toBe("2026-12-15T10:00:00+00:00");
+    expect(reopened.assumptions).toMatchObject(assumptions);
+    expect(reopened.ledger.results.length).toBe(ledger.results.length);
+    expect(new Set(calls)).toEqual(new Set(["load_speicherwert_job", "load_speicherwert_pricings", "load_speicherwert_ledger"]));
+    expect(writes).toEqual(["store_speicherwert_pricing", "store_speicherwert_pricing"]);
+    const codeOf = async (promise: Promise<unknown>) => {
+      try {
+        await promise;
+        return "OK";
+      } catch (caught) {
+        return caught instanceof SpeicherwertStoreError ? caught.code : String(caught);
+      }
+    };
+    expect(await codeOf(loadStoredPricedJob(reader, {
+      sourceCalculationId: "00000000-0000-0000-0000-0000000000cc", jobId: "job-1", pricingId: "p1",
+    }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    expect(await codeOf(loadStoredPricedJob(reader, { sourceCalculationId: source.id, jobId: "job-1", pricingId: "p9" })))
+      .toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    for (const name of ["prepareScenario", "runScenarioKernel", "simulateOperatingYears", "loadHourlyPvByYear"] as const) {
+      expect(vi.mocked(simulation[name])).not.toHaveBeenCalled();
+    }
   }, 120_000);
 });

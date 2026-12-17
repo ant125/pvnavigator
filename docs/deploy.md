@@ -150,6 +150,47 @@ instance: 60 s when ready, 10 s when not). Step 4 is therefore read from the
 function log of a request to `/` before the flag is set. There is no separate
 readiness route.
 
+## Account reports: saved SPEICHERWERT evaluations in the Hub (not deployed)
+
+The Hub account (`/konto`, `/konto/berechnungen`, `/feedback`) has a new
+design and can list saved SPEICHERWERT evaluations next to SPEICHERGRENZE
+reports (`docs/internal/speicherwert-model.md` §8f). The changes are local only.
+
+Hub environment variables:
+- `ACCOUNT_SPEICHERWERT_ENABLED` (server-only): **do not set** until step 4.
+  Only the exact value `1` enables the SPEICHERWERT part of the account
+  (report rows, „Speicherwert-Bericht öffnen“, „Speicherwert berechnen“). When unset,
+  the Hub makes no SPEICHERWERT request and shows SPEICHERGRENZE reports only.
+- `SUPABASE_SERVICE_ROLE_KEY`: already used by Hub billing. With the flag set,
+  it also runs the source check on `/konto/berechnungen`. Without it, those
+  calculations show a temporary notice („… lässt sich gerade nicht prüfen“),
+  never „Neuberechnung nötig“. Saved evaluations stay listed and can be
+  opened.
+
+Release order (each step needs its own approval). The Hub shows links to
+saved evaluations only after SPEICHERWERT serves them:
+
+1. **Migration** `20261217120000_account_report_summaries.sql`
+   (`supabase/README.md`). It adds two read-only functions; nothing calls
+   them yet.
+2. **Hub deploy** (`main`): the account redesign and the sign-in alias
+   `speicherwert-evaluation:<calc>:<job>:<pricing>` (`@pv-auth/session`),
+   with the flag unset. Users see the new design with SPEICHERGRENZE reports
+   only.
+3. **SPEICHERWERT deploy** (`feat/speicherwert`): the saved-evaluation view
+   `/berechnung/<calc>?auftrag=<job>&bewertung=<pricing>`, `pricingId` in the
+   pricing answer with the URL switch after pricing, and the sign-in link with
+   the evaluation alias. The alias is already live from step 2, so the return
+   after sign-in works from the first request. Check: open the URL of an
+   existing pricing signed in, refresh, and sign out then in again. Each
+   time, the same prices and figures appear, and no pricing row is added.
+4. **Hub flag:** set `ACCOUNT_SPEICHERWERT_ENABLED=1` (Production) and
+   redeploy. Only now does the Hub show SPEICHERWERT reports and links.
+
+Rollback of step 4: unset the flag and redeploy. The Hub returns to
+SPEICHERGRENZE reports only. Steps 1–3 can stay; nothing links to the saved
+view while the flag is unset.
+
 ## Why
 
 Vercel resolves static files against the Root Directory, independently of where

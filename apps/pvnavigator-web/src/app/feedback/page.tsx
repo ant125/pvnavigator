@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { AccountShell, AccountUnavailable } from "@/components/account/AccountShell";
+import { AccountSection } from "@/components/account/AccountUi";
 import { FeedbackForm } from "@/components/feedback/FeedbackForm";
 import { FeedbackList } from "@/components/feedback/FeedbackList";
 import { feedbackHint } from "@/lib/feedback";
@@ -35,24 +36,24 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Sea
       subtitle="Haben Sie einen Fehler entdeckt oder eine Idee für unsere Produkte? Schreiben Sie uns! Wir freuen uns über Ihre Vorschläge und prüfen jede Rückmeldung."
       unread={feedback.status === "ok" ? feedback.data.unread : null}
     >
-      <div className="hub-account-details account-sections">
-        <section className="hub-panel hub-account" aria-labelledby="new-feedback-heading">
-          <h2 id="new-feedback-heading" className="hub-kicker">Neue Anfrage</h2>
-          <div className="mt-4">
+      <div className="ac-overview">
+        <AccountSection number={1} id="new-feedback-heading" title="Neue Anfrage">
+          <div className="ac-panel-body">
             <FeedbackForm calculations={calculations} hint={feedbackHint(hintKey)} />
           </div>
-        </section>
-        <section className="hub-panel" aria-labelledby="own-feedback-heading">
-          <div className="hub-panel-heading">
-            <h2 id="own-feedback-heading">Meine Anfragen</h2>
-            <span className="hub-count">{feedback.status === "ok" ? feedback.data.unread : "—"}</span>
-          </div>
+        </AccountSection>
+        <AccountSection
+          number={2}
+          id="own-feedback-heading"
+          title="Meine Anfragen"
+          aside={<span>{feedback.status === "ok" ? `${feedback.data.unread} ungelesen` : "—"}</span>}
+        >
           {feedback.status === "ok" ? (
             <FeedbackList threads={feedback.data.threads} />
           ) : (
-            <p role="alert" className="hub-notice">Die Anfragen konnten nicht geladen werden. Bitte laden Sie die Seite erneut.</p>
+            <p role="alert" className="ac-inline-notice">Die Anfragen konnten nicht geladen werden. Bitte laden Sie die Seite erneut.</p>
           )}
-        </section>
+        </AccountSection>
       </div>
     </AccountShell>
   );

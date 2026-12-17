@@ -7,8 +7,11 @@ import {
   getHubSignupUrl,
 } from "@pv-auth/session";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { getServerUser } from "@/lib/auth";
+
+import { HeaderSignInLink } from "./HeaderSignInLink";
 
 const wordmarkLink =
   "inline-block rounded-sm px-1 -mx-1 text-ink no-underline transition-colors duration-150 hover:bg-accent/[0.06] hover:text-accent";
@@ -62,9 +65,16 @@ export async function SessionBar() {
           </div>
         ) : (
           <div className="flex min-w-0 shrink-0 items-center gap-3">
-            <a href={getHubLoginUrlForSpeicherwert()} className={authLink}>
-              Anmelden
-            </a>
+            {/* Fallback while the URL is unknown (prerendered pages): the start page. */}
+            <Suspense
+              fallback={
+                <a href={getHubLoginUrlForSpeicherwert()} className={authLink}>
+                  Anmelden
+                </a>
+              }
+            >
+              <HeaderSignInLink className={authLink} />
+            </Suspense>
             <a href={getHubSignupUrl()} className={`${authLink} max-sm:hidden`}>
               Konto erstellen
             </a>

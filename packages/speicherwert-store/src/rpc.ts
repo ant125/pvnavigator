@@ -180,6 +180,7 @@ export type LedgerRow = StoredPayloadRow & {
 
 export type PricingRow = StoredPayloadRow & {
   pricing_id: string;
+  created_at: string;
   economics_version: string;
   assumptions: Record<string, unknown>;
   assumptions_sha256: string;

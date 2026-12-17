@@ -11,7 +11,10 @@ documentation define the project state. Never present planned features as implem
   tool that determines the physical limits of useful battery storage sizing.
 - User-visible brand spellings are exactly `PVNAVIGATOR_`, `SPEICHERGRENZE`, `SPEICHERWERT`,
   `RENDITEGUIDE`
-  (see `.cursor/rules/branding.mdc`). Never rename domains, routes, files, DB objects,
+  (see `.cursor/rules/branding.mdc`; `.cursor/` is gitignored). Owner-approved exceptions
+  (2026-12-17): the Hub account link labels „Speicherwert-Bericht öffnen“ and
+  „Speichergrenze-Bericht öffnen“ (`OPEN_REPORT_LABEL` in `apps/pvnavigator-web`). Do not
+  change them to capitals. Never rename domains, routes, files, DB objects,
   identifiers, env vars or Stripe/Supabase config to match brand spelling.
 - Principles: physical correctness, scientific grounding, transparent and reproducible
   (deterministic) calculations, physics separated from economics, no hidden assumptions.
@@ -57,6 +60,10 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
   `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
+  Account pages (`/konto*`, `/feedback*`) use their own chrome (`src/components/chrome/`,
+  styles scoped in `src/app/account.css`). Saved SPEICHERWERT evaluations and the source check
+  are listed there only when `ACCOUNT_SPEICHERWERT_ENABLED=1` (server-only; needs migration
+  `20261217120000`, local only; `src/lib/speicherwertSummaries.ts`; release order `docs/deploy.md`).
 - `apps/speicherwert` — financial storage benefit app, live at speicherwert.pvnavigator.de
   (own Vercel project, Production Branch `feat/speicherwert` for now; status: `docs/deploy.md`).
   Shared-session reader, sign-in on the Hub.
@@ -66,7 +73,9 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   system; source list and check in `src/server/sourceList.ts`, needs migration
   `20261216120000`), `/berechnung/[calculationId]` runs the job via `/api/jobs*`
   (`src/server/`, `src/calculation/`); off unless `SPEICHERWERT_CALCULATION_ENABLED=1` (404 by
-  default) and refused while the server readiness check fails. The block simulation runs in a
+  default) and refused while the server readiness check fails. A saved evaluation reopens
+  read-only at `/berechnung/[id]?auftrag=<job>&bewertung=<pricing>` (`src/server/savedResult.ts`;
+  no readiness/source check, no computation or write; spec §8f). The block simulation runs in a
   worker thread (`src/server/blockWorker/`, bundled by `scripts/build-block-worker.mjs` before
   `next dev`/`next build`); database access and the lease stay in the main thread.
 - `apps/speicher-wirtschaft` (economics), `apps/pvshadow` (geometry) — not published.

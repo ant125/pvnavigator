@@ -13,7 +13,7 @@ const items = [
 export function AccountNav({ unread = null }: { unread?: number | null }) {
   const path = usePathname();
   return (
-    <nav className="account-nav" aria-label="Mein Konto">
+    <nav className="ac-tabs" aria-label="Mein Konto">
       {items.map((item) => {
         const current = item.match(path);
         const showUnread = item.href === "/feedback" && unread != null && unread > 0;
@@ -25,7 +25,7 @@ export function AccountNav({ unread = null }: { unread?: number | null }) {
             aria-label={showUnread ? `Feedback & Support, ${unread} ungelesene Antworten` : undefined}
           >
             {item.label}
-            {showUnread ? <span className="account-nav-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span> : null}
+            {showUnread ? <span className="ac-tab-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span> : null}
           </Link>
         );
       })}

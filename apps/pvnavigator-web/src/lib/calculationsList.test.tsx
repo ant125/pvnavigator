@@ -66,7 +66,7 @@ describe("CalculationsHistory", () => {
     );
     expect(html).toContain("Noch keine Berechnungen vorhanden.");
     expect(html).toContain("Erste Berechnung starten");
-    expect(html).not.toContain(">Abgeschlossen</span>");
+    expect(html).not.toContain("Speichergrenze-Bericht öffnen");
   });
   it("renders one SpeicherGrenze row as completed history", () => {
     const html = renderToStaticMarkup(
@@ -76,11 +76,14 @@ describe("CalculationsHistory", () => {
     expect(html).toContain("Musterstraße 1, 80331 München");
     expect(html).toContain("kWp");
     expect(html).toContain("kWh/a");
-    expect(html).toContain("Abgeschlossen");
+    expect(html).toContain("Technischer Bericht");
     expect(html).toContain(
       `/result/11111111-1111-4111-8111-111111111111`,
     );
-    expect(html).toContain("Bericht ansehen");
+    expect(html).toContain("Speichergrenze-Bericht öffnen");
+    // SPEICHERWERT not shown in the account: no financial-report slot at all.
+    expect(html).not.toContain("SPEICHERWERT");
+    expect(html).not.toContain("Speicherwert-Bericht");
     expect(html).not.toContain("Noch keine Berechnungen vorhanden.");
   });
 

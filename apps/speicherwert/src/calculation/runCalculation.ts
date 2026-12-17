@@ -31,7 +31,7 @@ export type BlockResponse =
 
 export type ProgressResponse = { status: "progress"; progress: JobProgress };
 
-export type PriceResponse = { status: "priced"; report: SpeicherwertReport };
+export type PriceResponse = { status: "priced"; report: SpeicherwertReport; pricingId: string };
 
 export type FlowEvent =
   | { kind: "progress"; progress: JobProgress }
@@ -39,7 +39,8 @@ export type FlowEvent =
   | { kind: "pricing" };
 
 export type FlowOutcome =
-  | { kind: "report"; report: SpeicherwertReport; jobId: string }
+  /** `pricingId`: the stored evaluation of this report. */
+  | { kind: "report"; report: SpeicherwertReport; jobId: string; pricingId: string }
   | { kind: "restart-required"; message: string }
   | { kind: "recalculation-required"; message: string }
   /** `signInRequired`: the session expired; only a new sign-in helps. */
@@ -178,7 +179,10 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
     onEvent({ kind: "pricing" });
     const priced = await post<PriceResponse>(`/api/jobs/${jobId}/pricing`, args.prices);
     if (!priced.ok) return errorOutcome(priced);
-    return { kind: "report", report: priced.data.report, jobId };
+    if (typeof priced.data.pricingId !== "string" || !priced.data.pricingId) {
+      return { kind: "error", message: FLOW_MESSAGES.failed };
+    }
+    return { kind: "report", report: priced.data.report, jobId, pricingId: priced.data.pricingId };
   } catch (caught) {
     if (caught instanceof Aborted || signal.aborted) return { kind: "error", message: "aborted" };
     throw caught;

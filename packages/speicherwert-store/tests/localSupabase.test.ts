@@ -43,6 +43,7 @@ import { calculateStorageBenefitScenarios } from "@energy-economics/core";
 import { BATTERY_MODEL_VERSION, DEFAULT_MULTI_YEAR_YEARS, DEFAULT_WEATHER_DATABASE } from "@pv-core/calculations";
 
 import {
+  assessSourceCalculations,
   buildJobInput,
   callRpc,
   callWrite,
@@ -60,6 +61,7 @@ import {
   ledgerManifestSha256,
   loadCompletedLedger,
   loadPricings,
+  loadStoredPricedJob,
   PAYLOAD_CAPS,
   priceCompletedJob,
   rpcCreateJob,
@@ -1218,6 +1220,89 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(ledger.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
     expect(canonicalJson(ledger)).toBe(canonicalJson(await referenceRun(job, (y) => seasonalPv(y))));
   }, 240_000);
+
+  it("account summaries: newest saved evaluation per source, same source verdict as assessSourceCalculations", async () => {
+    // Migration 20261217120000 (Hub account pages).
+    const applied = await query(
+      "select count(*) from supabase_migrations.schema_migrations where version = '20261217120000';",
+    );
+    if (applied !== "1") throw new Error("Migration 20261217120000 is not applied locally");
+
+    // Newest pricing of the completed jobs of sources.pv, straight from the tables.
+    const [newestPricing, newestJob, count] = (await query(
+      `select p.id || '|' || p.job_id || '|' || (select count(*) from private.speicherwert_pricings p2
+              join private.speicherwert_jobs j2 on j2.id = p2.job_id
+             where j2.source_calculation_id = '${sources.pv.id}' and j2.status = 'complete')
+         from private.speicherwert_pricings p join private.speicherwert_jobs j on j.id = p.job_id
+        where j.source_calculation_id = '${sources.pv.id}' and j.status = 'complete'
+        order by p.created_at desc, p.id desc limit 1;`,
+    )).split("|");
+    const { data: listA, error: listError } = await clientA.rpc("list_speicherwert_evaluations");
+    expect(listError).toBeNull();
+    const rows = (listA ?? []) as Array<Record<string, unknown>>;
+    // evFirst has a completed job without any pricing: not listed.
+    expect(rows.map((r) => r.source_calculation_id)).toEqual([sources.pv.id]);
+    expect(rows[0]).toMatchObject({
+      job_id: newestJob,
+      pricing_id: newestPricing,
+      evaluation_count: Number(count),
+      import_ct_per_kwh: 42,
+      feed_in_ct_per_kwh: 7.86,
+    });
+    // The listed ids reopen exactly that stored pricing, with reads only.
+    const readLog: string[] = [];
+    const reopened = await loadStoredPricedJob(rpcClient(clientA, readLog), {
+      sourceCalculationId: sources.pv.id,
+      jobId: newestJob,
+      pricingId: newestPricing,
+    });
+    expect(reopened.pricingId).toBe(newestPricing);
+    expect(reopened.assumptions).toMatchObject({ importTariff: { grossVariablePriceEurPerKwh: 0.42 } });
+    expect(new Set(readLog)).toEqual(new Set(["load_speicherwert_job", "load_speicherwert_pricings", "load_speicherwert_ledger"]));
+    // Mixed ids: a job of another source, or a pricing of another job, is "not found".
+    expect(await errorCode(loadStoredPricedJob(a, {
+      sourceCalculationId: sources.evFirst.id, jobId: newestJob, pricingId: newestPricing,
+    }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    expect(await errorCode(loadStoredPricedJob(a, {
+      sourceCalculationId: sources.pv.id, jobId: newestJob, pricingId: crypto.randomUUID(),
+    }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    // Another account: nothing listed, nothing reopened.
+    const { data: listB } = await clientB.rpc("list_speicherwert_evaluations");
+    expect(listB ?? []).toEqual([]);
+    expect(await errorCode(loadStoredPricedJob(b, {
+      sourceCalculationId: sources.pv.id, jobId: newestJob, pricingId: newestPricing,
+    }))).toBe("PVN_SPEICHERWERT_NOT_FOUND");
+    expect(await rawRpcError(anon, "list_speicherwert_evaluations", {})).not.toBe("OK");
+
+    // Source verdict: SQL (for the Hub) equals TS (SPEICHERWERT), on the rows as stored now.
+    const ids = Object.values(sources).map((s) => s.id);
+    const { data: fresh, error: freshError } = await clientA
+      .from("calculations")
+      .select("id, product_key, input, result_snapshot, result_schema_version, battery_model_version")
+      .in("id", ids);
+    expect(freshError).toBeNull();
+    const ts = await assessSourceCalculations(ctxA.writer, (fresh ?? []) as SourceCalculationRow[]);
+    const sql = (await callWrite(ctxA.writer, "check_speicherwert_eligibility", { p_calculation_ids: ids })) as Array<{
+      calculation_id: string;
+      status: string;
+      reason: string | null;
+    }>;
+    expect(sql).toHaveLength(ids.length);
+    for (const item of sql) {
+      const expected = ts.get(item.calculation_id);
+      const tag = Object.keys(sources).find((key) => sources[key].id === item.calculation_id);
+      expect(expected?.status, tag).not.toBe("check-failed");
+      expect({ status: item.status, reason: item.reason }, tag).toEqual({
+        status: expected?.status,
+        reason: expected?.status === "recalculation-required" ? expected.reason : null,
+      });
+    }
+    expect(new Set(sql.map((item) => item.status))).toEqual(new Set(["usable", "recalculation-required", "invalid"]));
+    // Server-only, bound to the verified user: the browser JWT cannot call it, B's id sees none of A's rows.
+    expect(await rawRpcError(clientA, "check_speicherwert_eligibility", { p_user_id: ctxA.writer.userId, p_calculation_ids: ids }))
+      .not.toBe("OK");
+    expect(await callWrite(ctxB.writer, "check_speicherwert_eligibility", { p_calculation_ids: ids })).toEqual([]);
+  }, 60_000);
 
   it("isolates owners: another account sees and changes nothing", async () => {
     const { data } = await clientB.from("calculations").select("id").eq("id", sources.pv.id);

@@ -321,6 +321,36 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_source_check_batch.sql
 ```
 
+### `20261217120000_account_report_summaries.sql` (local only)
+
+Two read-only functions for the Hub account pages
+(`docs/internal/speicherwert-model.md` §8f). No table, policy or existing
+function is changed.
+
+- `list_speicherwert_evaluations()`: `authenticated` only, scoped to
+  `auth.uid()`. It returns one row per source calculation with at least one
+  pricing on a completed job. Each row holds the newest pricing (source, job
+  and pricing id, time, import and feed-in price in ct/kWh) and the number of
+  pricings.
+- `check_speicherwert_eligibility(p_user_id uuid, p_calculation_ids uuid[])`:
+  `service_role` only, at most 50 ids per call. It gives the same verdict as
+  `assessSourceCalculations` (`@speicherwert/store`): `usable`,
+  `recalculation-required` (with reason) or `invalid`. Foreign and unknown ids
+  are left out.
+- Depends only on the four Speicherwert migrations already applied
+  (`20261213120000` … `20261215130000`), not on `20261216120000`.
+- Rollout: apply **before** setting `ACCOUNT_SPEICHERWERT_ENABLED=1` on the
+  Hub (`docs/deploy.md`, "Account reports"). Without the function, a Hub with
+  the flag set reports that saved evaluations could not be loaded
+  („… konnten gerade nicht geladen werden“) and offers SPEICHERGRENZE reports
+  only.
+
+```bash
+supabase migration up --local
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/account_report_summaries.sql
+```
+
 ### Speicherwert production rollout order (not done)
 
 Each step needs separate approval; the calculation flow stays disabled until

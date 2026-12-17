@@ -25,7 +25,7 @@ handoff, or a service-specific Auth project.
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
 | `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
-| `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (start page) and `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation), logout `returnTo=speicherwert` |
+| `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (start page), `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation) and `next=speicherwert-evaluation:<calc>:<job>:<pricing>` (one saved evaluation), logout `returnTo=speicherwert` |
 
 ## Future services
 
@@ -72,7 +72,16 @@ Two aliases carry an id: `speicher-result:<uuid>` and
 `speicherwert-calculation:<uuid>`. The Hub accepts only a well-formed UUID after
 the fixed prefix and builds the URL itself; anything else falls back to the
 default target. The id grants nothing: the target app reads the calculation
-through the user's own session (RLS). Known limit: a new account that has to
+through the user's own session (RLS).
+
+`speicherwert-evaluation:<calc>:<job>:<pricing>` carries three UUIDs (source
+calculation, Speicherwert job, pricing) and leads to
+`/berechnung/<calc>?auftrag=<job>&bewertung=<pricing>`, the saved evaluation
+(`docs/internal/speicherwert-model.md` §8f). SPEICHERWERT uses it for both
+sign-in links of a saved evaluation (page body and header). Exactly three UUIDs separated by
+`:` are accepted (upper case is normalised); anything else falls back to the
+default target. The ids grant nothing either: SPEICHERWERT reads the job and
+pricing with owner-scoped RPCs and checks that the three ids belong together. Known limit: a new account that has to
 confirm its e-mail address loses the return target.
 
 ## One authentication flow

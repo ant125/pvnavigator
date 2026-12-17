@@ -5,6 +5,11 @@ export const AUTH_NEXT_SPEICHER_RESULT_PREFIX = "speicher-result:";
 export const AUTH_NEXT_SPEICHERWERT = "speicherwert";
 /** Post-login alias for tariff entry of one calculation: prefix + calculation UUID. */
 export const AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX = "speicherwert-calculation:";
+/**
+ * Post-login alias for one saved SPEICHERWERT evaluation:
+ * prefix + calculation UUID + ":" + job UUID + ":" + pricing UUID.
+ */
+export const AUTH_NEXT_SPEICHERWERT_EVALUATION_PREFIX = "speicherwert-evaluation:";
 /** Post-logout alias for the financial storage benefit app. */
 export const AUTH_RETURN_SPEICHERWERT = "speicherwert";
 export const AUTH_SIGN_IN_PATH = "/auth/sign-in";
@@ -96,6 +101,45 @@ export function getSpeicherwertCalculationUrl(id: string): string | null {
   return `${getSpeicherwertOrigin()}/berechnung/${uuid.toLowerCase()}`;
 }
 
+/** Query parameters of a saved evaluation on /berechnung/<calculation id>. */
+export const SPEICHERWERT_EVALUATION_QUERY = { jobId: "auftrag", pricingId: "bewertung" } as const;
+
+export type SpeicherwertEvaluationRef = { calculationId: string; jobId: string; pricingId: string };
+
+/** The three ids in canonical form, or null unless each one is a UUID. */
+export function canonicalSpeicherwertEvaluationRef(ref: SpeicherwertEvaluationRef): SpeicherwertEvaluationRef | null {
+  const ids = [ref.calculationId, ref.jobId, ref.pricingId].map((id) => (typeof id === "string" ? id.trim() : ""));
+  if (!ids.every(isPvNavigatorUuid)) return null;
+  const [calculationId, jobId, pricingId] = ids.map((id) => id.toLowerCase());
+  return { calculationId, jobId, pricingId };
+}
+
+/**
+ * One saved SPEICHERWERT evaluation (source calculation, job, pricing). Opens
+ * the stored result without simulation or pricing; SPEICHERWERT checks that
+ * the ids belong to the signed-in user and to each other.
+ */
+export function getSpeicherwertEvaluationUrl(ref: SpeicherwertEvaluationRef): string | null {
+  const ids = canonicalSpeicherwertEvaluationRef(ref);
+  if (!ids) return null;
+  const url = new URL(`/berechnung/${ids.calculationId}`, getSpeicherwertOrigin());
+  url.searchParams.set(SPEICHERWERT_EVALUATION_QUERY.jobId, ids.jobId);
+  url.searchParams.set(SPEICHERWERT_EVALUATION_QUERY.pricingId, ids.pricingId);
+  return url.toString();
+}
+
+/** Hub login that returns to the same saved SPEICHERWERT evaluation. */
+export function getHubLoginUrlForSpeicherwertEvaluation(ref: SpeicherwertEvaluationRef): string {
+  const ids = canonicalSpeicherwertEvaluationRef(ref);
+  if (!ids) return getHubLoginUrlForSpeicherwertCalculation(ref.calculationId);
+  const url = new URL("/anmelden", getHubOrigin());
+  url.searchParams.set(
+    "next",
+    `${AUTH_NEXT_SPEICHERWERT_EVALUATION_PREFIX}${ids.calculationId}:${ids.jobId}:${ids.pricingId}`,
+  );
+  return url.toString();
+}
+
 /** Hub login that returns to the same SPEICHERWERT calculation. */
 export function getHubLoginUrlForSpeicherwertCalculation(id: string): string {
   const uuid = id.trim();
@@ -153,6 +197,21 @@ function parseSpeicherResultNext(raw: unknown): string | null {
 
 function parseSpeicherwertCalculationNext(raw: unknown): string | null {
   return parseIdNext(raw, AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX);
+}
+
+/** `speicherwert-evaluation:<calc>:<job>:<pricing>` (three UUIDs, nothing else), or null. */
+function parseSpeicherwertEvaluationNext(raw: unknown): SpeicherwertEvaluationRef | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith(AUTH_NEXT_SPEICHERWERT_EVALUATION_PREFIX)) return null;
+  const parts = trimmed.slice(AUTH_NEXT_SPEICHERWERT_EVALUATION_PREFIX.length).split(":");
+  if (parts.length !== 3 || parts.some((part) => part !== part.trim())) return null;
+  const [calculationId, jobId, pricingId] = parts;
+  return canonicalSpeicherwertEvaluationRef({ calculationId, jobId, pricingId });
+}
+
+function speicherwertEvaluationNext(ref: SpeicherwertEvaluationRef): string {
+  return `${AUTH_NEXT_SPEICHERWERT_EVALUATION_PREFIX}${ref.calculationId}:${ref.jobId}:${ref.pricingId}`;
 }
 
 export function getHubKontoUrl(): string {
@@ -279,6 +338,10 @@ export function resolvePostLoginRedirect(raw: unknown, fallback = "/"): string {
     const id = calculationNext.slice(AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX.length);
     return getSpeicherwertCalculationUrl(id) ?? `${getSpeicherwertOrigin()}/`;
   }
+  const evaluationNext = parseSpeicherwertEvaluationNext(raw);
+  if (evaluationNext) {
+    return getSpeicherwertEvaluationUrl(evaluationNext) ?? `${getSpeicherwertOrigin()}/`;
+  }
   return sanitizeNextPath(raw, fallback);
 }
 
@@ -316,5 +379,7 @@ export function parseAuthNextParam(raw: unknown, fallback = "/"): string {
   if (resultNext) return resultNext;
   const calculationNext = parseSpeicherwertCalculationNext(raw);
   if (calculationNext) return calculationNext;
+  const evaluationNext = parseSpeicherwertEvaluationNext(raw);
+  if (evaluationNext) return speicherwertEvaluationNext(evaluationNext);
   return sanitizeNextPath(raw, fallback);
 }

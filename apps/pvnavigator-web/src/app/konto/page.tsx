@@ -8,6 +8,7 @@ import { LegacyKontoRedirect } from "@/components/account/LegacyKontoRedirect";
 import { INVOICE_HISTORY_HINTS } from "@/lib/billing/invoicePortal";
 import { getServerUser } from "@/lib/auth";
 import { loadAccountWorkspace } from "@/lib/accountWorkspace";
+import { loadAccountSpeicherwert } from "@/lib/speicherwertSummaries";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -31,14 +32,15 @@ export default async function KontoPage({ searchParams }: { searchParams: Search
     redirect(`/konto/profil?profil=${profileKey}`);
   }
 
-  const workspace = await loadAccountWorkspace(user.id);
+  const [workspace, speicherwert] = await Promise.all([loadAccountWorkspace(user.id), loadAccountSpeicherwert()]);
   const calculateUrl = getSpeicherGrenzeCalculateUrl();
 
   return (
     <AccountShell
       title="Übersicht"
-      subtitle="Ihre Berechnungen, Ihr Zugang und Ihre Anfragen."
+      subtitle="Ihre technischen und finanziellen Berichte, Ihr Zugang und Ihre Anfragen."
       unread={workspace.feedbackUnread}
+      actions={<a href={calculateUrl} className="ac-btn ac-btn--sg is-solid">Neue Berechnung <span aria-hidden="true">↗</span></a>}
     >
       <LegacyKontoRedirect />
       <AccountOverview
@@ -51,6 +53,7 @@ export default async function KontoPage({ searchParams }: { searchParams: Search
         feedbackThreads={workspace.feedbackThreads}
         feedbackUnread={workspace.feedbackUnread}
         feedbackError={workspace.feedbackError}
+        speicherwert={speicherwert}
       />
     </AccountShell>
   );

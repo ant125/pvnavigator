@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { getHubLoginUrlForSpeicherwertEvaluation } from "@pv-auth/session";
 
 import { BUTTON, SECONDARY_BUTTON } from "@/components/ui";
 import type { SourceSummary, SpeicherwertReport } from "@/report/model";
@@ -8,8 +9,9 @@ import { ReportResult, SourcePanel } from "@/report/SpeicherwertReport";
 import { Workspace } from "@/report/Workspace";
 
 import { FLOW_MESSAGES } from "./messages";
-import { PRICE_QUERY, validatePrices, type PriceErrors, type PriceInput } from "./prices";
+import { validatePrices, type PriceErrors, type PriceInput } from "./prices";
 import { blockWindows, nextWindow, runCalculation, type FlowEvent, type JobProgress } from "./runCalculation";
+import { urlWithEvaluation, urlWithPrices } from "./urlState";
 
 type Phase =
   | { kind: "idle" }
@@ -35,15 +37,14 @@ const FIELD =
   "mt-1 min-h-10 w-full rounded-sm border border-field-border bg-field px-3 font-mono text-sm tabular-nums text-ink";
 const BODY = "text-sm leading-[1.45] text-ink-secondary";
 
-function formatCtInput(value: number): string {
-  return String(value).replace(".", ",");
+/** While a calculation runs: prices in the URL, so a reload resumes it. */
+function writePricesToUrl(prices: PriceInput) {
+  window.history.replaceState(window.history.state, "", urlWithPrices(window.location.href, prices));
 }
 
-function writePricesToUrl(prices: PriceInput) {
-  const url = new URL(window.location.href);
-  url.searchParams.set(PRICE_QUERY.importCtPerKwh, formatCtInput(prices.importCtPerKwh));
-  url.searchParams.set(PRICE_QUERY.feedInCtPerKwh, formatCtInput(prices.feedInCtPerKwh));
-  window.history.replaceState(window.history.state, "", url);
+/** After a stored pricing: the URL names that evaluation, so a reload only reads it. */
+function writeEvaluationToUrl(evaluation: { jobId: string; pricingId: string }) {
+  window.history.replaceState(window.history.state, "", urlWithEvaluation(window.location.href, evaluation));
 }
 
 function formatDuration(ms: number): string {
@@ -129,11 +130,21 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
+/** A saved evaluation opened from its link: shown as stored, nothing runs on load. */
+export type SavedEvaluationView = {
+  report: SpeicherwertReport;
+  jobId: string;
+  pricingId: string;
+  /** Shown above the report (e.g. sizing figures could not be checked). */
+  notice: string | null;
+};
+
 export function CalculationFlow({
   calculationId,
   source,
   initialPrices,
   initialFields,
+  saved = null,
   speicherGrenzeUrl,
   signInUrl,
 }: {
@@ -142,16 +153,25 @@ export function CalculationFlow({
   /** Valid prices from the URL: the calculation resumes on load (reload during progress). */
   initialPrices: PriceInput | null;
   initialFields: { importCtPerKwh: string; feedInCtPerKwh: string };
+  /** Saved evaluation to show instead of the empty form; `initialPrices` must then be null. */
+  saved?: SavedEvaluationView | null;
   speicherGrenzeUrl: string;
   /** Hub sign-in that returns to this calculation (session expired while the page was open). */
   signInUrl: string;
 }) {
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [phase, setPhase] = useState<Phase>(() =>
+    saved ? { kind: "report", report: saved.report, jobId: saved.jobId } : { kind: "idle" },
+  );
   const [fields, setFields] = useState(initialFields);
   const [errors, setErrors] = useState<PriceErrors>({});
+  const [notice, setNotice] = useState<string | null>(saved?.notice ?? null);
+  /** The stored evaluation currently shown: target of the sign-in return. */
+  const [evaluation, setEvaluation] = useState<{ jobId: string; pricingId: string } | null>(
+    saved ? { jobId: saved.jobId, pricingId: saved.pricingId } : null,
+  );
   const abortRef = useRef<AbortController | null>(null);
-  const jobIdRef = useRef<string | null>(null);
-  const reportRef = useRef<SpeicherwertReport | null>(null);
+  const jobIdRef = useRef<string | null>(saved?.jobId ?? null);
+  const reportRef = useRef<SpeicherwertReport | null>(saved?.report ?? null);
 
   const run = useCallback(
     (prices: PriceInput) => {
@@ -197,6 +217,9 @@ export function CalculationFlow({
           case "report":
             jobIdRef.current = outcome.jobId;
             reportRef.current = outcome.report;
+            setNotice(null);
+            setEvaluation({ jobId: outcome.jobId, pricingId: outcome.pricingId });
+            writeEvaluationToUrl(outcome);
             setPhase({ kind: "report", report: outcome.report, jobId: outcome.jobId });
             break;
           case "restart-required":
@@ -240,6 +263,9 @@ export function CalculationFlow({
     if (parsed.ok) run(parsed.prices);
   }
 
+  const signInHref = evaluation
+    ? getHubLoginUrlForSpeicherwertEvaluation({ calculationId, ...evaluation })
+    : signInUrl;
   const busy = phase.kind === "running" || phase.kind === "pricing";
   const hasReport = phase.kind === "report" || (phase.kind === "pricing" && phase.previous !== null);
 
@@ -344,7 +370,16 @@ export function CalculationFlow({
       );
       break;
     case "report":
-      result = <ReportResult key={`${phase.report.inputs.importPriceCtPerKwh}-${phase.report.inputs.feedInCtPerKwh}`} report={phase.report} />;
+      result = (
+        <>
+          {notice ? (
+            <p className="border-b border-line px-3 py-2 text-sm text-ink-secondary" role="status" data-testid="saved-notice">
+              {notice}
+            </p>
+          ) : null}
+          <ReportResult key={`${phase.report.inputs.importPriceCtPerKwh}-${phase.report.inputs.feedInCtPerKwh}`} report={phase.report} />
+        </>
+      );
       break;
     case "restart-required":
       result = (
@@ -370,7 +405,7 @@ export function CalculationFlow({
       result = phase.signInRequired ? (
         <Notice title="Bitte melden Sie sich erneut an">
           <p>Ihre Sitzung ist abgelaufen. Nach der Anmeldung kehren Sie zu dieser Berechnung zurück.</p>
-          <a className={BUTTON} href={signInUrl}>
+          <a className={BUTTON} href={signInHref}>
             Anmelden
           </a>
         </Notice>

@@ -38,7 +38,8 @@ export type BlockResult =
   | { status: "busy"; reason: "instance-busy" | "job-block-active"; retryAfterSeconds: number; message: string; progress: JobProgress }
   | { status: "restart-required"; message: string };
 
-export type PriceResult = { status: "priced"; report: SpeicherwertReport };
+/** `pricingId` names the stored evaluation; the page links to it so a reload re-reads instead of re-pricing. */
+export type PriceResult = { status: "priced"; report: SpeicherwertReport; pricingId: string };
 
 /** Failure of a flow step with the HTTP status and German text the route returns. */
 export class FlowError extends Error {
@@ -202,7 +203,7 @@ export async function priceJob(
       presentation: snapshot?.presentation,
       provenanceValid: provenance.status === "valid",
     });
-    return { status: "priced", report };
+    return { status: "priced", report, pricingId: priced.pricingId };
   } catch (caught) {
     if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_SPEICHERWERT_NOT_COMPLETE") {
       throw new FlowError(409, "Die Berechnung ist noch nicht abgeschlossen.", caught.code);

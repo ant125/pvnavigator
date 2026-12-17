@@ -10,6 +10,11 @@ export type CalculationListRow = {
   ev_enabled?: boolean | null;
   ev_annual_km?: number | null;
   ev_consumption_per_100km?: number | null;
+  /** Inputs shown as facts on the calculation card (read as stored, not derived). */
+  heat_pump_technology?: string | null;
+  ev_charging_strategy?: string | null;
+  pv_surfaces?: unknown;
+  backup_reserve_kwh?: number | null;
   product_key: string;
   name: string;
   summary_address: string | null;
@@ -58,14 +63,18 @@ export function formatListingKwh(value: number | null): string | null {
 }
 
 export const CALCULATION_LIST_SELECT =
-  "id, product_key, name, summary_address, summary_pv_kwp, summary_consumption_kwh, created_at, updated_at, access_tier, address_key, heat_pump_enabled:input->heatPumpEnabled, heat_pump_consumption_kwh:input->heatPumpConsumptionKWh, ev_enabled:input->ev->enabled, ev_annual_km:input->ev->annualKm, ev_consumption_per_100km:input->ev->consumptionKwhPer100Km";
+  "id, product_key, name, summary_address, summary_pv_kwp, summary_consumption_kwh, created_at, updated_at, access_tier, address_key, heat_pump_enabled:input->heatPumpEnabled, heat_pump_consumption_kwh:input->heatPumpConsumptionKWh, ev_enabled:input->ev->enabled, ev_annual_km:input->ev->annualKm, ev_consumption_per_100km:input->ev->consumptionKwhPer100Km, heat_pump_technology:input->heatPumpTechnology, ev_charging_strategy:input->ev->chargingStrategy, pv_surfaces:input->pvSurfaces, backup_reserve_kwh:input->backupReserveKwh";
 
 export function calculationResultHref(row: CalculationListRow): string | null {
   if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return null;
   return getSpeicherGrenzeResultUrl(row.id);
 }
 
-export function groupCalculations(rows: CalculationListRow[], query = "") {
+/**
+ * Rows grouped by product, then by object (address). `searchText` adds
+ * terms a row can be found by (e.g. the products of its reports).
+ */
+export function groupCalculations(rows: CalculationListRow[], query = "", searchText?: (row: CalculationListRow) => string) {
   const normalize = (value: string) => value.trim().toLocaleLowerCase("de-DE").replace(/\s+/g, " ");
   const terms = normalize(query).split(" ").filter(Boolean);
   const services = new Map<string, { productKey: string; addresses: Map<string, { key: string; label: string; rows: CalculationListRow[] }> }>();
@@ -79,7 +88,7 @@ export function groupCalculations(rows: CalculationListRow[], query = "") {
     }
   }
   for (const row of sorted) {
-    const text = normalize(`${row.summary_address ?? ""} ${row.name} ${productLabel(row.product_key)}`);
+    const text = normalize(`${row.summary_address ?? ""} ${row.name} ${productLabel(row.product_key)} ${searchText?.(row) ?? ""}`);
     if (!terms.every(term => text.includes(term))) continue;
     let service = services.get(row.product_key);
     if (!service) { service = {productKey: row.product_key, addresses: new Map()}; services.set(row.product_key, service); }
@@ -110,4 +119,50 @@ export function evSummary(row: CalculationListRow): string {
   const consumption = row.ev_consumption_per_100km;
   if (consumption != null && Number.isFinite(Number(consumption))) parts.push(`${new Intl.NumberFormat("de-DE").format(Number(consumption))} kWh/100 km`);
   return parts.length > 1 ? parts.join(" · ") : "Mit Elektroauto";
+}
+
+/* Facts of a SPEICHERGRENZE calculation for its card (stored inputs only). */
+
+export type CalculationFact = { label: string; value: string };
+
+const HEAT_PUMP_TECHNOLOGY: Record<string, string> = { luftwasser: "Luft/Wasser", wasserwasser: "Wasser/Wasser" };
+
+function finite(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+const de = (value: number, digits: number) =>
+  new Intl.NumberFormat("de-DE", { maximumFractionDigits: digits }).format(value);
+
+/** "Haushalt + Wärmepumpe + Elektroauto"; null when the components are not stored. */
+export function equipmentName(row: CalculationListRow): string | null {
+  if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return null;
+  if (typeof row.heat_pump_enabled !== "boolean" || typeof row.ev_enabled !== "boolean") return null;
+  return ["Haushalt", row.heat_pump_enabled && "Wärmepumpe", row.ev_enabled && "Elektroauto"].filter(Boolean).join(" + ");
+}
+
+export function calculationFacts(row: CalculationListRow): CalculationFact[] {
+  const facts: CalculationFact[] = [];
+  const kwp = finite(row.summary_pv_kwp);
+  const surfaces = Array.isArray(row.pv_surfaces) ? row.pv_surfaces.length : 0;
+  if (kwp !== null) facts.push({ label: "PV", value: surfaces > 1 ? `${de(kwp, 2)} kWp · ${surfaces} Flächen` : `${de(kwp, 2)} kWp` });
+  const household = finite(row.summary_consumption_kwh);
+  if (household !== null) facts.push({ label: "Haushalt", value: `${de(household, 0)} kWh/a` });
+  if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return facts;
+  if (row.heat_pump_enabled === true) {
+    const technology = HEAT_PUMP_TECHNOLOGY[row.heat_pump_technology ?? ""];
+    const consumption = finite(row.heat_pump_consumption_kwh);
+    const value = [technology, consumption !== null ? `${de(consumption, 0)} kWh/a` : null].filter(Boolean).join(" · ");
+    facts.push({ label: "Wärmepumpe", value: value || "ja" });
+  }
+  if (row.ev_enabled === true) {
+    const km = finite(row.ev_annual_km);
+    const strategy = row.ev_charging_strategy === "pv-surplus" ? "PV-Überschussladen" : "Standardladen";
+    facts.push({ label: "E-Auto", value: [km !== null ? `${de(km, 0)} km/a` : null, strategy].filter(Boolean).join(" · ") });
+  }
+  const reserve = finite(row.backup_reserve_kwh);
+  if (reserve !== null && reserve > 0) facts.push({ label: "Notstromreserve", value: `${de(reserve, 2)} kWh` });
+  return facts;
 }

@@ -13,6 +13,8 @@ import {
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeResultUrl,
   getSpeicherwertCalculationUrl,
+  getSpeicherwertEvaluationUrl,
+  getHubLoginUrlForSpeicherwertEvaluation,
   getSpeicherwertOrigin,
   getHubOrigin,
   isAllowedHubFormOrigin,
@@ -403,6 +405,61 @@ describe("speicherwert alias (apps/speicherwert)", () => {
       "speicherwert-calculation:https://evil.example",
       `speicherwert-calculation:${ID}/../../x`,
       `speicherwert-calculation:${ID}@evil.example`,
+    ]) {
+      expect(parseAuthNextParam(bad, "/konto")).toBe("/konto");
+      expect(resolvePostLoginLocation(bad)).toBe("https://pvnavigator.de/konto");
+    }
+  });
+
+  const JOB = "1c7e3f0a-6b2d-4f7e-9a51-3d2c1b0a9f8e";
+  const PRICING = "9f8e7d6c-5b4a-4321-8fed-cba987654321";
+
+  it("links to one saved evaluation by its three ids", () => {
+    production();
+    const url = `https://speicherwert.pvnavigator.de/berechnung/${ID}?auftrag=${JOB}&bewertung=${PRICING}`;
+    expect(getSpeicherwertEvaluationUrl({ calculationId: ID, jobId: JOB, pricingId: PRICING })).toBe(url);
+    expect(
+      getSpeicherwertEvaluationUrl({ calculationId: ID.toUpperCase(), jobId: ` ${JOB} `, pricingId: PRICING.toUpperCase() }),
+    ).toBe(url);
+    for (const [calculationId, jobId, pricingId] of [
+      ["", JOB, PRICING],
+      [ID, "", PRICING],
+      [ID, JOB, "x"],
+      [ID, `${JOB}&strompreis=1`, PRICING],
+      [`${ID}/../x`, JOB, PRICING],
+    ]) {
+      expect(getSpeicherwertEvaluationUrl({ calculationId, jobId, pricingId })).toBeNull();
+    }
+  });
+
+  it("returns to the same saved evaluation after the hub login", () => {
+    production();
+    const next = `speicherwert-evaluation:${ID}:${JOB}:${PRICING}`;
+    expect(getHubLoginUrlForSpeicherwertEvaluation({ calculationId: ID, jobId: JOB, pricingId: PRICING })).toBe(
+      `https://pvnavigator.de/anmelden?next=${encodeURIComponent(next)}`,
+    );
+    expect(parseAuthNextParam(next)).toBe(next);
+    expect(parseAuthNextParam(`speicherwert-evaluation:${ID.toUpperCase()}:${JOB}:${PRICING.toUpperCase()}`)).toBe(next);
+    expect(resolvePostLoginLocation(next)).toBe(
+      `https://speicherwert.pvnavigator.de/berechnung/${ID}?auftrag=${JOB}&bewertung=${PRICING}`,
+    );
+    // Invalid job or pricing id: back to tariff entry of the same calculation.
+    expect(getHubLoginUrlForSpeicherwertEvaluation({ calculationId: ID, jobId: "evil", pricingId: PRICING })).toBe(
+      `https://pvnavigator.de/anmelden?next=speicherwert-calculation%3A${ID}`,
+    );
+  });
+
+  it("accepts exactly three ids behind the evaluation prefix", () => {
+    production();
+    for (const bad of [
+      "speicherwert-evaluation:",
+      `speicherwert-evaluation:${ID}`,
+      `speicherwert-evaluation:${ID}:${JOB}`,
+      `speicherwert-evaluation:${ID}:${JOB}:${PRICING}:${ID}`,
+      `speicherwert-evaluation:${ID}:${JOB}: ${PRICING}`,
+      `speicherwert-evaluation:${ID}:${JOB}:https://evil.example`,
+      `speicherwert-evaluation:${ID}:${JOB}:${PRICING}/../../x`,
+      `speicherwert-evaluation:${ID}:${JOB}:${PRICING}@evil.example`,
     ]) {
       expect(parseAuthNextParam(bad, "/konto")).toBe("/konto");
       expect(resolvePostLoginLocation(bad)).toBe("https://pvnavigator.de/konto");

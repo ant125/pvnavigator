@@ -4,6 +4,7 @@ import { FLOW_MESSAGES } from "./messages";
 import { blockWindows, nextWindow, runCalculation, type FlowEvent, type JobProgress } from "./runCalculation";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
+const PRICING = "22222222-2222-4222-8222-222222222222";
 const progress = (years: number[], complete = false): JobProgress => ({
   jobId: JOB,
   complete,
@@ -87,9 +88,9 @@ describe("runCalculation", () => {
       ],
       // After the wait: another request stored 6–10 meanwhile.
       progress: [{ body: { status: "progress", progress: progress(range(1, 10)) } }],
-      pricing: [{ body: { status: "priced", report: REPORT } }],
+      pricing: [{ body: { status: "priced", report: REPORT, pricingId: PRICING } }],
     });
-    expect(outcome).toEqual({ kind: "report", report: REPORT, jobId: JOB });
+    expect(outcome).toEqual({ kind: "report", report: REPORT, jobId: JOB, pricingId: PRICING });
     expect(calls.map((c) => c.path)).toEqual([
       "/api/jobs",
       `/api/jobs/${JOB}/block`,
@@ -111,14 +112,19 @@ describe("runCalculation", () => {
     const { outcome, calls } = await run({
       start: [{ body: { status: "started", reusedCompleted: true, progress: progress(range(1, 15), true) } }],
       block: [],
-      pricing: [{ body: { status: "priced", report: REPORT } }],
+      pricing: [{ body: { status: "priced", report: REPORT, pricingId: PRICING } }],
     });
     expect(outcome.kind).toBe("report");
     expect(calls.map((c) => c.path)).toEqual(["/api/jobs", `/api/jobs/${JOB}/pricing`]);
   });
 
+  it("fails visibly when the server does not name the stored evaluation", async () => {
+    const { outcome } = await run({ start: [], block: [], pricing: [{ body: { status: "priced", report: REPORT } }] }, JOB);
+    expect(outcome).toEqual({ kind: "error", message: FLOW_MESSAGES.failed });
+  });
+
   it("reprices a known complete job without starting or simulating", async () => {
-    const { calls } = await run({ start: [], block: [], pricing: [{ body: { status: "priced", report: REPORT } }] }, JOB);
+    const { calls } = await run({ start: [], block: [], pricing: [{ body: { status: "priced", report: REPORT, pricingId: PRICING } }] }, JOB);
     expect(calls.map((c) => c.path)).toEqual([`/api/jobs/${JOB}/pricing`]);
   });
 
@@ -142,7 +148,7 @@ describe("runCalculation", () => {
     const recovered = await run({
       start: [{ network: true }, { status: 503, body: { message: FLOW_MESSAGES.unavailable } }, { body: { status: "started", reusedCompleted: true, progress: progress(range(1, 15), true) } }],
       block: [],
-      pricing: [{ body: { status: "priced", report: REPORT } }],
+      pricing: [{ body: { status: "priced", report: REPORT, pricingId: PRICING } }],
     });
     expect(recovered.outcome.kind).toBe("report");
     expect(recovered.sleeps).toEqual([3, 6]);
