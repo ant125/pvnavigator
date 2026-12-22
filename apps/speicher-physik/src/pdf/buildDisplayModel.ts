@@ -552,6 +552,12 @@ export function buildSpeicherPdfModel(
   });
 
   const visible = metrics.chart.data.filter((point) => point.size > 0);
+  // Anhang 1 highlights the initial capacity shown on the result sheet. Without
+  // a recommendation, or without that exact size in the sweep, no row is marked.
+  const highlightedStepSize =
+    recommendedTechnicalSize > 0 && recommendedPlanningSize > 0
+      ? recommendedPlanningSize
+      : null;
   const storageSteps = visible.map((point, index) => {
     const previous = index > 0 ? visible[index - 1] : null;
     const additional = previous
@@ -561,7 +567,7 @@ export function buildSpeicherPdfModel(
       size: point.size,
       eigenverbrauch: point.eigenverbrauch,
       additional,
-      boundary: point.size === recommendedTechnicalSize,
+      recommended: point.size === highlightedStepSize,
       sizeLabel: formatQuantityDe(point.size, 0),
       eigenverbrauchLabel: formatQuantityDe(point.eigenverbrauch, 0),
       additionalLabel:
@@ -1088,6 +1094,10 @@ export function buildSpeicherPdfModel(
       rows: robustness.profileRows,
     },
     storageSteps,
+    // Names the capacity as the result sheet titles it (`planning.title`).
+    storageStepHighlight: storageSteps.some((step) => step.recommended)
+      ? `Hervorgehoben ist die ${dcCopy ? "empfohlene" : "planerische"} Anfangskapazität.`
+      : null,
     yearPages: yearPages
       ? {
           ...yearPages,

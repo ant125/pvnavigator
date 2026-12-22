@@ -678,22 +678,31 @@ describe("SpeicherReportView Trustpilot invitation", () => {
 
 describe("SpeicherReportView handoff to SPEICHERWERT", () => {
   const ID = "68d070b0-9b45-488f-9d92-1522e91b6d01";
-  const LABEL = "Finanziellen Speichernutzen berechnen";
+  const LABEL = "In SPEICHERWERT weiterrechnen";
+  const SECTION = "Wirtschaftlichkeit mit SPEICHERWERT prüfen";
   const render = (props: object) =>
     renderToStaticMarkup(
       <SpeicherReportView mode="live" variant="workspace" {...sharedProps} pdfCalculationId={ID} {...props} />,
     );
 
-  it("offers it once, above the PDF, for a saved calculation", () => {
+  it("offers it once, below the primary PDF download, for a saved calculation", () => {
     const html = render({});
     expect(html.split(LABEL)).toHaveLength(2);
     expect(html).toContain(`/berechnung/${ID}"`);
-    expect(indexOf(html, LABEL)).toBeLessThan(indexOf(html, "PDF herunterladen"));
+    expect(indexOf(html, "PDF herunterladen")).toBeLessThan(indexOf(html, SECTION));
+    expect(indexOf(html, "Kostenloser Bericht.")).toBeLessThan(indexOf(html, SECTION));
+    expect(indexOf(html, SECTION)).toBeLessThan(indexOf(html, LABEL));
+    const pdfButton = html.slice(html.lastIndexOf("<button", indexOf(html, "PDF herunterladen")), indexOf(html, "PDF herunterladen"));
+    expect(pdfButton).toContain("bg-accent");
+    const handoff = html.slice(html.lastIndexOf("<a ", indexOf(html, LABEL)), indexOf(html, LABEL));
+    expect(handoff).toContain(`/berechnung/${ID}"`);
+    expect(handoff).not.toContain("bg-accent");
   });
 
   it("hides it while edited inputs no longer match the saved calculation", () => {
     const html = render({ bodyHidden: true });
     expect(html).not.toContain(LABEL);
+    expect(html).not.toContain(SECTION);
     expect(html).toContain("PDF herunterladen");
   });
 

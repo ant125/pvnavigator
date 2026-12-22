@@ -1,15 +1,18 @@
 import { getSpeicherwertCalculationUrl } from "@pv-auth/session";
 
-import { BTN_PRIMARY } from "@/app/(speicher)/calculate/formStyles";
+import { BTN_SECONDARY } from "@/app/(speicher)/calculate/formStyles";
 import type { SpeicherwertSourceStatus } from "@/lib/speicherwertSource";
 
-export const SPEICHERWERT_ACTION_LABEL = "Finanziellen Speichernutzen berechnen";
+export const SPEICHERWERT_ACTION_LABEL = "In SPEICHERWERT weiterrechnen";
+export const SPEICHERWERT_SECTION_TITLE = "Wirtschaftlichkeit mit SPEICHERWERT prüfen";
 
+const HEADING_ID = "speicherwert-handoff-heading";
 const HINT = "max-w-reading text-sm leading-relaxed text-ink-muted";
 
 /**
- * Handoff of this saved calculation to SPEICHERWERT: a link that carries the
- * calculation id only. Ownership and compatibility are checked there again.
+ * Optional handoff of this saved calculation to SPEICHERWERT, set apart from
+ * the PDF download by a rule: a link that carries the calculation id only.
+ * Ownership and compatibility are checked there again.
  */
 export function SpeicherwertAction({
   calculationId,
@@ -23,30 +26,46 @@ export function SpeicherwertAction({
 }) {
   const url = calculationId ? getSpeicherwertCalculationUrl(calculationId) : null;
   if (!url) return null;
-  if (sourceStatus === "recalculation-required") {
-    return (
-      <p className={HINT}>
-        Für den finanziellen Speichernutzen in SPEICHERWERT ist eine Neuberechnung nötig: Wählen Sie „Eingaben
-        bearbeiten“ und starten Sie die Berechnung neu.
-      </p>
-    );
-  }
+  const outdated = sourceStatus === "recalculation-required";
   return (
-    <div className="flex min-w-0 flex-col items-start gap-2">
-      {robustnessPending ? (
-        <button type="button" disabled className={BTN_PRIMARY}>
-          {SPEICHERWERT_ACTION_LABEL}
-        </button>
+    <section
+      aria-labelledby={HEADING_ID}
+      className="mt-8 min-w-0 border-t border-line pt-6"
+    >
+      <h2 id={HEADING_ID} className="text-base font-semibold leading-snug text-ink">
+        {SPEICHERWERT_SECTION_TITLE}
+      </h2>
+      {outdated ? (
+        <p className={`mt-2 ${HINT}`}>
+          Für den finanziellen Speichernutzen in SPEICHERWERT ist eine Neuberechnung nötig: Wählen Sie
+          „Eingaben bearbeiten“ und starten Sie die Berechnung neu.
+        </p>
       ) : (
-        <a href={url} className={BTN_PRIMARY}>
-          {SPEICHERWERT_ACTION_LABEL}
-        </a>
+        <>
+          <p className={`mt-2 ${HINT}`}>
+            SPEICHERWERT ist eine separate Anwendung. Sie übernimmt die Daten aus diesem Bericht und
+            berechnet den finanziellen Nutzen anhand Ihres Strompreises und Ihrer Einspeisevergütung.
+          </p>
+          <div className="mt-4 flex min-w-0 flex-col items-start gap-2">
+            {robustnessPending ? (
+              <button
+                type="button"
+                disabled
+                className={`${BTN_SECONDARY} disabled:cursor-not-allowed disabled:opacity-60`}
+              >
+                {SPEICHERWERT_ACTION_LABEL}
+              </button>
+            ) : (
+              <a href={url} className={BTN_SECONDARY}>
+                {SPEICHERWERT_ACTION_LABEL}
+              </a>
+            )}
+            {robustnessPending ? (
+              <p className={HINT}>Verfügbar, sobald die Robustheitsanalyse abgeschlossen ist.</p>
+            ) : null}
+          </div>
+        </>
       )}
-      <p className={HINT}>
-        {robustnessPending
-          ? "Verfügbar, sobald die Robustheitsanalyse abgeschlossen ist."
-          : "Öffnet diese Berechnung in SPEICHERWERT. Dort geben Sie Ihren Strompreis und Ihre Einspeisevergütung ein."}
-      </p>
-    </div>
+    </section>
   );
 }

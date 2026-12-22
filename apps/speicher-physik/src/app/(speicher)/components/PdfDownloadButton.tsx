@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { BTN_SECONDARY } from "@/app/(speicher)/calculate/formStyles";
+import { BTN_PRIMARY } from "@/app/(speicher)/calculate/formStyles";
 import {
   filenameFromContentDisposition,
   pdfBytesAreComplete,
@@ -117,7 +117,7 @@ export function PdfDownloadButton({
     <div className="flex min-w-0 flex-col items-start gap-2">
       <button
         type="button"
-        className={`${BTN_SECONDARY} disabled:cursor-not-allowed disabled:opacity-60`}
+        className={BTN_PRIMARY}
         onClick={() => {
           void download();
         }}

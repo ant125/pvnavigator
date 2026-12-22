@@ -903,11 +903,14 @@ export type PdfModel = {
     size: number;
     eigenverbrauch: number;
     additional: number | null;
-    boundary: boolean;
+    /** The initial capacity of the result sheet; at most one row. */
+    recommended: boolean;
     sizeLabel: string;
     eigenverbrauchLabel: string;
     additionalLabel: string;
   }[];
+  /** Sentence naming the highlighted row; null when no row is highlighted. */
+  storageStepHighlight: string | null;
   /**
    * Stored year and day pages. Null when the calculation has no year series:
    * the PDF stays on the previous page sequence.
@@ -1972,7 +1975,7 @@ export function coverLines(model: PdfModel): string[] {
 }
 
 const STORAGE_STEP_NOTE =
-  "Eigenverbrauch ist der jährlich selbst genutzte Solarstrom aus derselben gespeicherten Simulation wie das Diagramm „Eigenverbrauch vs Speichergröße“. Speicherverluste sind darin bereits so enthalten wie in der übrigen Berechnung. Zusätzlich ist der Zuwachs gegenüber der vorherigen untersuchten Speichergröße. Für die kleinste Größe gibt es keinen Vorgänger. Hervorgehoben ist die technische Speichergrenze.";
+  "Eigenverbrauch ist der jährlich selbst genutzte Solarstrom aus derselben gespeicherten Simulation wie das Diagramm „Eigenverbrauch vs Speichergröße“. Speicherverluste sind darin bereits so enthalten wie in der übrigen Berechnung. Zusätzlich ist der Zuwachs gegenüber der vorherigen untersuchten Speichergröße. Für die kleinste Größe gibt es keinen Vorgänger.";
 
 const STORAGE_STEP_GAP = 12;
 
@@ -2049,10 +2052,10 @@ function StorageStepTable({
           wrap={false}
           style={[
             styles.factRow,
-            ...(row.boundary ? [{ backgroundColor: accentSoft }] : []),
+            ...(row.recommended ? [{ backgroundColor: accentSoft }] : []),
           ]}
         >
-          {value(row.sizeLabel, columns.size, row.boundary)}
+          {value(row.sizeLabel, columns.size, row.recommended)}
           {value(row.eigenverbrauchLabel, columns.eigen, false)}
           {value(row.additionalLabel, columns.extra, false)}
         </View>
@@ -2061,7 +2064,17 @@ function StorageStepTable({
   );
 }
 
-function StorageStepTables({ steps }: { steps: PdfModel["storageSteps"] }) {
+export function storageStepNote(highlight: string | null): string {
+  return highlight ? `${STORAGE_STEP_NOTE} ${highlight}` : STORAGE_STEP_NOTE;
+}
+
+function StorageStepTables({
+  steps,
+  highlight,
+}: {
+  steps: PdfModel["storageSteps"];
+  highlight: string | null;
+}) {
   const dual = steps.length > 13;
   const perGroup = dual ? Math.ceil(steps.length / 2) : steps.length;
   const groups = [steps.slice(0, perGroup), steps.slice(perGroup)].filter(
@@ -2083,7 +2096,7 @@ function StorageStepTables({ steps }: { steps: PdfModel["storageSteps"] }) {
           />
         ))}
       </View>
-      <Text style={[styles.body, { marginTop: 16 }]}>{STORAGE_STEP_NOTE}</Text>
+      <Text style={[styles.body, { marginTop: 16 }]}>{storageStepNote(highlight)}</Text>
     </View>
   );
 }
@@ -2585,7 +2598,10 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
         {/* Anhang 1 follows its first mention on the chart page. */}
         <View break wrap={false} id="anhang-1" style={styles.sectionStart}>
           <SectionHeading eyebrow="Anhang 1" title="Eigenverbrauch nach Speichergröße" />
-          <StorageStepTables steps={model.storageSteps} />
+          <StorageStepTables
+            steps={model.storageSteps}
+            highlight={model.storageStepHighlight}
+          />
         </View>
 
         {/* Anhang 2 follows its first mention on the robustness page.

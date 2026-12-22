@@ -40,7 +40,7 @@ import {
   privateUseTiles,
 } from "./privateUseMarking";
 import { renderSpeicherPdf } from "./renderSpeicherPdf";
-import { ANALYSIS_INTRO, coverLines } from "./reportDocument";
+import { ANALYSIS_INTRO, coverLines, storageStepNote } from "./reportDocument";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_USER_ID = "33333333-3333-4333-8333-333333333333";
@@ -331,9 +331,11 @@ describe("buildSpeicherPdfModel", () => {
     expect(model.storageSteps[0]?.additionalLabel).toBe("—");
     expect(model.storageSteps[1]?.additional).toBe(100);
     expect(model.storageSteps[2]?.additional).toBe(80);
-    expect(model.storageSteps.filter((step) => step.boundary).map((step) => step.size)).toEqual([
-      model.chart.markerSize,
-    ]);
+    // 7 kWh limit -> 9 kWh initial capacity, outside the 5-7 kWh sweep: no row is marked.
+    expect(model.chart.markerSize).toBe(7);
+    expect(model.planning.value).toBe("9");
+    expect(model.storageSteps.some((step) => step.recommended)).toBe(false);
+    expect(model.storageStepHighlight).toBeNull();
   });
 
   it("keeps several roofs and the selected extra components", () => {
@@ -411,7 +413,9 @@ describe("buildSpeicherPdfModel", () => {
       2100, 2200.4, 2230.9,
     ]);
     expect(model.storageSteps.map((step) => step.additionalLabel)).toEqual(["—", "100", "31"]);
-    expect(model.storageSteps.find((step) => step.boundary)?.size).toBe(6);
+    // Planning size 8 kWh lies outside the 5-7 kWh sweep.
+    expect(model.storageSteps.some((step) => step.recommended)).toBe(false);
+    expect(model.storageStepHighlight).toBeNull();
     expect(model.robustness.capacityNote).toBeNull();
     expect(model.profiles.title).toBe("Einzelergebnisse der 2 Haushaltsprofile");
     expect(model.profiles.headers[1]).toBe("Speichergröße");
@@ -919,8 +923,8 @@ describe("cover roof layout", () => {
     );
     expect(sweepModel.storageSteps[0]?.additional).toBeNull();
     expect(sweepModel.chart.markerSize).toBe(15);
-    expect(sweepModel.storageSteps.filter((step) => step.boundary).map((step) => step.size)).toEqual([
-      15,
+    expect(sweepModel.storageSteps.filter((step) => step.recommended).map((step) => step.size)).toEqual([
+      19,
     ]);
     expect(sweepModel.storageSteps[10]?.additional).toBe(80);
     expect(sweepModel.storageSteps[11]?.additional).toBe(20);
@@ -1074,4 +1078,104 @@ describe("private-use marking", () => {
     writeFileSync(new URL("year-pages.pdf", REVIEW_DIR), pdf);
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(14);
   }, 60000);
+});
+
+describe("Anhang 1 highlight", () => {
+  const HIGHLIGHT = "Hervorgehoben ist die empfohlene Anfangskapazität.";
+
+  /** 1-30 kWh sweep; the DC-cycle limit is 5 kWh, the initial capacity 7 kWh. */
+  function sweepRow(presentation: Record<string, unknown>) {
+    const row = historyRow();
+    const snapshot = row.result_snapshot as Record<string, unknown>;
+    const speicherGrenz = { ...(snapshot.speicherGrenz as Record<string, unknown>) };
+    const batterySizes: number[] = [];
+    const average: Record<number, number> = {};
+    const discharged: Record<number, number> = {};
+    const inverterLoss: Record<number, number> = {};
+    let eigenverbrauch = 1800;
+    for (let size = 1; size <= 30; size += 1) {
+      batterySizes.push(size);
+      eigenverbrauch += size <= 5 ? 220 : size <= 10 ? 90 : 25;
+      average[size] = eigenverbrauch;
+      discharged[size] = size <= 5 ? 260 * size : 200 * size;
+      inverterLoss[size] = 0;
+    }
+    speicherGrenz.batterySizes = batterySizes;
+    speicherGrenz.average = average;
+    speicherGrenz.averageBatteryDischargedKwh = discharged;
+    speicherGrenz.averageDischargeLossBatteryToAcKwh = inverterLoss;
+    snapshot.speicherGrenz = speicherGrenz;
+    snapshot.presentation = presentation;
+    return row;
+  }
+
+  const dcPresentation = {
+    recommendedTechnicalSize: 5,
+    recommendedPlanningSize: 7,
+    energyKpiCapacityKwh: 7,
+    planningRemainingFraction: 0.8,
+    sizingRule: "dc-full-cycles-v1",
+  };
+
+  it("marks the recommended initial capacity, not the technical limit", async () => {
+    const model = buildSpeicherPdfModel(sweepRow(dcPresentation));
+    expect(model.storageSteps).toHaveLength(30);
+    expect(model.storageSteps.filter((step) => step.recommended).map((step) => step.size)).toEqual([
+      7,
+    ]);
+    expect(model.storageSteps.find((step) => step.size === 5)?.recommended).toBe(false);
+    expect(model.storageStepHighlight).toBe(HIGHLIGHT);
+    expect(storageStepNote(model.storageStepHighlight)).toMatch(
+      /keinen Vorgänger\. Hervorgehoben ist die empfohlene Anfangskapazität\.$/,
+    );
+    expect(storageStepNote(model.storageStepHighlight)).not.toContain("technische Speichergrenze");
+    // The result sheet keeps both figures; the chart keeps its limit marker.
+    expect(model.hasRecommendation).toBe(true);
+    expect(model.technical.value).toBe("5");
+    expect(model.planning.value).toBe("7");
+    expect(model.planning.title).toBe("Empfohlene Anfangskapazität");
+    expect(model.chart.markerSize).toBe(5);
+    // Highlighting changes no value.
+    expect(model.storageSteps.map((step) => step.eigenverbrauch)).toEqual(
+      model.chart.points.map((point) => point.eigenverbrauch),
+    );
+
+    const pdf = await renderSpeicherPdf(model);
+    mkdirSync(REVIEW_DIR, { recursive: true });
+    writeFileSync(new URL("anhang-1-empfohlene-anfangskapazitaet.pdf", REVIEW_DIR), pdf);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(9);
+  }, 60000);
+
+  it("marks no row and drops the sentence without a recommendation", () => {
+    const model = buildSpeicherPdfModel(
+      sweepRow({ ...dcPresentation, recommendedTechnicalSize: 0, recommendedPlanningSize: 0 }),
+    );
+    expect(model.hasRecommendation).toBe(false);
+    expect(model.storageSteps.some((step) => step.recommended)).toBe(false);
+    expect(model.storageStepHighlight).toBeNull();
+    expect(storageStepNote(null)).toMatch(/keinen Vorgänger\.$/);
+    expect(storageStepNote(null)).not.toContain("Hervorgehoben");
+  });
+
+  it("marks no row when the initial capacity is not a simulated size", () => {
+    const model = buildSpeicherPdfModel(
+      sweepRow({ ...dcPresentation, recommendedPlanningSize: 31, energyKpiCapacityKwh: 31 }),
+    );
+    expect(model.hasRecommendation).toBe(true);
+    expect(model.storageSteps.some((step) => step.recommended)).toBe(false);
+    expect(model.storageStepHighlight).toBeNull();
+  });
+
+  it("names the capacity as an older report titles it", () => {
+    const row = sweepRow({ recommendedTechnicalSize: 6, recommendedPlanningSize: 8 });
+    row.result_schema_version = "speicher-grenze-result/v2";
+    const model = buildSpeicherPdfModel(row);
+    expect(model.planning.title).toBe("Planerische Anfangskapazität");
+    expect(model.storageSteps.filter((step) => step.recommended).map((step) => step.size)).toEqual([
+      8,
+    ]);
+    expect(model.storageStepHighlight).toBe(
+      "Hervorgehoben ist die planerische Anfangskapazität.",
+    );
+  });
 });

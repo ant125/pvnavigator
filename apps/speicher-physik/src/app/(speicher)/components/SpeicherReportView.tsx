@@ -1931,16 +1931,7 @@ export function SpeicherReportView({
             <div className={bodyClassName} aria-hidden={bodyHidden || undefined}>
               {chapters}
             </div>
-            {/* Edited inputs: the saved calculation no longer matches them, so no handoff. */}
-            {bodyHidden ? null : (
-              <div className="mt-8 empty:hidden">
-                <SpeicherwertAction
-                  calculationId={pdfCalculationId}
-                  sourceStatus={speicherwertSource}
-                  robustnessPending={robustnessPending}
-                />
-              </div>
-            )}
+            {/* Primary action first; the optional SPEICHERWERT handoff follows, set apart. */}
             <div className="mt-8 flex min-w-0 flex-col gap-2">
               <PdfDownloadButton
                 calculationId={pdfCalculationId}
@@ -1950,6 +1941,14 @@ export function SpeicherReportView({
                 Kostenloser Bericht. Auch für die gewerbliche Nutzung.
               </p>
             </div>
+            {/* Edited inputs: the saved calculation no longer matches them, so no handoff. */}
+            {bodyHidden ? null : (
+              <SpeicherwertAction
+                calculationId={pdfCalculationId}
+                sourceStatus={speicherwertSource}
+                robustnessPending={robustnessPending}
+              />
+            )}
           </div>
           {mode === "historical" ? (
             <div className="mx-auto mt-8 flex min-w-0 w-full max-w-sheet flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
