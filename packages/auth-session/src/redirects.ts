@@ -156,6 +156,11 @@ export function getSpeicherGrenzeCalculateUrl(): string {
   return `${getSpeicherGrenzeOrigin()}/calculate`;
 }
 
+/** Public methodology of the platform (served by SPEICHERGRENZE). */
+export function getMethodikUrl(): string {
+  return `${getSpeicherGrenzeOrigin()}/methodik`;
+}
+
 export function getSpeicherGrenzeResultUrl(id: string): string | null {
   const uuid = id.trim();
   if (!isPvNavigatorUuid(uuid)) return null;

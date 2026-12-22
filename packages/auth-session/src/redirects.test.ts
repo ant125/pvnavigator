@@ -10,6 +10,7 @@ import {
   getHubLoginUrlForSpeicherwertCalculation,
   getHubLoginUrlForSpeicherResult,
   getHubSignOutUrl,
+  getMethodikUrl,
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeResultUrl,
   getSpeicherwertCalculationUrl,
@@ -150,6 +151,18 @@ describe("getSpeicherGrenzeCalculateUrl", () => {
     expect(getSpeicherGrenzeCalculateUrl()).toBe(
       "http://localhost:3001/calculate",
     );
+  });
+});
+
+describe("getMethodikUrl", () => {
+  it("is the public methodology on localhost, production and a configured origin", () => {
+    delete process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL;
+    process.env.NODE_ENV = "test";
+    expect(getMethodikUrl()).toBe("http://localhost:3001/methodik");
+    process.env.NODE_ENV = "production";
+    expect(getMethodikUrl()).toBe("https://speicher.pvnavigator.de/methodik");
+    process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL = "https://preview.example/";
+    expect(getMethodikUrl()).toBe("https://preview.example/methodik");
   });
 });
 

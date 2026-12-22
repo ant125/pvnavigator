@@ -41,6 +41,7 @@ export {
   getHubOrigin,
   getHubSignOutUrl,
   getHubSignupUrl,
+  getMethodikUrl,
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeOrigin,
   getSpeicherGrenzeResultUrl,
