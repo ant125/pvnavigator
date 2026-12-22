@@ -19,8 +19,8 @@ separate Vercel project inside this monorepo.
 The repository root also contains a `public/` directory. It belongs to an
 unrelated leftover Next.js skeleton and must never serve this project.
 
-From B11 (not deployed; migration `20261214120000` is local only), the
-SPEICHERGRENZE server also needs `SUPABASE_SERVICE_ROLE_KEY` (server-only,
+From B11 (deployed 2026-12-15 with release `24c04b1`; migration
+`20261214120000` applied to production), the SPEICHERGRENZE server also needs `SUPABASE_SERVICE_ROLE_KEY` (server-only,
 Sensitive, never `NEXT_PUBLIC_*`) to write the Speicherwert source provenance
 record after each calculation and on the robustness continuation. Without it
 calculations still complete and save, but get no record, so Speicherwert
@@ -28,8 +28,10 @@ asks for a new calculation (logged: `Calculation provenance not recorded`).
 
 ## Vercel project `speicherwert`
 
-Status (B10, 2026-12-14): the app `apps/speicherwert` is a skeleton (session
-reader, one placeholder page, no calculation). Owner decisions for the B10
+Status (B11, 2026-12-16): release `24c04b1` is live with the calculation
+flow enabled on Production (rollout status below). Before that (B10,
+2026-12-14) the app was a skeleton (session reader, one placeholder page, no
+calculation). Owner decisions for the B10
 deployment: own Vercel project `speicherwert`, `speicherwert.pvnavigator.de`
 as the **only** custom domain (no separate Preview hostname), and
 `feat/speicherwert` as the project's Production Branch until the feature is
@@ -48,7 +50,7 @@ merged to `main`.
 | Install / Build Command | leave to Vercel auto-detection — no custom workspace command |
 | Output Directory | do not set manually — auto-detected |
 | Static assets | `apps/speicherwert/public` (none yet) |
-| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge) |
+| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-15 both branches point to `24c04b1`; the setting itself is unchanged |
 | Custom domain | `speicherwert.pvnavigator.de` only (Production) |
 
 Local equivalents: `npm run dev:speicherwert` (port 3002),
@@ -75,9 +77,9 @@ the function and the worker thread starts there.
 | `NEXT_PUBLIC_HUB_URL` | optional | Hub origin for the login/logout links; default `https://pvnavigator.de` in production builds |
 | `AUTH_COOKIE_DOMAIN`, `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` | optional | if set, only `.pvnavigator.de` |
 | `SPEICHERWERT_SAMPLE_REPORT` | **do not set** | `1` serves the sample report at `/beispiel` (local review: `SPEICHERWERT_SAMPLE_REPORT=1 npm run start --workspace=apps/speicherwert`); unset, the route answers 404 outside `next dev` |
-| `SPEICHERWERT_CALCULATION_ENABLED` | **do not set** until rollout step 5 | exactly `1` enables `/berechnung/[id]`, the start-page list and `/api/jobs*`; unset (default), pages and API answer 404. Even when set, every calculation request is refused (503) while the readiness check fails; each fresh readiness evaluation is logged as `[speicherwert] readiness {…}` (ready flag, problems, build-id source and build id; never the key) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **not for B10**; required from B11 | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
-| `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Present at function runtime on a Preview deployment (2026-12-15, worker Preview check below); confirm it on Production with the readiness check (step 4); without it a calculation fails explicitly |
+| `SPEICHERWERT_CALCULATION_ENABLED` | **set to `1` on Production** (2026-12-16, rollout step 5); not set for Preview or Development | exactly `1` enables `/berechnung/[id]`, the start-page list and `/api/jobs*`; unset (default), pages and API answer 404. Even when set, every calculation request is refused (503) while the readiness check fails; each fresh readiness evaluation is logged as `[speicherwert] readiness {…}` (ready flag, problems, build-id source and build id; never the key) |
+| `SUPABASE_SERVICE_ROLE_KEY` | required from B11; set on Production (Sensitive, 2026-12-15) | server-only, marked Sensitive, never `NEXT_PUBLIC_*`, never imported by client code; used only for the Speicherwert write RPCs (`docs/internal/speicherwert-model.md` §8c) |
+| `VERCEL_DEPLOYMENT_ID` | system variable (from B11) | simulation build id of a deployment (`vercel:<id>:node-<version>-<arch>`); needs the project setting "Automatically expose System Environment Variables" (on for `speicherwert`, checked 2026-12-15). Present at function runtime on a Preview deployment (2026-12-15, worker Preview check below) and on Production (readiness check, rollout status below); without it a calculation fails explicitly |
 | `SPEICHERWERT_SIMULATION_BUILD_ID` | **do not set** on Vercel (ignored there) | local runs only (`next dev`, local production build): names the simulation build; change it whenever the code or build changes, otherwise a pending job could be continued by different code |
 
 On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
@@ -98,12 +100,27 @@ On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
   (production). The skeleton only calls `auth.getUser()` and writes nothing.
   From B11 the app writes Speicherwert rows; the Speicherwert migrations
   (`20261213120000`, `20261214120000`, `20261215120000`, `20261215130000`)
-  exist only locally, so their rollout is a separate approved step.
+  were applied to the production database on 2026-12-15 (rollout step 1).
 
 ### B11 rollout order and runtime build-ID check
 
-Not done yet; every step needs its own approval. The real calculation flow
-stays disabled until step 5.
+Every step needed its own approval; the real calculation flow stayed
+disabled until step 5.
+
+**Rollout status (release `24c04b1`, owner-approved step by step):**
+
+| Step | Status |
+|---|---|
+| 1. Migrations | Done 2026-12-15. Linked project `ftxgcpebzrhvifjnjivm`; remote history ended at `20261206120000`; the dry run listed exactly the four files; after `supabase db push --linked` the history ends at `20261215130000` |
+| 2. Service-role key | Done 2026-12-15 on `speicher-physik` and `speicherwert`: Sensitive, Production only, legacy `service_role` JWT of `ftxgcpebzrhvifjnjivm` (role and project ref checked before setting) |
+| 3. Deploy SPEICHERGRENZE | Done 2026-12-15: `main` fast-forwarded `e91ed5c` → `24c04b1`, deployment `dpl_2tcQzN1AdsjYgQHmpJR5BzPoQy9K` on `speicher.pvnavigator.de`. First production calculation with a provenance record: `ab0b27a9-30a1-469c-99ca-679aa597f80f` (2026-12-16), assessed `valid` |
+| 4. Deploy `speicherwert` + readiness | Done 2026-12-15: `feat/speicherwert` fast-forwarded `291f7b2` → `24c04b1`, deployment `dpl_FHhS37fFvrAf7J5UgGBEuU9NS9H3`; function log `ready: true`, `problems: []`, `buildIdSource: "vercel"`, `simulationBuildId` = `vercel:dpl_FHhS37fFvrAf7J5UgGBEuU9NS9H3:node-v24.24.0-x64` |
+| 5. Flag | Done 2026-12-16: `SPEICHERWERT_CALCULATION_ENABLED=1` (Production only), redeploy of `24c04b1` as `dpl_21EDKP2BbPYFL2LruDypFoHQxsYL` (Ready, alias `speicherwert.pvnavigator.de` points to it; build ran `build-block-worker`). Readiness in its function log: `ready: true`, `problems: []`, build id `vercel:dpl_21EDKP2BbPYFL2LruDypFoHQxsYL:node-v24.24.0-x64` (differs from step 4, as required). Signed out: `/` shows the sign-in prompt, `POST /api/jobs` answers 401, `/beispiel` stays 404 |
+| First live run | 2026-12-16, owner's account, source `ab0b27a9-…`: job `b109e500-6f3e-498a-a0e5-d63f94a1ad53` complete in 32 s (blocks 1–5, 6–10, 11–15 in the worker, 3.9–4.5 s each; this source has no storage-first EV), simulation build id of `dpl_21EDKP2B…`, years 1–15 stored, validation `passed`, ledger manifest recomputed in the database equals the stored `ledger_sha256`; one pricing (32 / 8 ct/kWh) on that ledger. **Repricing not yet verified:** no second `POST /api/jobs/[id]/pricing` reached the server (Vercel request log, 15:00–16:04 UTC) and no second pricing row exists |
+
+Rollback of step 5: remove `SPEICHERWERT_CALCULATION_ENABLED` from the
+Production environment and redeploy; pages and API answer 404 again, stored
+jobs stay in the database.
 
 1. Apply the four Speicherwert migrations to the production database in order
    (`supabase/README.md`, "Speicherwert jobs").
