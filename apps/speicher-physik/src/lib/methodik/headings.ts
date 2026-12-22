@@ -9,6 +9,8 @@ export type MethodikTocItem = {
   id: string;
   title: string;
   level: 2 | 3;
+  /** Calculation step the section belongs to (landing page only). */
+  step?: number;
 };
 
 type HeadingProps = {

@@ -8,7 +8,12 @@ type SectionProps = {
   children?: ReactNode;
 };
 
-export function MethodikSection({ id, title, children }: SectionProps) {
+export function MethodikSection({
+  id,
+  title,
+  kicker,
+  children,
+}: SectionProps & { kicker?: string }) {
   const headingId = id ?? slugifyHeading(title);
 
   return (
@@ -16,6 +21,11 @@ export function MethodikSection({ id, title, children }: SectionProps) {
       aria-labelledby={headingId}
       className="mt-8 border-t border-line pt-6 print:break-inside-avoid-page lg:mt-10 lg:pt-8"
     >
+      {kicker ? (
+        <p className="methodik-kicker mb-2" data-section-step>
+          {kicker}
+        </p>
+      ) : null}
       <h2 id={headingId} className="methodik-h2">
         {title}
       </h2>

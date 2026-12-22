@@ -8,10 +8,13 @@ import { MethodikStickyChrome } from "./MethodikStickyChrome";
 
 export function MethodikPageFrame({
   currentSlug,
+  intro,
   toc,
   children,
 }: {
   currentSlug?: string;
+  /** Opening across the content and contents columns, above both. */
+  intro?: ReactNode;
   toc?: ReactNode;
   children: ReactNode;
 }) {
@@ -34,6 +37,7 @@ export function MethodikPageFrame({
             <MethodikSideNav currentSlug={currentSlug} />
           </div>
         </aside>
+        {intro ? <div className="methodik-intro">{intro}</div> : null}
         <div className="methodik-main">{children}</div>
         {toc ? (
           <aside className="methodik-toc-rail hidden xl:block print:hidden">

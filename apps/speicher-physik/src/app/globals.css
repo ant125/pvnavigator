@@ -826,6 +826,378 @@ header:has(.methodik-version-box) + .methodik-toc-inline,
 }
 
 /*
+  Methodik landing page. The opening spans the content and contents columns, so
+  the first screen has one navigation rail; "Auf dieser Seite" starts next to
+  the detailed sections.
+*/
+.methodik-intro {
+  min-width: 0;
+  padding-top: var(--methodik-content-top);
+}
+
+.methodik-opening {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* Never hyphenate: the title contains the product name. */
+.methodik-title-landing {
+  font-size: 1.75rem;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.methodik-lede-landing {
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.methodik-limit {
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  padding: 0.875rem 1rem;
+}
+
+.methodik-limit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.methodik-limit-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.methodik-limit-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 8.5rem;
+  margin-top: 0.5rem;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+
+.methodik-limit-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-line);
+}
+
+.methodik-limit-bar-meets {
+  background: color-mix(in oklab, var(--color-accent) 42%, var(--color-surface));
+}
+
+.methodik-limit-bar-limit {
+  background: var(--color-accent);
+}
+
+.methodik-limit-bar-initial {
+  border: 1.5px solid var(--color-accent);
+  border-bottom: 0;
+  background: var(--color-surface);
+}
+
+.methodik-limit-threshold {
+  position: absolute;
+  inset-inline: 0;
+  border-bottom: 1px dashed var(--color-ink-secondary);
+  padding-bottom: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: right;
+  color: var(--color-ink-secondary);
+}
+
+.methodik-limit-axis {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: 4.125rem;
+  padding-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: var(--color-ink-muted);
+}
+
+/* Leader line from the bar down to its name; the limit gets the lower row. */
+.methodik-limit-callout {
+  position: absolute;
+  top: 0;
+  height: 2.375rem;
+  border-left: 1px solid var(--color-accent);
+  padding-left: 0.375rem;
+  display: flex;
+  align-items: flex-end;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+
+.methodik-limit-callout-main {
+  height: 3.75rem;
+  font-weight: 650;
+}
+
+@media (max-width: 359px) {
+  .methodik-limit {
+    padding-inline: 0.625rem;
+  }
+
+  .methodik-limit-callout {
+    font-size: 0.6875rem;
+  }
+}
+
+.methodik-limit-note {
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-ink-muted);
+}
+
+.methodik-steps-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+}
+
+.methodik-steps-head p {
+  font-size: 0.8125rem;
+  color: var(--color-ink-secondary);
+}
+
+.methodik-steps-head a,
+.methodik-step-links a {
+  font-weight: 600;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.methodik-steps-head a:hover,
+.methodik-step-links a:hover,
+.methodik-step-text h3 a:hover {
+  color: var(--color-accent-hover);
+  text-decoration-thickness: 2px;
+}
+
+.methodik-steps {
+  margin-top: 0.875rem;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.methodik-step {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.5rem 0.5rem;
+  border-top: 1px solid var(--color-line);
+  padding-block: 0.75rem;
+}
+
+.methodik-step-number {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-accent-text);
+}
+
+.methodik-step-text h3 {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.methodik-step-text h3 a {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.methodik-step-text p {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-ink-secondary);
+}
+
+.methodik-step-figure,
+.methodik-step-links {
+  grid-column: 2;
+}
+
+.methodik-step-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--color-ink-secondary);
+}
+
+.methodik-step-figure .methodik-metric {
+  flex-shrink: 0;
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.methodik-step-links {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.methodik-step-links a {
+  display: inline-block;
+  padding-block: 0.4375rem;
+}
+
+@media (min-width: 768px) {
+  .methodik-lede-landing {
+    font-size: 1.125rem;
+  }
+
+  .methodik-opening {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .methodik-step {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 9.5rem 13.5rem;
+    column-gap: 1rem;
+  }
+
+  .methodik-step-figure,
+  .methodik-step-links {
+    grid-column: auto;
+  }
+
+  .methodik-step-figure {
+    display: block;
+    font-size: 0.75rem;
+  }
+
+  .methodik-step-figure .methodik-metric {
+    display: block;
+    margin-bottom: 0.1875rem;
+  }
+
+  .methodik-step-links a {
+    padding-block: 0.125rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* The documentation rail runs along the opening and the sections. */
+  .methodik-layout:has(> .methodik-intro) > .methodik-side {
+    grid-row: 1 / span 2;
+  }
+
+  .methodik-intro {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (min-width: 1280px) {
+  .methodik-title-landing {
+    font-size: 2.375rem;
+  }
+
+  .methodik-step {
+    column-gap: 1.5rem;
+    grid-template-columns: 1.5rem minmax(0, 1fr) 11.5rem 13.5rem;
+  }
+}
+
+/* The opening already ends with a rule; the first section needs none. */
+.methodik-landing-body > section:first-child {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+
+.methodik-toc-list-steps > li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.methodik-toc-list-steps > li::before {
+  content: attr(data-step);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-accent-text);
+}
+
+.methodik-toc-list-steps > li[data-step]:not(:first-child) {
+  margin-top: 0.4rem;
+}
+
+.methodik-toc-list-steps .methodik-toc-link::before {
+  content: none;
+}
+
+.methodik-toc-details {
+  margin-bottom: 2rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.methodik-toc-details > summary {
+  cursor: pointer;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.methodik-toc-details > ol {
+  border-top: 1px solid var(--color-line);
+  padding: 0.75rem 0.875rem;
+}
+
+.methodik-toc-details .methodik-toc-link {
+  padding-block: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.methodik-toc-details .methodik-toc-list-steps > li::before {
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 640px) {
+  .methodik-toc-details .methodik-toc-list-steps {
+    display: block;
+    columns: 2;
+  }
+}
+
+/*
   Mockup typography, /calculate only: Inter for text, the platform mono for
   brand, navigation and service labels, 14px/1.45 as the base rhythm. Scoped to
   this route's chrome, so other pages keep Source Sans 3 and IBM Plex Mono.

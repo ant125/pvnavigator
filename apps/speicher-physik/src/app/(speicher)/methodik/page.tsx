@@ -4,7 +4,7 @@ import Link from "next/link";
 import { MethodikComputeVolumeDemo } from "@/components/methodik/MethodikComputeVolumeDemo";
 import { MethodikDocCard } from "@/components/methodik/MethodikDocCard";
 import { MethodikFormula } from "@/components/methodik/MethodikFormula";
-import { MethodikOverviewStats } from "@/components/methodik/MethodikOverviewStats";
+import { MethodikLimitFigure } from "@/components/methodik/MethodikLimitFigure";
 import { MethodikPageFrame } from "@/components/methodik/MethodikPageFrame";
 import {
   MethodikList,
@@ -12,9 +12,14 @@ import {
   MethodikSection,
   MethodikSubSection,
 } from "@/components/methodik/MethodikSection";
+import { MethodikSteps } from "@/components/methodik/MethodikSteps";
 import { MethodikToc } from "@/components/methodik/MethodikToc";
 import { METHODIK_ARTICLES } from "@/lib/methodik/catalog";
-import { collectMethodikHeadings } from "@/lib/methodik/headings";
+import {
+  METHODIK_LANDING_TOC,
+  METHODIK_STEPS,
+  type MethodikStepNumber,
+} from "@/lib/methodik/landing";
 
 export const metadata: Metadata = {
   title: "Methodik | SPEICHERGRENZE",
@@ -22,10 +27,18 @@ export const metadata: Metadata = {
     "Wie SPEICHERGRENZE rechnet: physikalische Speichersimulation, Wetterjahre, Lastprofile und technische Speichergrenze.",
 };
 
+function stepKicker(step: MethodikStepNumber): string {
+  const entry = METHODIK_STEPS.find((candidate) => candidate.step === step);
+  return entry ? `Schritt ${step} · ${entry.title}` : `Schritt ${step}`;
+}
+
 export default function MethodikIndexPage() {
   const sections = (
     <>
-      <MethodikSection title="Historische Wetterdaten statt eines pauschalen Jahresertrags">
+      <MethodikSection
+        title="Historische Wetterdaten statt eines pauschalen Jahresertrags"
+        kicker={stepKicker(1)}
+      >
         <MethodikP>
           Die Stromerzeugung einer Photovoltaikanlage verändert sich im
           Tagesverlauf, zwischen den Jahreszeiten und von Jahr zu Jahr.
@@ -72,108 +85,10 @@ export default function MethodikIndexPage() {
         </MethodikP>
       </MethodikSection>
 
-      <MethodikSection title="Simulation in 15-Minuten-Schritten">
-        <MethodikP>
-          Ein Jahresverbrauch von beispielsweise 4.500 kWh sagt zunächst nichts
-          darüber aus, zu welchen Zeitpunkten diese Energie benötigt wird.
-        </MethodikP>
-        <MethodikP>
-          Für einen Batteriespeicher ist dieser zeitliche Zusammenhang jedoch
-          entscheidend.
-        </MethodikP>
-        <MethodikP>
-          Wird Strom erzeugt, während im Haushalt kein entsprechender Bedarf
-          besteht, kann ein Überschuss entstehen. Wird später mehr Strom
-          benötigt, als die PV-Anlage bereitstellt, kann der Batteriespeicher
-          einen Teil dieses Bedarfs decken.
-        </MethodikP>
-        <MethodikP>
-          SPEICHERGRENZE berechnet diese Energieflüsse in 15-Minuten-Schritten.
-        </MethodikP>
-        <MethodikP>
-          Ein Modelljahr besteht aus 35.040 Zeitintervallen. Für 15 Wetterjahre
-          ergeben sich damit 525.600 Zeitintervalle je untersuchtem
-          Speicherszenario.
-        </MethodikP>
-        <MethodikP>
-          Die stündlichen Erzeugungswerte von PVGIS werden energieerhaltend auf
-          Viertelstunden verteilt. Dadurch entstehen keine zusätzlichen
-          meteorologischen Messinformationen.
-        </MethodikP>
-        <MethodikP>
-          Die höhere zeitliche Auflösung dient der gemeinsamen Simulation von
-          Erzeugung, Verbrauch und Speicherbetrieb.
-        </MethodikP>
-      </MethodikSection>
-
-      <MethodikSection title="Vergleich unterschiedlicher Speichergrößen">
-        <MethodikP>
-          Eine größere Batterie kann grundsätzlich mehr Energie aufnehmen. Daraus
-          folgt jedoch nicht automatisch, dass eine größere Batterie für die
-          jeweilige Photovoltaikanlage sinnvoller ist.
-        </MethodikP>
-        <MethodikP>
-          Mit zunehmender Speicherkapazität kann der zusätzliche energetische
-          Nutzen abnehmen. Gleichzeitig kann ein größerer Speicher seltener
-          vollständig genutzt werden.
-        </MethodikP>
-        <MethodikP>
-          SPEICHERGRENZE untersucht 28 nutzbare Speicherkapazitäten zwischen 3 und
-          30 kWh in Schritten von jeweils 1 kWh.
-        </MethodikP>
-        <MethodikP>
-          Zusätzlich wird ein Referenzszenario ohne Batteriespeicher berechnet.
-        </MethodikP>
-        <MethodikP>
-          Damit stehen insgesamt 29 Speicherszenarien zur Verfügung.
-        </MethodikP>
-        <MethodikP>
-          Für jede untersuchte Kapazität werden die Energieflüsse über alle 15
-          Wetterjahre simuliert und ausgewertet.
-        </MethodikP>
-        <MethodikP>
-          Auf dieser Grundlage lassen sich unter anderem folgende Fragen
-          beantworten:
-        </MethodikP>
-        <MethodikList
-          items={[
-            "Wie verändert sich der Eigenverbrauch mit zunehmender Speicherkapazität?",
-            "Wie stark sinkt der Strombezug aus dem öffentlichen Netz?",
-            "Wie häufig wird die verfügbare Speicherkapazität tatsächlich genutzt?",
-            "Ab welcher Kapazität nimmt der zusätzliche energetische Nutzen deutlich ab?",
-          ]}
-        />
-      </MethodikSection>
-
-      <MethodikSection title="Physikalische Simulation des Batteriespeichers">
-        <MethodikP>
-          Der Batteriespeicher wird nicht als idealer Energiespeicher mit
-          unbegrenzter Lade- und Entladeleistung betrachtet.
-        </MethodikP>
-        <MethodikP>Das Modell berücksichtigt unter anderem:</MethodikP>
-        <MethodikList
-          items={[
-            "den zeitabhängigen Ladezustand (State of Charge, SOC),",
-            "die nutzbare Speicherkapazität,",
-            "die Lade- und Entladeleistung,",
-            "die modellierten Umwandlungsverluste,",
-            "die Selbstentladung,",
-            "den Eigenbedarf des Speichersystems,",
-            "eine optional konfigurierte Notstromreserve.",
-          ]}
-        />
-        <MethodikP>
-          Die Energieflüsse werden für jedes Zeitintervall fortgeschrieben. Der
-          Ladezustand eines Zeitintervalls beeinflusst damit die verfügbaren
-          Möglichkeiten im folgenden Intervall.
-        </MethodikP>
-        <MethodikP>
-          Auf diese Weise wird die Nutzung des Batteriespeichers über das gesamte
-          Modelljahr abgebildet.
-        </MethodikP>
-      </MethodikSection>
-
-      <MethodikSection title="Haushaltsverbrauch, Wärmepumpe und Elektroauto">
+      <MethodikSection
+        title="Haushaltsverbrauch, Wärmepumpe und Elektroauto"
+        kicker={stepKicker(1)}
+      >
         <MethodikP>
           Unterschiedliche elektrische Verbraucher besitzen unterschiedliche
           zeitliche Lastverläufe.
@@ -234,7 +149,78 @@ export default function MethodikIndexPage() {
         </MethodikSubSection>
       </MethodikSection>
 
-      <MethodikSection title="PV-Überschussladen mit Bedarfsabsicherung">
+      <MethodikSection
+        title="Simulation in 15-Minuten-Schritten"
+        kicker={stepKicker(2)}
+      >
+        <MethodikP>
+          Ein Jahresverbrauch von beispielsweise 4.500 kWh sagt zunächst nichts
+          darüber aus, zu welchen Zeitpunkten diese Energie benötigt wird.
+        </MethodikP>
+        <MethodikP>
+          Für einen Batteriespeicher ist dieser zeitliche Zusammenhang jedoch
+          entscheidend.
+        </MethodikP>
+        <MethodikP>
+          Wird Strom erzeugt, während im Haushalt kein entsprechender Bedarf
+          besteht, kann ein Überschuss entstehen. Wird später mehr Strom
+          benötigt, als die PV-Anlage bereitstellt, kann der Batteriespeicher
+          einen Teil dieses Bedarfs decken.
+        </MethodikP>
+        <MethodikP>
+          SPEICHERGRENZE berechnet diese Energieflüsse in 15-Minuten-Schritten.
+        </MethodikP>
+        <MethodikP>
+          Ein Modelljahr besteht aus 35.040 Zeitintervallen. Für 15 Wetterjahre
+          ergeben sich damit 525.600 Zeitintervalle je untersuchtem
+          Speicherszenario.
+        </MethodikP>
+        <MethodikP>
+          Die stündlichen Erzeugungswerte von PVGIS werden energieerhaltend auf
+          Viertelstunden verteilt. Dadurch entstehen keine zusätzlichen
+          meteorologischen Messinformationen.
+        </MethodikP>
+        <MethodikP>
+          Die höhere zeitliche Auflösung dient der gemeinsamen Simulation von
+          Erzeugung, Verbrauch und Speicherbetrieb.
+        </MethodikP>
+      </MethodikSection>
+
+      <MethodikSection
+        title="Physikalische Simulation des Batteriespeichers"
+        kicker={stepKicker(2)}
+      >
+        <MethodikP>
+          Der Batteriespeicher wird nicht als idealer Energiespeicher mit
+          unbegrenzter Lade- und Entladeleistung betrachtet.
+        </MethodikP>
+        <MethodikP>Das Modell berücksichtigt unter anderem:</MethodikP>
+        <MethodikList
+          items={[
+            "den zeitabhängigen Ladezustand (State of Charge, SOC),",
+            "die nutzbare Speicherkapazität,",
+            "die Lade- und Entladeleistung,",
+            "die modellierten Umwandlungsverluste,",
+            "die Selbstentladung,",
+            "den Eigenbedarf des Speichersystems,",
+            "eine optional konfigurierte Notstromreserve.",
+          ]}
+        />
+        <MethodikP>
+          Die Energieflüsse werden für jedes Zeitintervall fortgeschrieben. Der
+          Ladezustand eines Zeitintervalls beeinflusst damit die verfügbaren
+          Möglichkeiten im folgenden Intervall.
+        </MethodikP>
+        <MethodikP>
+          Auf diese Weise wird die Nutzung des Batteriespeichers über das gesamte
+          Modelljahr abgebildet.
+        </MethodikP>
+      </MethodikSection>
+
+      <MethodikSection
+        title="PV-Überschussladen mit Bedarfsabsicherung"
+        kicker={stepKicker(2)}
+      >
         <MethodikP>
           Bei einer PV-optimierten Ladestrategie beeinflussen sich der Heimspeicher
           und die Fahrzeugladung gegenseitig.
@@ -276,7 +262,52 @@ export default function MethodikIndexPage() {
         </MethodikP>
       </MethodikSection>
 
-      <MethodikSection title="Technische Speichergrenze und empfohlene Anfangskapazität">
+      <MethodikSection
+        title="Vergleich unterschiedlicher Speichergrößen"
+        kicker={stepKicker(3)}
+      >
+        <MethodikP>
+          Eine größere Batterie kann grundsätzlich mehr Energie aufnehmen. Daraus
+          folgt jedoch nicht automatisch, dass eine größere Batterie für die
+          jeweilige Photovoltaikanlage sinnvoller ist.
+        </MethodikP>
+        <MethodikP>
+          Mit zunehmender Speicherkapazität kann der zusätzliche energetische
+          Nutzen abnehmen. Gleichzeitig kann ein größerer Speicher seltener
+          vollständig genutzt werden.
+        </MethodikP>
+        <MethodikP>
+          SPEICHERGRENZE untersucht 28 nutzbare Speicherkapazitäten zwischen 3 und
+          30 kWh in Schritten von jeweils 1 kWh.
+        </MethodikP>
+        <MethodikP>
+          Zusätzlich wird ein Referenzszenario ohne Batteriespeicher berechnet.
+        </MethodikP>
+        <MethodikP>
+          Damit stehen insgesamt 29 Speicherszenarien zur Verfügung.
+        </MethodikP>
+        <MethodikP>
+          Für jede untersuchte Kapazität werden die Energieflüsse über alle 15
+          Wetterjahre simuliert und ausgewertet.
+        </MethodikP>
+        <MethodikP>
+          Auf dieser Grundlage lassen sich unter anderem folgende Fragen
+          beantworten:
+        </MethodikP>
+        <MethodikList
+          items={[
+            "Wie verändert sich der Eigenverbrauch mit zunehmender Speicherkapazität?",
+            "Wie stark sinkt der Strombezug aus dem öffentlichen Netz?",
+            "Wie häufig wird die verfügbare Speicherkapazität tatsächlich genutzt?",
+            "Ab welcher Kapazität nimmt der zusätzliche energetische Nutzen deutlich ab?",
+          ]}
+        />
+      </MethodikSection>
+
+      <MethodikSection
+        title="Technische Speichergrenze und empfohlene Anfangskapazität"
+        kicker={stepKicker(4)}
+      >
         <MethodikP>
           SPEICHERGRENZE unterscheidet zwischen der technischen Speichergrenze und
           der empfohlenen Anfangskapazität.
@@ -308,7 +339,10 @@ export default function MethodikIndexPage() {
         </MethodikP>
       </MethodikSection>
 
-      <MethodikSection title="Robustheitsanalyse mit realen Haushaltsprofilen">
+      <MethodikSection
+        title="Robustheitsanalyse mit realen Haushaltsprofilen"
+        kicker={stepKicker(5)}
+      >
         <MethodikP>
           Ein standardisiertes Haushaltslastprofil kann das tatsächliche
           Verbrauchsverhalten eines einzelnen Haushalts nur näherungsweise
@@ -439,44 +473,54 @@ export default function MethodikIndexPage() {
     </>
   );
 
-  const headings = collectMethodikHeadings(sections);
-
   return (
-    <MethodikPageFrame toc={<MethodikToc headings={headings} variant="aside" />}>
-      <article className="methodik-print-wide">
-        <header>
-          <p className="methodik-kicker">Dokumentation</p>
-          <h1 className="methodik-title mt-2">Methodik</h1>
-          <p className="methodik-lede mt-3">Wie SPEICHERGRENZE rechnet</p>
-          <div className="mt-5 space-y-4">
-            <MethodikP>
-              Die sinnvolle Größe eines Batteriespeichers lässt sich nicht allein
-              aus dem jährlichen Stromverbrauch oder der Leistung einer
-              Photovoltaikanlage ableiten.
-            </MethodikP>
-            <MethodikP>
-              Entscheidend ist, wann elektrische Energie erzeugt wird, wann sie
-              benötigt wird und welcher Anteil des zeitweise verfügbaren
-              Solarstroms tatsächlich gespeichert und später genutzt werden kann.
-            </MethodikP>
-            <MethodikP>
-              SPEICHERGRENZE untersucht deshalb das zeitliche Zusammenspiel von
-              Photovoltaikanlage, Haushaltsverbrauch, Batteriespeicher,
-              Wärmepumpe und Elektroauto anhand eines physikalischen
-              Simulationsmodells.
-            </MethodikP>
-            <MethodikP>
-              Ziel ist es, die technische Auslastung unterschiedlicher
-              Speichergrößen nachvollziehbar zu bewerten und daraus eine
-              begründete Empfehlung für die nutzbare Speicherkapazität
-              abzuleiten.
-            </MethodikP>
+    <MethodikPageFrame
+      intro={
+        <>
+          <div className="methodik-opening">
+            <div>
+              <p className="methodik-kicker">Methodik</p>
+              <h1 className="methodik-title methodik-title-landing mt-2">
+                Wie SPEICHERGRENZE rechnet
+              </h1>
+              <p className="methodik-lede-landing">
+                Bis zu welcher Größe wird ein Batteriespeicher an Ihrer
+                PV-Anlage noch ausreichend genutzt? SPEICHERGRENZE berechnet
+                dafür zwei Werte: die technische Speichergrenze und die
+                empfohlene Anfangskapazität.
+              </p>
+              <p className="methodik-body mt-3">
+                Jahresverbrauch und Anlagenleistung allein reichen dafür nicht
+                aus. Entscheidend ist, wann Solarstrom erzeugt wird, wann er
+                benötigt wird und wie viel davon gespeichert und später genutzt
+                werden kann. Das bildet ein physikalisches Simulationsmodell ab.
+              </p>
+            </div>
+            <MethodikLimitFigure />
           </div>
-          <MethodikOverviewStats />
-        </header>
-
-        <MethodikToc headings={headings} variant="inline" />
-        <div className="methodik-article-body">{sections}</div>
+          <section aria-labelledby="rechenweg" className="mt-7">
+            <div className="methodik-steps-head">
+              <h2 id="rechenweg" className="methodik-h2">
+                Der Rechenweg in fünf Schritten
+              </h2>
+              <p>
+                Formeln, Kennzahlen und Fachbegriffe:{" "}
+                <Link href="/methodik/referenz">Referenz</Link>
+              </p>
+            </div>
+            <MethodikSteps />
+          </section>
+        </>
+      }
+      toc={
+        <MethodikToc headings={METHODIK_LANDING_TOC} variant="aside" bySteps />
+      }
+    >
+      <article className="methodik-print-wide">
+        <MethodikToc headings={METHODIK_LANDING_TOC} variant="inline" bySteps />
+        <div className="methodik-article-body methodik-landing-body">
+          {sections}
+        </div>
       </article>
     </MethodikPageFrame>
   );

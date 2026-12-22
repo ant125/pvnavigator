@@ -55,4 +55,43 @@ describe("MethodikToc", () => {
 
     wetter.remove();
   });
+
+  it("does not scroll the page to show the active entry on load", () => {
+    host = document.createElement("div");
+    host.className = "methodik-toc-sticky";
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    act(() => {
+      root.render(<MethodikToc headings={headings} variant="aside" />);
+    });
+
+    Element.prototype.scrollIntoView = original;
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("numbers entries by step and keeps the inline list closed on the landing page", () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const steps = [
+      { id: "wetter", title: "Wetterdaten", level: 2 as const, step: 1 },
+      { id: "verbraucher", title: "Verbraucher", level: 2 as const, step: 1 },
+      { id: "modell", title: "Batteriemodell", level: 2 as const, step: 2 },
+      { id: "grenzen", title: "Modellgrenzen", level: 2 as const },
+    ];
+
+    act(() => {
+      root.render(<MethodikToc headings={steps} variant="inline" bySteps />);
+    });
+
+    expect(
+      [...host.querySelectorAll("li")].map((li) => li.getAttribute("data-step"))
+    ).toEqual(["1", null, "2", ""]);
+    expect(host.querySelector("details")?.open).toBe(false);
+    expect(host.querySelectorAll("details a")).toHaveLength(4);
+  });
 });
