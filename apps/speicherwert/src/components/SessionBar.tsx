@@ -23,7 +23,7 @@ const accountLink =
   "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-ink transition-colors hover:text-ink-secondary sm:min-h-0";
 
 const signOutButton =
-  "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-sm px-1 py-2 text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:min-h-0 sm:border sm:border-line sm:bg-surface sm:px-3 sm:shadow-sm sm:hover:bg-canvas";
+  "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-sm px-1 py-2 text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:min-h-0 sm:border sm:border-line-strong sm:px-3 sm:hover:bg-surface-muted";
 
 /**
  * Workspace header in the SPEICHERGRENZE layout. Reads the shared session;

@@ -126,8 +126,7 @@ describe("SpeicherShell overflow chain", () => {
     expect(footerHtml).not.toContain("15 Wetterjahre");
     expect(footerHtml).not.toContain("Validierung mit 27 Referenzhaushalten");
     expect(footerHtml).not.toContain("Unterlagen");
-    expect(footerHtml).not.toContain("Methodik");
-    expect(footerHtml).not.toContain("href=\"/methodik\"");
+    expect(footerHtml).toContain('href="/methodik"');
     expect(footerHtml).not.toContain("Referenz");
   });
 
@@ -210,18 +209,62 @@ describe("SpeicherShell overflow chain", () => {
     expect(footerHtml).toContain("Referenz");
   });
 
-  it("links the documents footer to Hub feedback", () => {
-    usePathname.mockReturnValue("/methodik");
-    const html = renderShell();
-    const headerHtml = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    const footerHtml = html.slice(html.indexOf("<footer"));
-    expect(headerHtml).toContain("Speicher berechnen");
-    expect(headerHtml).toContain("max-md:hidden");
-    expect(footerHtml).toContain("Unterlagen");
-    expect(footerHtml).toContain("Feedback geben");
-    expect(footerHtml).toContain(`href="${getHubOrigin()}/feedback"`);
-    expect(footerHtml).not.toContain("Kontakt");
+  const slice = (html: string, tag: "header" | "footer") =>
+    html.slice(html.indexOf(`<${tag}`), html.indexOf(`</${tag}>`));
+
+  it("puts Methodik into the same frame and footer as the reports", () => {
+    const hub = getHubOrigin();
+    const links = (html: string) =>
+      [...slice(html, "footer").matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map((match) => [match[2], match[1]]);
+    usePathname.mockReturnValue("/calculate");
+    const report = links(renderShell());
+    expect(report).toEqual([
+      ["PVNAVIGATOR_", "https://pvnavigator.de"],
+      ["Methodik", "/methodik"],
+      ["Feedback geben", `${hub}/feedback`],
+      ["Kontakt", `${hub}/kontakt`],
+      ["Impressum", `${hub}/impressum`],
+      ["Datenschutz", `${hub}/datenschutz`],
+    ]);
+    for (const path of ["/methodik", "/methodik/referenz", "/methodik/pv-erzeugung", "/result/22222222-2222-4222-8222-222222222222"]) {
+      usePathname.mockReturnValue(path);
+      const html = renderShell();
+      expect(html).toContain("sg-page-frame");
+      expect(html).toContain("border border-line-strong");
+      expect(slice(html, "header")).toContain("min-h-sg-calculate-header");
+      expect(links(html)).toEqual(report);
+    }
     // Methodik sticky rails need a visible overflow ancestor chain.
-    expect(html).not.toContain("overflow-x-clip");
+    usePathname.mockReturnValue("/methodik");
+    expect(renderShell()).not.toContain("overflow-x-clip");
+  });
+
+  it("keeps account, sign-out and the calculation link in the Methodik header", () => {
+    usePathname.mockReturnValue("/methodik/pv-erzeugung");
+    const header = slice(renderShell(), "header");
+    expect(header).toContain('href="https://pvnavigator.de/konto"');
+    expect(header).toContain("user@example.de");
+    expect(header).toContain('action="https://pvnavigator.de/auth/sign-out"');
+    expect(header).toContain("Speicher berechnen");
+    expect(header).toContain("max-md:hidden");
+    // One row on phones, so the header keeps the height of the report header.
+    expect(header).not.toContain("flex-wrap");
+    expect(header).toContain('class="max-sm:hidden"');
+  });
+
+  it("keeps both sign-in links for a guest in Methodik", () => {
+    usePathname.mockReturnValue("/methodik");
+    const header = slice(
+      renderToStaticMarkup(
+        <SpeicherShell {...shellProps} authenticated={false} userEmail={null}>
+          <div>docs</div>
+        </SpeicherShell>,
+      ),
+      "header",
+    );
+    expect(header).toContain('href="https://pvnavigator.de/anmelden"');
+    expect(header).toContain('href="https://pvnavigator.de/konto-erstellen"');
+    expect(header).toContain("Speicher berechnen");
+    expect(header).not.toContain("Abmelden");
   });
 });

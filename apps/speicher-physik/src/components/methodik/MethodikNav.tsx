@@ -76,7 +76,7 @@ export function MethodikMobileNav({
     <div className="methodik-mobile-nav lg:hidden">
       <button
         type="button"
-        className="flex w-full items-center justify-between border-b border-line bg-surface px-4 py-3 text-left text-sm font-medium text-ink sm:px-6"
+        className="flex w-full items-center justify-between border-b border-line bg-surface px-layout-gap py-3 text-left text-sm font-medium text-ink"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -86,7 +86,7 @@ export function MethodikMobileNav({
         </span>
       </button>
       {open ? (
-        <div className="border-b border-line bg-surface px-4 py-4 sm:px-6">
+        <div className="border-b border-line bg-surface px-layout-gap py-4">
           <MethodikSideNav currentSlug={currentArticle?.slug} />
         </div>
       ) : null}

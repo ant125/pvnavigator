@@ -109,6 +109,11 @@ Rules:
 - Load Profile Scaling Principle: the user's annual kWh sets energy volume; the profile sets
   only the temporal shape.
 - UI, charts and PDF display model results; they must not recompute them independently.
+- Account, SPEICHERGRENZE (every page except the start page `/`, incl. `/methodik*`) and
+  SPEICHERWERT share one page frame, header and footer layout. Reference:
+  `apps/speicher-physik/src/app/(speicher)/components/SpeicherShell.tsx`; change it together with
+  `AccountHeader.tsx`/`AccountFooter.tsx`/`account.css` (Hub) and `layout.tsx`/`SessionBar.tsx`
+  (Speicherwert). Links to the Methodik from other apps use `getMethodikUrl()` (`@pv-auth/session`).
 - Stored reports are historical snapshots (`result_schema_version`); reopening never reruns physics.
 - New engineering constants/assumptions require a registry entry in `@pv-methodology/registry`
   before becoming production logic. Never hardcode official source URLs in apps, docs or PDFs.

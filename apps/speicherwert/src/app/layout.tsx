@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { getHubOrigin } from "@pv-auth/session";
+import { getHubOrigin, getMethodikUrl } from "@pv-auth/session";
 
 import { SessionBar } from "@/components/SessionBar";
 
@@ -41,6 +41,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                     PVNAVIGATOR_
                   </a>
                   <nav aria-label="Rechtliches" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <a href={getMethodikUrl()} className={footerLink}>
+                      Methodik
+                    </a>
                     <a href={`${hub}/feedback`} className={footerLink}>
                       Feedback geben
                     </a>

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BatteryMedium } from "lucide-react";
 import { AccountKindProvider, type StoredAccountKind } from "../accountKind";
 import type { ReactNode } from "react";
 import { getHubOrigin } from "@pv-auth/session";
@@ -19,23 +18,8 @@ const headerCtaClass = `${btnEnergy} max-md:hidden shrink-0 whitespace-nowrap ro
 const footerLink =
   "inline-flex min-h-11 items-center text-sm text-ink-secondary transition-colors hover:text-ink hover:underline hover:underline-offset-2 md:min-h-0";
 
-const footerLinkActive =
-  "inline-flex min-h-11 items-center text-sm font-medium text-ink md:min-h-0";
-
 const brandWordmarkLink =
   "inline-block cursor-pointer rounded-sm bg-transparent px-1 -mx-1 text-ink no-underline transition-colors duration-150 hover:bg-accent/[0.06] hover:text-accent hover:no-underline focus:no-underline focus-visible:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-
-function footerLinkClass(active: boolean) {
-  return active ? footerLinkActive : footerLink;
-}
-
-function BrandMark() {
-  return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-accent">
-      <BatteryMedium className="h-6 w-6 text-white" strokeWidth={2} aria-hidden />
-    </div>
-  );
-}
 
 function HeaderWordmark({ tight = false }: { tight?: boolean }) {
   return (
@@ -43,7 +27,8 @@ function HeaderWordmark({ tight = false }: { tight?: boolean }) {
       className={`flex min-w-0 items-baseline whitespace-nowrap font-mono font-semibold leading-[1.1] text-ink sm:text-xs sm:tracking-[0.16em] ${
         tight
           ? "text-[9px] tracking-normal sm:text-xs"
-          : "text-[11px] tracking-[0.06em]"
+          : // Below 360px the account link needs the space of the wider letters.
+            "text-[11px] tracking-[0.06em] max-[360px]:text-[9px] max-[360px]:tracking-normal"
       }`}
     >
       <a href="https://pvnavigator.de" className={brandWordmarkLink}>
@@ -127,15 +112,16 @@ function ShellFrame({
   profileIncomplete = false,
 }: ShellFrameProps) {
   const pathname = usePathname();
-  const isCalculateRoute = pathname === "/calculate";
   const workspace = isAnalysisWorkspace(pathname);
   const methodikRoute =
     pathname === "/methodik" || pathname.startsWith("/methodik/");
-  const methodikActive =
-    pathname === "/methodik" ||
-    (pathname.startsWith("/methodik/") && pathname !== "/methodik/referenz");
+  /*
+    Every page except the start page sits in the same frame as the account
+    and SPEICHERWERT: header, footer and outer margins are shared.
+  */
+  const framed = pathname !== "/";
 
-  const tightWordmark = isCalculateRoute && !authenticated;
+  const tightWordmark = framed && !authenticated;
 
   const headerNav = (
     <>
@@ -143,7 +129,7 @@ function ShellFrame({
 
       <div
         className={
-          workspace
+          framed
             ? "sg-print-hide flex min-w-0 shrink-0 items-center justify-end gap-3"
             : "flex min-w-0 w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-4"
         }
@@ -156,6 +142,7 @@ function ShellFrame({
           accountHref={accountHref}
           signOutHref={signOutHref}
           compact={workspace}
+          singleRow={framed}
         />
         <HeaderCta />
       </div>
@@ -163,7 +150,7 @@ function ShellFrame({
   );
 
   const hubOrigin = getHubOrigin();
-  const calculateFooterBody = (
+  const framedFooterBody = (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <a
         href="https://pvnavigator.de"
@@ -175,6 +162,13 @@ function ShellFrame({
         aria-label="Rechtliches"
         className="flex flex-wrap items-center gap-x-5 gap-y-1"
       >
+        <Link
+          href="/methodik"
+          className={footerLink}
+          aria-current={pathname === "/methodik" ? "page" : undefined}
+        >
+          Methodik
+        </Link>
         <a href={`${hubOrigin}/feedback`} className={footerLink}>
           Feedback geben
         </a>
@@ -208,67 +202,11 @@ function ShellFrame({
     </div>
   );
 
-  const footerBody = (
-    <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between md:gap-16">
-      <div className="max-w-sm">
-        <Link href="/" className="inline-flex items-center gap-2.5">
-          <BrandMark />
-          <span className="font-semibold text-ink">SPEICHERGRENZE</span>
-        </Link>
-        <div className="mt-1.5 md:mt-0 md:pl-[2.625rem]">
-          <Link
-            href="https://pvnavigator.de"
-            rel="noopener noreferrer"
-            className="block text-xs text-ink-muted transition-colors hover:text-ink hover:underline hover:underline-offset-2 md:mt-0.5"
-          >
-            by PVNAVIGATOR_
-          </Link>
-          <p className="mt-4 text-sm leading-relaxed text-ink-secondary md:mt-3">
-            15-Minuten-Zeitschritte
-            <br />
-            15 Wetterjahre
-            <br />
-            Validierung mit 27 Referenzhaushalten
-          </p>
-        </div>
-      </div>
-
-      <nav
-        aria-label="Unterlagen"
-        className="border-t border-line-soft pt-6 md:border-t-0 md:pt-1"
-      >
-        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink-muted">
-          Unterlagen
-        </p>
-        <ul className="mt-2 flex flex-col md:mt-3 md:gap-2.5">
-          <li>
-            <Link href="/methodik" className={footerLinkClass(methodikActive)}>
-              Methodik
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/methodik/referenz"
-              className={footerLinkClass(pathname === "/methodik/referenz")}
-            >
-              Referenz
-            </Link>
-          </li>
-          <li>
-            <a href={`${hubOrigin}/feedback`} className={footerLink}>
-              Feedback geben
-            </a>
-          </li>
-        </ul>
-      </nav>
-    </div>
-  );
-
   const shell = (
     <>
       <header
         className={
-          workspace
+          framed
             ? "sticky top-0 z-50 flex min-h-sg-calculate-header flex-col border-b border-line bg-canvas"
             : "sticky top-0 z-50 bg-canvas"
         }
@@ -280,14 +218,14 @@ function ShellFrame({
               content, so the optional "Neue Berechnung" button of the result
               state cannot move the wordmark or the account link.
             */
-            workspace
+            framed
               ? `flex min-w-0 flex-1 items-center justify-between px-layout-gap py-2 sm:gap-3 ${
                   tightWordmark ? "gap-1" : "gap-2"
                 }`
               : "mx-auto w-full min-w-0 max-w-frame px-4 sm:px-6 lg:px-8"
           }
         >
-          {workspace ? (
+          {framed ? (
             headerNav
           ) : (
             <div className="flex min-w-0 flex-col gap-2 border-b border-line py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:py-2.5">
@@ -308,21 +246,19 @@ function ShellFrame({
 
       <footer
         className={
-          workspace
+          framed
             ? "min-w-0 border-t border-line bg-canvas"
             : "min-w-0 border-t border-line bg-surface"
         }
       >
         <div
           className={
-            workspace
+            framed
               ? "px-layout-gap py-2.5"
-              : pathname === "/"
-                ? "mx-auto w-full min-w-0 max-w-frame px-4 py-4 sm:px-6 lg:px-8"
-                : "mx-auto w-full min-w-0 max-w-frame px-4 py-8 sm:px-6 md:pt-10 md:pb-8 lg:px-8"
+              : "mx-auto w-full min-w-0 max-w-frame px-4 py-4 sm:px-6 lg:px-8"
           }
         >
-          {workspace ? calculateFooterBody : pathname === "/" ? homeFooterBody : footerBody}
+          {framed ? framedFooterBody : homeFooterBody}
         </div>
       </footer>
     </>
@@ -332,10 +268,10 @@ function ShellFrame({
     <div
       className={`flex min-h-screen min-w-0 flex-col bg-canvas text-ink ${
         methodikRoute ? "" : "overflow-x-clip"
-      } ${pathname === "/" ? "sg-calculate-chrome" : ""}`}
+      } ${framed ? "" : "sg-calculate-chrome"}`}
     >
-      {workspace ? (
-        <div className="sg-calculate-chrome mx-auto flex min-h-screen w-full min-w-0 max-w-frame flex-col px-4 py-2 sm:px-6 sm:pt-3 sm:pb-4 lg:px-8">
+      {framed ? (
+        <div className="sg-page-frame sg-calculate-chrome mx-auto flex min-h-screen w-full min-w-0 max-w-frame flex-col px-4 py-2 sm:px-6 sm:pt-3 sm:pb-4 lg:px-8">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col border border-line-strong bg-canvas">
             {shell}
           </div>

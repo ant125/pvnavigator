@@ -397,7 +397,8 @@ summary:focus:not(:focus-visible),
 
 /*
   Methodik technical handbook.
-  Outer width matches Header/Footer (max-w-frame). Do not set overflow here —
+  Sits in the shared page frame (SpeicherShell): outer width, border and margins
+  come from there, the inset matches header and footer. Do not set overflow here —
   overflow-x/y other than visible creates a scrollport and breaks position:sticky
   for the side rails. Typography matches /calculate + report chrome: Inter for
   prose, IBM Plex Mono for technical labels, versions and figures.
@@ -439,21 +440,7 @@ summary:focus:not(:focus-visible),
 .methodik-frame {
   width: 100%;
   min-width: 0;
-  max-width: var(--container-frame);
-  margin-inline: auto;
-  padding-inline: 1rem;
-}
-
-@media (min-width: 640px) {
-  .methodik-frame {
-    padding-inline: 1.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .methodik-frame {
-    padding-inline: 2rem;
-  }
+  padding-inline: var(--spacing-layout-gap);
 }
 
 /*
@@ -542,14 +529,9 @@ header:has(.methodik-version-box) + .methodik-toc-inline,
   margin-top: 0.875rem; /* 14px, within 12–16px */
 }
 
+/* Full width between the frame borders; the text lines up with the wordmark. */
 .methodik-mobile-nav {
-  margin-inline: -1rem;
-}
-
-@media (min-width: 640px) {
-  .methodik-mobile-nav {
-    margin-inline: -1.5rem;
-  }
+  margin-inline: calc(-1 * var(--spacing-layout-gap));
 }
 
 @media (min-width: 1024px) {
@@ -1256,6 +1238,16 @@ header:has(.methodik-version-box) + .methodik-toc-inline,
   body:has(.methodik-docs) {
     background: #ffffff;
     color: #2c2c28;
+  }
+
+  /* Printed documents keep the full sheet, without the screen frame. */
+  body:has(.methodik-docs) .sg-page-frame {
+    max-width: none;
+    padding: 0;
+  }
+
+  body:has(.methodik-docs) .sg-page-frame > div {
+    border: 0;
   }
 
   .methodik-docs a {
