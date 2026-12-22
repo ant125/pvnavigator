@@ -14,6 +14,10 @@ export type CalculationListRow = {
   heat_pump_technology?: string | null;
   ev_charging_strategy?: string | null;
   pv_surfaces?: unknown;
+  /** Single-roof fields; the only roof data of calculations without `pvSurfaces`. */
+  pv_system_kwp?: unknown;
+  azimuth_deg?: unknown;
+  tilt_deg?: unknown;
   backup_reserve_kwh?: number | null;
   product_key: string;
   name: string;
@@ -63,7 +67,7 @@ export function formatListingKwh(value: number | null): string | null {
 }
 
 export const CALCULATION_LIST_SELECT =
-  "id, product_key, name, summary_address, summary_pv_kwp, summary_consumption_kwh, created_at, updated_at, access_tier, address_key, heat_pump_enabled:input->heatPumpEnabled, heat_pump_consumption_kwh:input->heatPumpConsumptionKWh, ev_enabled:input->ev->enabled, ev_annual_km:input->ev->annualKm, ev_consumption_per_100km:input->ev->consumptionKwhPer100Km, heat_pump_technology:input->heatPumpTechnology, ev_charging_strategy:input->ev->chargingStrategy, pv_surfaces:input->pvSurfaces, backup_reserve_kwh:input->backupReserveKwh";
+  "id, product_key, name, summary_address, summary_pv_kwp, summary_consumption_kwh, created_at, updated_at, access_tier, address_key, heat_pump_enabled:input->heatPumpEnabled, heat_pump_consumption_kwh:input->heatPumpConsumptionKWh, ev_enabled:input->ev->enabled, ev_annual_km:input->ev->annualKm, ev_consumption_per_100km:input->ev->consumptionKwhPer100Km, heat_pump_technology:input->heatPumpTechnology, ev_charging_strategy:input->ev->chargingStrategy, pv_surfaces:input->pvSurfaces, pv_system_kwp:input->pvSystemKwP, azimuth_deg:input->azimuthDeg, tilt_deg:input->tiltDeg, backup_reserve_kwh:input->backupReserveKwh";
 
 export function calculationResultHref(row: CalculationListRow): string | null {
   if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return null;
@@ -121,9 +125,10 @@ export function evSummary(row: CalculationListRow): string {
   return parts.length > 1 ? parts.join(" · ") : "Mit Elektroauto";
 }
 
-/* Facts of a SPEICHERGRENZE calculation for its card (stored inputs only). */
+/* Configuration of a SPEICHERGRENZE calculation (stored inputs only). */
 
-export type CalculationFact = { label: string; value: string };
+/** One labelled value; `detail` is a short qualifier shown below it. */
+export type CalculationFact = { label: string; value: string; detail?: string };
 
 const HEAT_PUMP_TECHNOLOGY: Record<string, string> = { luftwasser: "Luft/Wasser", wasserwasser: "Wasser/Wasser" };
 
@@ -143,24 +148,81 @@ export function equipmentName(row: CalculationListRow): string | null {
   return ["Haushalt", row.heat_pump_enabled && "Wärmepumpe", row.ev_enabled && "Elektroauto"].filter(Boolean).join(" + ");
 }
 
+/** One stored PV plane. Azimuth clockwise from north (0° north, 180° south), as in the SPEICHERGRENZE form. */
+export type RoofSurface = { kwp: number; azimuthDeg: number; tiltDeg: number };
+
+function roofOf(kwp: unknown, azimuthDeg: unknown, tiltDeg: unknown): RoofSurface | null {
+  const values = [kwp, azimuthDeg, tiltDeg];
+  if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) return null;
+  return { kwp: kwp as number, azimuthDeg: azimuthDeg as number, tiltDeg: tiltDeg as number };
+}
+
+/**
+ * Roof surfaces as stored: `pvSurfaces`, or the single-roof fields of inputs
+ * without that list. Null when nothing is stored or an entry is unreadable:
+ * the details are then left out, never completed or guessed.
+ */
+export function roofSurfaces(row: CalculationListRow): RoofSurface[] | null {
+  if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return null;
+  if (Array.isArray(row.pv_surfaces) && row.pv_surfaces.length > 0) {
+    const roofs = row.pv_surfaces.map((entry: unknown) => {
+      const surface = (entry ?? {}) as Record<string, unknown>;
+      return roofOf(surface.systemSizeKwP, surface.azimuthDeg, surface.tiltDeg);
+    });
+    return roofs.every((roof) => roof !== null) ? roofs : null;
+  }
+  const single = roofOf(row.pv_system_kwp, row.azimuth_deg, row.tilt_deg);
+  return single ? [single] : null;
+}
+
+/** Same names as the presets of the SPEICHERGRENZE form; other angles stay exact. */
+const ORIENTATION: Record<number, string> = {
+  0: "Nord",
+  45: "Nordost",
+  90: "Ost",
+  135: "Südost",
+  180: "Süd",
+  225: "Südwest",
+  270: "West",
+  315: "Nordwest",
+};
+
+/** "Ost · 35° Neigung". */
+export function roofOrientation(roof: RoofSurface): string {
+  const azimuth = ((roof.azimuthDeg % 360) + 360) % 360;
+  return `${ORIENTATION[azimuth] ?? `Azimut ${de(azimuth, 1)}°`} · ${de(roof.tiltDeg, 1)}° Neigung`;
+}
+
+/** "6,2 kWp · Ost · 35° Neigung". */
+export function roofLabel(roof: RoofSurface): string {
+  return `${de(roof.kwp, 2)} kWp · ${roofOrientation(roof)}`;
+}
+
+/** Key facts that tell configurations of one address apart, in a fixed order. */
 export function calculationFacts(row: CalculationListRow): CalculationFact[] {
   const facts: CalculationFact[] = [];
   const kwp = finite(row.summary_pv_kwp);
-  const surfaces = Array.isArray(row.pv_surfaces) ? row.pv_surfaces.length : 0;
-  if (kwp !== null) facts.push({ label: "PV", value: surfaces > 1 ? `${de(kwp, 2)} kWp · ${surfaces} Flächen` : `${de(kwp, 2)} kWp` });
+  if (kwp !== null) facts.push({ label: "PV-Leistung", value: `${de(kwp, 2)} kWp` });
+  const roofCount = Array.isArray(row.pv_surfaces) && row.pv_surfaces.length > 0 ? row.pv_surfaces.length : roofSurfaces(row)?.length;
+  if (roofCount && row.product_key === SPEICHER_GRENZE_PRODUCT_KEY) facts.push({ label: "Dachflächen", value: String(roofCount) });
   const household = finite(row.summary_consumption_kwh);
   if (household !== null) facts.push({ label: "Haushalt", value: `${de(household, 0)} kWh/a` });
   if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) return facts;
   if (row.heat_pump_enabled === true) {
-    const technology = HEAT_PUMP_TECHNOLOGY[row.heat_pump_technology ?? ""];
     const consumption = finite(row.heat_pump_consumption_kwh);
-    const value = [technology, consumption !== null ? `${de(consumption, 0)} kWh/a` : null].filter(Boolean).join(" · ");
-    facts.push({ label: "Wärmepumpe", value: value || "ja" });
+    facts.push({
+      label: "Wärmepumpe",
+      value: consumption !== null ? `${de(consumption, 0)} kWh/a` : "vorhanden",
+      detail: HEAT_PUMP_TECHNOLOGY[row.heat_pump_technology ?? ""],
+    });
   }
   if (row.ev_enabled === true) {
     const km = finite(row.ev_annual_km);
-    const strategy = row.ev_charging_strategy === "pv-surplus" ? "PV-Überschussladen" : "Standardladen";
-    facts.push({ label: "E-Auto", value: [km !== null ? `${de(km, 0)} km/a` : null, strategy].filter(Boolean).join(" · ") });
+    facts.push({
+      label: "E-Auto",
+      value: km !== null ? `${de(km, 0)} km/a` : "vorhanden",
+      detail: row.ev_charging_strategy === "pv-surplus" ? "PV-Überschussladen" : "Standardladen",
+    });
   }
   const reserve = finite(row.backup_reserve_kwh);
   if (reserve !== null && reserve > 0) facts.push({ label: "Notstromreserve", value: `${de(reserve, 2)} kWh` });

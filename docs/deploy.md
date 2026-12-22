@@ -152,14 +152,15 @@ readiness route.
 
 ## Account reports: saved SPEICHERWERT evaluations in the Hub (not deployed)
 
-The Hub account (`/konto`, `/konto/berechnungen`, `/feedback`) has a new
-design and can list saved SPEICHERWERT evaluations next to SPEICHERGRENZE
-reports (`docs/internal/speicherwert-model.md` §8f). The changes are local only.
+The Hub account (`/konto/berechnungen` as default page, `/konto/profil`,
+`/feedback`; `/konto` redirects) has a new design and can list saved
+SPEICHERWERT evaluations next to SPEICHERGRENZE reports
+(`docs/internal/speicherwert-model.md` §8f). The changes are local only.
 
 Hub environment variables:
 - `ACCOUNT_SPEICHERWERT_ENABLED` (server-only): **do not set** until step 4.
   Only the exact value `1` enables the SPEICHERWERT part of the account
-  (report rows, „Speicherwert-Bericht öffnen“, „Speicherwert berechnen“). When unset,
+  („Speicherwert-Bericht öffnen“, „Speicherwert berechnen“). When unset,
   the Hub makes no SPEICHERWERT request and shows SPEICHERGRENZE reports only.
 - `SUPABASE_SERVICE_ROLE_KEY`: already used by Hub billing. With the flag set,
   it also runs the source check on `/konto/berechnungen`. Without it, those

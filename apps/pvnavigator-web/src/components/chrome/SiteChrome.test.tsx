@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ path: "/konto" as string | null }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.path }));
 
+import { getMethodikUrl } from "@pv-auth/session";
+
 import { AccountFooter } from "./AccountFooter";
 import { AccountHeader } from "./AccountHeader";
 import { isAccountChromePath } from "./accountChromePath";
@@ -42,9 +44,23 @@ describe("account chrome scope", () => {
     expect(html).toContain("Mein Konto");
     expect(html).toContain("demo@example.de");
     expect(html).toContain('action="/auth/sign-out"');
+    expect(html).toContain('href="/konto/berechnungen"');
+    expect(html).toContain("Neue Berechnung");
     for (const href of ["/feedback", "/kontakt", "/impressum", "/datenschutz"]) expect(html).toContain(`href="${href}"`);
     expect(html).toContain("Bitte ergänzen Sie Ihr Profil");
     expect(html).toContain("CONTENT");
+  });
+
+  it("lists the footer links in the order shared with the report apps, Methodik first", () => {
+    const footer = renderToStaticMarkup(<AccountFooter />);
+    const nav = footer.slice(footer.indexOf("<nav"));
+    expect([...nav.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map((match) => [match[2], match[1]])).toEqual([
+      ["Methodik", getMethodikUrl()],
+      ["Feedback geben", "/feedback"],
+      ["Kontakt", "/kontakt"],
+      ["Impressum", "/impressum"],
+      ["Datenschutz", "/datenschutz"],
+    ]);
   });
 
   it("keeps the site chrome for the public Hub and administration", () => {

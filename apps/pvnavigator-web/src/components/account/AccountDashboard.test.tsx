@@ -6,12 +6,11 @@ vi.mock("@/app/actions/trustpilot", () => ({
   recordTrustpilotShown: vi.fn(async () => {}),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/konto",
+  usePathname: () => "/konto/berechnungen",
   useRouter: () => ({ replace: () => undefined, refresh: () => undefined }),
 }));
 
 import { AccountCalculations } from "./AccountCalculations";
-import { AccountOverview } from "./AccountOverview";
 import { AccountShell } from "./AccountShell";
 import { ProfilePanel } from "./ProfilePanel";
 
@@ -26,68 +25,31 @@ const savedCalculation = {
   created_at: "2026-11-01",
   updated_at: "2026-11-01",
 };
-const props = {
-  calculations: [],
-  hasInvoices: false,
-  calculateUrl,
-};
+describe("account navigation", () => {
+  const render = (isAdmin: boolean, unread: number | null = 0) =>
+    renderToStaticMarkup(<AccountShell title="Meine Berechnungen" nav={{ unread, isAdmin }}><p>INHALT</p></AccountShell>);
+  const labels = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1]);
 
-describe("account overview", () => {
-  it("summarises an empty account without the full lists", () => {
-    const html = renderToStaticMarkup(<AccountShell title="Übersicht" unread={0}><AccountOverview {...props} /></AccountShell>);
-    expect(html).toContain("Übersicht");
+  it("has calculations first, then support and profile with invoices, and no overview", () => {
+    const html = render(false);
+    expect(labels(html)).toEqual(["/konto/berechnungen", "/feedback", "/konto/profil"]);
     expect(html).toContain("Meine Berechnungen");
     expect(html).toContain("Feedback &amp; Support");
-    expect(html).toContain("Persönliche Daten");
-    expect(html).toContain("Neue Anfrage");
-    expect(html).toContain(calculateUrl);
-    expect(html).toContain('href="/konto/berechnungen"');
-    expect(html).toContain('href="/feedback"');
-    expect(html).toContain("Kostenloser Zugang");
-    expect(html).not.toContain("Noch keine Berechnungen");
-    expect(html).not.toContain("Sie haben noch keine Anfragen.");
-    expect(html).not.toContain("Vorname");
-    expect(html).not.toContain("/api/billing/invoices");
+    expect(html).toContain("Profil &amp; Rechnungen");
+    expect(html).not.toContain("Übersicht");
+    expect(html).toMatch(/href="\/konto\/berechnungen"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/konto\/berechnungen"/);
+    expect(html.split('aria-current="page"')).toHaveLength(2);
   });
 
-  it("distinguishes a failed request from an empty account", () => {
-    const html = renderToStaticMarkup(<AccountOverview {...props} loadError feedbackError />);
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("Die Berechnungen konnten nicht geladen werden");
-    expect(html).toContain("Nicht geladen");
-    expect(html).not.toContain("Noch keine Berechnungen");
+  it("shows Administration only to an administrator", () => {
+    expect(render(false)).not.toContain("/admin");
+    expect(labels(render(true))).toEqual(["/konto/berechnungen", "/feedback", "/konto/profil", "/admin"]);
+    expect(render(true)).toContain("Administration");
   });
 
-  it("links recent reports and keeps invoice access", () => {
-    const html = renderToStaticMarkup(<AccountOverview {...props} hasInvoices calculations={[savedCalculation]} feedbackUnread={2} feedbackThreads={[{
-      id: "00000000-0000-4000-8000-000000000010",
-      productKey: "speicher_grenze",
-      category: "fehler",
-      subject: "Anzeige prüfen",
-      status: "neu",
-      calculationId: null,
-      createdAt: "2026-11-14T18:00:00.000Z",
-      updatedAt: "2026-11-14T18:00:00.000Z",
-      unread: true,
-    }]} />);
-    expect(html).toContain("00000000-0000-4000-8000-000000000001");
-    expect(html).toContain("Beispiel");
-    expect(html).toContain("Anzeige prüfen");
-    expect(html).toContain("2");
-    expect(html).toContain("/api/billing/invoices");
-    expect(html).not.toContain("Ihre Meinung ist uns wichtig!");
-    expect(html).not.toContain("Profil speichern");
-  });
-
-  it("shows the Administration entry only to an administrator", () => {
-    for (const html of [renderToStaticMarkup(<AccountOverview {...props} />), renderToStaticMarkup(<AccountOverview {...props} isAdmin={false} />)]) {
-      expect(html).not.toContain("Administration");
-      expect(html).not.toContain('href="/admin"');
-    }
-    const html = renderToStaticMarkup(<AccountOverview {...props} isAdmin />);
-    expect(html).toContain("Administration");
-    expect(html).toContain('href="/admin"');
-    expect(html).toContain(calculateUrl);
+  it("announces unread answers", () => {
+    expect(render(false, 2)).toContain('aria-label="Feedback &amp; Support, 2 ungelesene Antworten"');
+    for (const none of [0, null]) expect(render(false, none)).not.toContain("ungelesene");
   });
 });
 
@@ -101,7 +63,7 @@ describe("saved calculations", () => {
     const html = renderToStaticMarkup(
       <AccountCalculations calculations={[savedCalculation]} calculateUrl={calculateUrl} trustpilotShow trustpilotRecordShown />,
     );
-    expect(html.indexOf("Meine Berechnungen")).toBeLessThan(html.indexOf("Ihre Meinung ist uns wichtig!"));
+    expect(html.indexOf("Speichergrenze-Bericht öffnen")).toBeLessThan(html.indexOf("Ihre Meinung ist uns wichtig!"));
     expect(html).toContain("Hat Ihnen SPEICHERGRENZE bei Ihrer Planung geholfen?");
     expect(html).toContain('href="https://www.trustpilot.com/review/pvnavigator.de"');
     expect(html).toContain('target="_blank"');

@@ -1,5 +1,5 @@
 /**
- * Overview and history with both products: one address with three
+ * „Meine Berechnungen“ with both products: one address with three
  * calculations (one evaluated with three tariff variants, one eligible, one
  * that needs a new calculation), further addresses with an unusable source
  * and a failed check.
@@ -20,7 +20,6 @@ import type { AccountSpeicherwert, SpeicherwertEligibility, SpeicherwertEvaluati
 import type { CalculationListRow } from "@/lib/calculationsList";
 import { AccountCalculations } from "./AccountCalculations";
 import { FINANCIAL_SLOT_TEXT } from "./CalculationsHistory";
-import { AccountOverview } from "./AccountOverview";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const JOB = "33333333-3333-4333-8333-333333333333";
@@ -39,7 +38,11 @@ const row = (n: number, createdAt: string, over: Partial<CalculationListRow> = {
   summary_consumption_kwh: 4500,
   heat_pump_enabled: false,
   ev_enabled: false,
-  pv_surfaces: [{}, {}, {}],
+  pv_surfaces: [
+    { systemSizeKwP: 6.2, tiltDeg: 35, azimuthDeg: 90 },
+    { systemSizeKwP: 4.08, tiltDeg: 35, azimuthDeg: 270 },
+    { systemSizeKwP: 2, tiltDeg: 10, azimuthDeg: 180 },
+  ],
   created_at: createdAt,
   updated_at: createdAt,
   ...over,
@@ -86,8 +89,6 @@ const on = (over: Partial<Extract<AccountSpeicherwert, { kind: "on" }>> = {}): A
   ...over,
 });
 
-const overviewProps = { hasInvoices: false, calculateUrl: `${SG}/calculate` };
-
 beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("NEXT_PUBLIC_SPEICHER_GRENZE_URL", "");
@@ -97,127 +98,86 @@ afterEach(() => vi.unstubAllEnvs());
 
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
-describe("Übersicht: latest reports of both products", () => {
-  it("labels each report by product and opens it directly, newest first", () => {
-    const html = renderToStaticMarkup(<AccountOverview {...overviewProps} calculations={rows} speicherwert={on()} />);
-    const evaluationUrl = `${SW}/berechnung/${id(2)}?auftrag=${JOB}&amp;bewertung=${NEWEST_PRICING}`;
-    expect(html).toContain(`href="${evaluationUrl}"`);
-    expect(html).toContain(`href="${SG}/result/${id(3)}"`);
-    expect(count(html, 'class="ac-report"')).toBe(6);
-    expect(count(html, 'data-product="speicherwert"')).toBeGreaterThanOrEqual(1);
-    // Newest first: the evaluation (16.12., 14:05) before the calculation of 16.12., 13:58.
-    expect(html.indexOf(evaluationUrl)).toBeLessThan(html.indexOf(`${SG}/result/${id(3)}`));
-    expect(html).toContain("Bewertet 16.12.2026, 14:05 · Strom 32,55 ct/kWh · Einspeisung 7,86 ct/kWh");
-    expect(html).toContain("Grundlage: Berechnung vom 10.12.2026, 10:12 · Haushalt + Wärmepumpe · 3 Preisvarianten, die neueste wird geöffnet");
-    expect(html).toContain("Berechnet 16.12.2026, 13:58 · PV 12,28 kWp · 3 Flächen · Haushalt 4.500 kWh/a");
-    expect(html).toContain("Haushalt + Elektroauto");
-    expect(html).toContain("1 mit SPEICHERWERT-Bewertung");
-    expect(html).toContain('href="/konto/berechnungen"');
+const render = (speicherwert: AccountSpeicherwert, list = rows) =>
+  renderToStaticMarkup(<AccountCalculations calculations={list} calculateUrl={`${SG}/calculate`} speicherwert={speicherwert} />);
+/** Markup of the entry of one calculation. */
+const entry = (html: string, n: number) => {
+  const part = html.split("<li class=\"ac-entry\"").find((piece) => piece.startsWith(` data-calculation-id="${id(n)}"`));
+  if (!part) throw new Error(`no entry for calculation ${n}`);
+  return part;
+};
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("Meine Berechnungen: one entry per source calculation under its address", () => {
+  it("puts all calculations of an address under one heading, newest first", () => {
+    const html = render(on());
+    expect(count(html, `<h3>${AUGSBURG}</h3>`)).toBe(1);
+    expect(count(html, "<h3>")).toBe(3);
+    expect(count(html, 'class="ac-entry"')).toBe(5);
+    expect(html).toContain("3 Berechnungen</span>");
+    expect(text(html)).toContain("3 Adressen · 5 Berechnungen");
+    const order = [3, 2, 1].map((n) => html.indexOf(`data-calculation-id="${id(n)}"`));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Every address is open; nothing is hidden behind a click.
+    expect(count(html, '<details class="ac-address" open=""')).toBe(3);
   });
 
-  it("opens the financial report and its exact technical source from the saved evaluation row", () => {
-    const html = renderToStaticMarkup(<AccountOverview {...overviewProps} calculations={rows} speicherwert={on()} />);
-    const swRow = html.split('<li class="ac-report"').find((part) => part.includes('data-product="speicherwert"')) ?? "";
-    expect(swRow).toContain(
-      `href="${SW}/berechnung/${id(2)}?auftrag=${JOB}&amp;bewertung=${NEWEST_PRICING}" class="ac-btn ac-btn--sw" data-opens="speicherwert" aria-label="Speicherwert-Bericht öffnen: ${AUGSBURG}">Speicherwert-Bericht öffnen`,
+  it("shows date, time and the stored configuration of each calculation", () => {
+    const html = render(on());
+    expect(text(entry(html, 1))).toContain("01.12.2026 09:00 Uhr");
+    expect(text(entry(html, 2))).toContain("10.12.2026 10:12 Uhr");
+    expect(text(entry(html, 3))).toContain("16.12.2026 13:58 Uhr");
+    for (const n of [1, 2, 3]) {
+      expect(text(entry(html, n))).toContain("PV-Leistung 12,28 kWp Dachflächen 3 Haushalt 4.500 kWh/a");
+      expect(text(entry(html, n))).toContain("Dach 1 6,2 kWp · Ost · 35° Neigung Dach 2 4,08 kWp · West · 35° Neigung Dach 3 2 kWp · Süd · 10° Neigung");
+    }
+    expect(text(entry(html, 2))).toContain("Wärmepumpe 3.000 kWh/a Luft/Wasser");
+    expect(text(entry(html, 3))).toContain("E-Auto 15.000 km/a PV-Überschussladen Notstromreserve 2 kWh");
+    expect(entry(html, 1)).not.toContain("Wärmepumpe");
+    expect(entry(html, 1)).not.toContain("E-Auto");
+    expect(entry(html, 1)).not.toContain("Notstromreserve");
+  });
+
+  it("shows a name the user gave, but no product label in an entry", () => {
+    const html = render(on(), [row(3, "2026-12-16T12:58:00Z", { name: "Variante mit Gaube" }), rows[1]]);
+    expect(entry(html, 3)).toContain("Variante mit Gaube");
+    for (const n of [2, 3]) expect(text(entry(html, n))).not.toMatch(/SPEICHERGRENZE|SPEICHERWERT|SpeicherGrenze/);
+  });
+
+  it("keeps both reports of a calculation together, at an address with several calculations", () => {
+    const html = render(on());
+    const both = entry(html, 2);
+    const context = `${AUGSBURG}, Berechnung vom 10.12.2026, 10:12 Uhr`;
+    expect(both).toContain(
+      `<a href="${SG}/result/${id(2)}" class="ac-open" data-opens="speichergrenze" aria-label="Speichergrenze-Bericht öffnen: ${context}"><span>Speichergrenze-Bericht öffnen</span>`,
     );
-    expect(swRow).toContain(
-      `href="${SG}/result/${id(2)}" class="ac-btn ac-btn--sg" data-opens="speichergrenze" aria-label="Speichergrenze-Bericht öffnen: ${AUGSBURG}">Speichergrenze-Bericht öffnen`,
+    expect(both).toContain(
+      `<a href="${SW}/berechnung/${id(2)}?auftrag=${JOB}&amp;bewertung=${NEWEST_PRICING}" class="ac-open" data-opens="speicherwert" aria-label="Speicherwert-Bericht öffnen: ${context}"><span>Speicherwert-Bericht öffnen</span>`,
     );
-    // Financial report first, then its source.
-    expect(swRow.indexOf('data-opens="speicherwert"')).toBeLessThan(swRow.indexOf('data-opens="speichergrenze"'));
-    // Technical rows open only their own report.
+    expect(text(both)).toContain("Strom 32,55 ct/kWh · Einspeisung 7,86 ct/kWh Neueste von 3 Bewertungen, 16.12.2026");
+    // No entry links the report of another calculation.
+    for (const n of [1, 2, 3, 4, 5]) {
+      const links = [...entry(html, n).matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+      expect(links[0]).toBe(`${SG}/result/${id(n)}`);
+      expect(links.every((href) => href.includes(id(n)))).toBe(true);
+    }
     expect(count(html, 'data-opens="speicherwert"')).toBe(1);
-    expect(count(html, 'data-opens="speichergrenze"')).toBe(6);
+    expect(count(html, 'data-opens="speichergrenze"')).toBe(5);
     expect(html).not.toContain("SPEICHERWERT öffnen");
     expect(html).not.toContain("SPEICHERGRENZE öffnen");
-  });
-
-  it("links the technical source by source_calculation_id, also outside the latest ten and at a shared address", () => {
-    // Twelve newer calculations at the same address push the source out of the latest ten.
-    const newer = Array.from({ length: 12 }, (_, i) => row(20 + i, `2026-12-${String(i + 2).padStart(2, "0")}T08:00:00Z`));
-    const source = row(2, "2026-11-01T08:00:00Z");
-    const html = renderToStaticMarkup(
-      <AccountOverview {...overviewProps} calculations={[...newer, source]} speicherwert={on()} />,
-    );
-    expect(count(html, 'class="ac-report"')).toBe(10);
-    // The only link to the source report is the one on its evaluation row.
-    expect(count(html, `href="${SG}/result/${id(2)}"`)).toBe(1);
-    const swRow = html.split('<li class="ac-report"').find((part) => part.includes('data-product="speicherwert"')) ?? "";
-    expect(swRow).toContain(`href="${SG}/result/${id(2)}"`);
-    expect(swRow).not.toMatch(new RegExp(`${SG}/result/(?!${id(2)})`));
-  });
-
-  it("shows at most ten reports", () => {
-    const many = Array.from({ length: 12 }, (_, i) => row(10 + i, `2026-12-${String(i + 1).padStart(2, "0")}T08:00:00Z`));
-    const html = renderToStaticMarkup(<AccountOverview {...overviewProps} calculations={many} speicherwert={on()} />);
-    expect(count(html, 'class="ac-report"')).toBe(10);
-  });
-
-  it("keeps the technical reports and says so when the saved evaluations could not be loaded", () => {
-    const html = renderToStaticMarkup(
-      <AccountOverview {...overviewProps} calculations={rows} speicherwert={on({ evaluations: null })} />,
-    );
-    expect(html).toContain("Gespeicherte SPEICHERWERT-Bewertungen konnten gerade nicht geladen werden");
-    expect(count(html, 'class="ac-report"')).toBe(5);
-    expect(html).not.toContain("auftrag=");
-  });
-
-  it("shows no SPEICHERWERT element while the account flag is off", () => {
-    const html = renderToStaticMarkup(<AccountOverview {...overviewProps} calculations={rows} />);
-    expect(html).not.toContain("SPEICHERWERT");
-    expect(html).not.toContain("Speicherwert-Bericht");
-    expect(html).not.toContain(SW);
-    expect(count(html, 'class="ac-report"')).toBe(5);
-    expect(count(html, 'aria-label="Speichergrenze-Bericht öffnen:')).toBe(5);
-  });
-});
-
-describe("Meine Berechnungen: technical and financial report per calculation", () => {
-  const render = (speicherwert: AccountSpeicherwert) =>
-    renderToStaticMarkup(<AccountCalculations calculations={rows} calculateUrl={`${SG}/calculate`} speicherwert={speicherwert} />);
-
-  it("groups several calculations of one address and tells them apart", () => {
-    const html = render(on());
-    expect(count(html, AUGSBURG)).toBeGreaterThanOrEqual(1);
-    expect(html).toContain("3 Berechnungen · 1 mit SPEICHERWERT · zuletzt 16.12.2026");
-    expect(html).toContain("Berechnung 3 von 3 · 16.12.2026, 13:58");
-    expect(html).toContain("Berechnung 2 von 3 · 10.12.2026, 10:12");
-    expect(html).toContain("Berechnung 1 von 3 · 01.12.2026, 09:00");
-    expect(html).toContain("Haushalt + Wärmepumpe");
-    expect(html).toContain("<b>Wärmepumpe</b> Luft/Wasser · 3.000 kWh/a");
-    expect(html).toContain("<b>E-Auto</b> 15.000 km/a · PV-Überschussladen");
-    expect(html).toContain("<b>Notstromreserve</b> 2 kWh");
-    // Every SPEICHERGRENZE calculation keeps its technical report.
-    for (const n of [1, 2, 3, 4, 5]) expect(html).toContain(`href="${SG}/result/${id(n)}"`);
-  });
-
-  it("opens the newest saved evaluation of exactly that calculation", () => {
-    const html = render(on());
-    expect(count(html, 'aria-label="Speicherwert-Bericht öffnen:')).toBe(1);
-    expect(html).toContain(`href="${SW}/berechnung/${id(2)}?auftrag=${JOB}&amp;bewertung=${NEWEST_PRICING}"`);
-    expect(count(html, ">Speicherwert-Bericht öffnen <")).toBe(1);
-    expect(count(html, ">Speichergrenze-Bericht öffnen <")).toBe(5);
-    expect(html).not.toContain("SPEICHERWERT öffnen");
-    expect(html).not.toContain("SPEICHERGRENZE öffnen");
-    expect(html).toContain("3 Preisvarianten gespeichert – geöffnet wird die neueste.");
-    expect(html).toContain("Bewertet am 16.12.2026, 14:05");
   });
 
   it("offers a new evaluation only for an eligible calculation and explains the other states", () => {
     const html = render(on());
     expect(count(html, 'aria-label="Speicherwert berechnen:')).toBe(1);
-    expect(html).toContain(`href="${SW}/berechnung/${id(3)}"`);
-    expect(html).not.toContain(`href="${SW}/berechnung/${id(1)}"`);
-    expect(html).not.toContain(`href="${SW}/berechnung/${id(4)}"`);
-    expect(html).not.toContain(`href="${SW}/berechnung/${id(5)}"`);
-    expect(html).toContain(FINANCIAL_SLOT_TEXT.recalculation);
-    expect(html).toContain('data-reason="legacy-ev-first-baseline"');
-    expect(html).toContain(FINANCIAL_SLOT_TEXT.invalid);
-    expect(html).toContain(FINANCIAL_SLOT_TEXT.checkFailed);
+    expect(entry(html, 3)).toContain(`href="${SW}/berechnung/${id(3)}" class="ac-start"`);
+    expect(entry(html, 1)).toContain(FINANCIAL_SLOT_TEXT.recalculation);
+    expect(entry(html, 1)).toContain('data-reason="legacy-ev-first-baseline"');
+    expect(entry(html, 4)).toContain(FINANCIAL_SLOT_TEXT.invalid);
+    expect(entry(html, 5)).toContain(FINANCIAL_SLOT_TEXT.checkFailed);
     // A temporary failure is not presented as a need to recalculate.
-    expect(html).toMatch(/data-state="check-failed"[^]*?data-tone="temporary"/);
-    expect(html).toMatch(/data-state="recalculation-required"[^]*?data-tone="attention"/);
+    expect(html).toContain('data-state="check-failed" data-tone="temporary"');
+    expect(html).toContain('data-state="recalculation-required" data-tone="attention"');
   });
 
   it("keeps saved evaluations available when every check failed", () => {
@@ -228,11 +188,12 @@ describe("Meine Berechnungen: technical and financial report per calculation", (
     expect(count(html, FINANCIAL_SLOT_TEXT.checkFailed)).toBe(4);
   });
 
-  it("says the list is unavailable instead of offering a new evaluation", () => {
+  it("says once that the saved evaluations are unavailable instead of offering new ones", () => {
     const html = render(on({ evaluations: null, eligibility: null }));
-    expect(count(html, FINANCIAL_SLOT_TEXT.listFailed)).toBe(5);
+    expect(count(html, FINANCIAL_SLOT_TEXT.listFailed)).toBe(1);
     expect(html).not.toContain("Speicherwert berechnen");
     expect(html).not.toContain("Speicherwert-Bericht öffnen");
+    expect(count(html, 'data-opens="speichergrenze"')).toBe(5);
   });
 
   it("is SPEICHERGRENZE-only while the account flag is off", () => {

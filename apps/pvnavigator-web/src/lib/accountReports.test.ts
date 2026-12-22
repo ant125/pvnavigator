@@ -4,8 +4,10 @@ import {
   chunk,
   financialSlot,
   formatCt,
+  formatReportDate,
+  formatReportDateTime,
+  formatReportTime,
   idsNeedingEligibility,
-  latestReports,
   parseEligibility,
   parseEvaluationRows,
   tariffLine,
@@ -124,46 +126,6 @@ describe("eligibility answer", () => {
   });
 });
 
-describe("latest reports across both products", () => {
-  it("lists SPEICHERGRENZE at calculation time and SPEICHERWERT at evaluation time, newest first", () => {
-    const rows = [
-      row(1, "2026-12-10T09:00:00Z"),
-      row(2, "2026-12-12T09:00:00Z"),
-      row(3, "2026-12-14T09:00:00Z"),
-    ];
-    const reports = latestReports(rows, on([evaluation(2, "2026-12-16T13:05:00Z", { evaluationCount: 3 })]));
-    expect(reports.map((r) => `${r.kind}:${r.row.id.slice(-1)}`)).toEqual([
-      "speicherwert:2",
-      "speichergrenze:3",
-      "speichergrenze:2",
-      "speichergrenze:1",
-    ]);
-    const saved = reports[0];
-    expect(saved.href).toBe(
-      `https://speicherwert.pvnavigator.de/berechnung/${id(2)}?auftrag=${JOB}&bewertung=${PRICING(2)}`,
-    );
-    expect(reports[1].href).toBe(`https://speicher.pvnavigator.de/result/${id(3)}`);
-  });
-
-  it("shows at most 10 reports", () => {
-    const rows = Array.from({ length: 8 }, (_, i) => row(i + 1, `2026-12-0${i + 1}T09:00:00Z`));
-    const evaluations = rows.map((r, i) => evaluation(i + 1, `2026-12-1${i}T09:00:00Z`));
-    const reports = latestReports(rows, on(evaluations));
-    expect(reports).toHaveLength(10);
-    // All eight evaluations are newer than every calculation.
-    expect(reports.slice(0, 8).every((r) => r.kind === "speicherwert")).toBe(true);
-    expect(reports.slice(8).map((r) => r.row.id)).toEqual([id(8), id(7)]);
-  });
-
-  it("shows SPEICHERGRENZE only when SPEICHERWERT is off or its list failed, and never a foreign evaluation", () => {
-    const rows = [row(1, "2026-12-10T09:00:00Z")];
-    expect(latestReports(rows, { kind: "off" }).map((r) => r.kind)).toEqual(["speichergrenze"]);
-    expect(latestReports(rows, on(null)).map((r) => r.kind)).toEqual(["speichergrenze"]);
-    expect(latestReports(rows, on([evaluation(7, "2026-12-16T13:05:00Z")])).map((r) => r.kind)).toEqual(["speichergrenze"]);
-    expect(latestReports([row(2, "2026-12-10T09:00:00Z", { product_key: "pvshadow" })], on([]))).toEqual([]);
-  });
-});
-
 describe("financial report slot", () => {
   const calc = row(1, "2026-12-10T09:00:00Z");
 
@@ -190,6 +152,14 @@ describe("financial report slot", () => {
     expect(financialSlot(calc, on(null))).toEqual({ kind: "list-failed" });
     expect(financialSlot(calc, { kind: "off" })).toEqual({ kind: "off" });
     expect(financialSlot({ ...calc, product_key: "pvshadow" }, on([]))).toEqual({ kind: "off" });
+  });
+});
+
+describe("date and time of a calculation", () => {
+  it("uses German local time in winter and summer", () => {
+    expect(formatReportDate("2026-12-16T23:30:00Z")).toBe("17.12.2026");
+    expect(formatReportTime("2026-12-16T23:30:00Z")).toBe("00:30");
+    expect(formatReportDateTime("2026-07-01T10:05:00Z")).toBe("01.07.2026, 12:05");
   });
 });
 

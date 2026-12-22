@@ -60,6 +60,7 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   `src/lib/multiYearSimulation.ts` re-exports too, but keeps `server-only` and the
   `PVGIS_ROOF_FETCH_CONCURRENCY` env read. Change the package, not the re-exports.
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
+  Default account page is `/konto/berechnungen` (`/konto` only redirects, `src/lib/kontoRedirect.ts`).
   Account pages (`/konto*`, `/feedback*`) use their own chrome (`src/components/chrome/`,
   styles scoped in `src/app/account.css`). Saved SPEICHERWERT evaluations and the source check
   are listed there only when `ACCOUNT_SPEICHERWERT_ENABLED=1` (server-only; needs migration

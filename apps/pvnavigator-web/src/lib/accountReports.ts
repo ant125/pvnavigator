@@ -1,11 +1,10 @@
 /**
  * Reports of the account pages: SPEICHERGRENZE calculations and the saved
  * SPEICHERWERT evaluation of each one. Pure (no I/O, no physics): validates
- * what the database returned, merges the latest reports and decides which
- * financial-report action a calculation gets.
+ * what the database returned and decides which financial-report action a
+ * calculation gets.
  */
 import {
-  getSpeicherGrenzeResultUrl,
   getSpeicherwertCalculationUrl,
   getSpeicherwertEvaluationUrl,
 } from "@pv-auth/session";
@@ -147,14 +146,15 @@ export function chunk<T>(items: readonly T[], size: number): T[][] {
 const berlin = "Europe/Berlin";
 
 export function formatReportDateTime(iso: string): string {
-  const date = new Date(iso);
-  const day = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: berlin }).format(date);
-  const time = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: berlin }).format(date);
-  return `${day}, ${time}`;
+  return `${formatReportDate(iso)}, ${formatReportTime(iso)}`;
 }
 
 export function formatReportDate(iso: string): string {
   return new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: berlin }).format(new Date(iso));
+}
+
+export function formatReportTime(iso: string): string {
+  return new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: berlin }).format(new Date(iso));
 }
 
 /** Entered prices have at most two decimals; the stored EUR value may carry float noise. */
@@ -168,65 +168,6 @@ export function tariffLine(evaluation: SpeicherwertEvaluationSummary): string | 
   if (evaluation.importCtPerKwh !== null) parts.push(`Strom ${formatCt(evaluation.importCtPerKwh)}`);
   if (evaluation.feedInCtPerKwh !== null) parts.push(`Einspeisung ${formatCt(evaluation.feedInCtPerKwh)}`);
   return parts.length ? parts.join(" · ") : null;
-}
-
-/* ------------------------------------------------------- latest reports */
-
-export type AccountReport =
-  | { kind: "speichergrenze"; key: string; row: CalculationListRow; at: string; href: string }
-  | {
-      kind: "speicherwert";
-      key: string;
-      row: CalculationListRow;
-      at: string;
-      href: string;
-      /**
-       * The exact technical source report, built from the evaluation's
-       * source_calculation_id: independent of the address and of whether that
-       * report is among the latest ones shown.
-       */
-      sourceHref: string | null;
-      evaluation: SpeicherwertEvaluationSummary;
-    };
-
-/**
- * Up to `limit` latest openable reports across both products, newest first:
- * a SPEICHERGRENZE report at its calculation time, a SPEICHERWERT report at
- * the time of the newest saved evaluation of that calculation.
- */
-export function latestReports(
-  rows: readonly CalculationListRow[],
-  speicherwert: AccountSpeicherwert,
-  limit = 10,
-): AccountReport[] {
-  const reports: AccountReport[] = [];
-  const evaluations = speicherwert.kind === "on" ? speicherwert.evaluations : null;
-  for (const row of rows) {
-    if (row.product_key !== SPEICHER_GRENZE_PRODUCT_KEY) continue;
-    const href = getSpeicherGrenzeResultUrl(row.id);
-    if (href) reports.push({ kind: "speichergrenze", key: `sg:${row.id}`, row, at: row.created_at, href });
-    const evaluation = evaluations?.get(row.id.toLowerCase());
-    if (!evaluation) continue;
-    const evaluationHref = getSpeicherwertEvaluationUrl({
-      calculationId: evaluation.calculationId,
-      jobId: evaluation.jobId,
-      pricingId: evaluation.pricingId,
-    });
-    if (evaluationHref) {
-      reports.push({
-        kind: "speicherwert",
-        key: `sw:${evaluation.pricingId}`,
-        row,
-        at: evaluation.pricedAt,
-        href: evaluationHref,
-        sourceHref: getSpeicherGrenzeResultUrl(evaluation.calculationId),
-        evaluation,
-      });
-    }
-  }
-  return reports
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key))
-    .slice(0, limit);
 }
 
 /* ------------------------------------------------ financial report slot */

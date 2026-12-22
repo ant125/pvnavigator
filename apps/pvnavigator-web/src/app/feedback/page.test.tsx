@@ -32,6 +32,10 @@ vi.mock("@/lib/feedbackServer", () => ({
   },
 }));
 
+vi.mock("@/lib/accountWorkspace", () => ({
+  loadAccountNav: async () => ({ unread: 0, isAdmin: false }),
+}));
+
 import FeedbackPage from "./page";
 import FeedbackThreadPage from "./[id]/page";
 

@@ -19,8 +19,7 @@ export function ProfilePanel({
 
   if (saved && !editing) {
     return (
-      <section id="profil" className="hub-panel hub-account account-profile" aria-labelledby="profile-heading">
-        <h2 id="profile-heading">Persönliche Daten</h2>
+      <div id="profil" className="ac-panel-body hub-account account-profile">
         {status === "saved" ? <p role="status" className="hub-notice">Profil gespeichert.</p> : null}
         <dl>
           <div>
@@ -43,21 +42,20 @@ export function ProfilePanel({
           </div>
         </dl>
         <button type="button" className="hub-secondary" onClick={() => setEditing(true)}>Profil bearbeiten</button>
-      </section>
+      </div>
     );
   }
 
   return (
-    <section id="profil" className="hub-panel hub-account account-profile" aria-labelledby="profile-heading">
+    <div id="profil" className="ac-panel-body hub-account account-profile">
       <div className="account-profile-toolbar">
-        <h2 id="profile-heading">Persönliche Daten</h2>
+        <p className="hub-email">{email}</p>
         {saved ? <button type="button" className="hub-secondary" onClick={() => setEditing(false)}>Abbrechen</button> : null}
       </div>
-      <p className="hub-email">{email}</p>
       <p>Angemeldetes PVNAVIGATOR_ Konto</p>
       <div className="mt-4">
         <ProfileForm profile={profile} status={status === "saved" ? null : status} />
       </div>
-    </section>
+    </div>
   );
 }

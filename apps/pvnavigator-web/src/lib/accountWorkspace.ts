@@ -1,24 +1,19 @@
 import { accountProfileFromRow, emptyAccountProfile, type AccountProfileView } from "@/lib/accountProfile";
 import { isAdminSession } from "@/lib/admin";
 import { CALCULATION_LIST_SELECT, type CalculationListRow } from "@/lib/calculationsList";
-import { loadOwnFeedback } from "@/lib/feedbackServer";
-import type { FeedbackThreadSummary } from "@/lib/feedback";
+import { loadOwnFeedbackUnread } from "@/lib/feedbackServer";
 import { readOwnTrustpilotInvitation } from "@/lib/trustpilotInvitationServer";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
-export type AccountWorkspace = {
-  calculations: CalculationListRow[];
-  loadError: boolean;
-  profile: AccountProfileView;
-  hasInvoices: boolean;
-  isAdmin: boolean;
-  trustpilotShow: boolean;
-  trustpilotRecordShown: boolean;
-  feedbackThreads: FeedbackThreadSummary[];
-  feedbackUnread: number | null;
-  feedbackError: boolean;
-};
+/** What the account navigation shows besides its fixed entries. */
+export type AccountNavState = { unread: number | null; isAdmin: boolean };
+
+export async function loadAccountNav(): Promise<AccountNavState> {
+  const supabase = await createServerSupabaseClient();
+  const [unread, isAdmin] = await Promise.all([loadOwnFeedbackUnread(), isAdminSession(supabase)]);
+  return { unread, isAdmin };
+}
 
 export async function loadAccountProfile(userId: string): Promise<AccountProfileView> {
   const supabase = await createServerSupabaseClient();
@@ -30,9 +25,36 @@ export async function loadAccountProfile(userId: string): Promise<AccountProfile
   return accountProfileFromRow(profileResult.data);
 }
 
-export async function loadAccountWorkspace(userId: string): Promise<AccountWorkspace> {
-  const supabase = await createServerSupabaseClient();
+/** `unknown`: the check itself failed; never shown as "no invoices". */
+export type InvoiceAvailability = "available" | "none" | "unknown";
+
+export async function loadInvoiceAvailability(userId: string): Promise<InvoiceAvailability> {
   const admin = createServiceRoleClient();
+  if (!admin) {
+    console.error("Invoice check skipped: service-role key not configured");
+    return "unknown";
+  }
+  const supabase = await createServerSupabaseClient();
+  const [customer, invoice] = await Promise.all([
+    supabase.from("stripe_customers").select("user_id").maybeSingle(),
+    admin.from("stripe_invoices").select("stripe_invoice_id").eq("user_id", userId).limit(1),
+  ]);
+  if (customer.error || invoice.error) {
+    console.error("Failed to load invoice history", customer.error ?? invoice.error);
+    return "unknown";
+  }
+  return customer.data && (invoice.data?.length ?? 0) > 0 ? "available" : "none";
+}
+
+export type AccountCalculationsData = {
+  calculations: CalculationListRow[];
+  loadError: boolean;
+  trustpilotShow: boolean;
+  trustpilotRecordShown: boolean;
+};
+
+export async function loadAccountCalculations(userId: string): Promise<AccountCalculationsData> {
+  const supabase = await createServerSupabaseClient();
   const loadCalculations = async () => {
     const rows: CalculationListRow[] = [];
     for (let offset = 0; ; offset += 500) {
@@ -44,46 +66,12 @@ export async function loadAccountWorkspace(userId: string): Promise<AccountWorks
       if (result.data.length < 500) return { data: rows, error: null };
     }
   };
-  const [calculationsResult, profileResult, customerResult, invoiceResult, isAdmin, trustpilot, feedback] = await Promise.all([
-    loadCalculations(),
-    supabase.from("profiles").select("account_kind, given_name, family_name, company_name").eq("id", userId).maybeSingle(),
-    supabase.from("stripe_customers").select("user_id").maybeSingle(),
-    admin
-      ? admin.from("stripe_invoices").select("stripe_invoice_id").eq("user_id", userId).limit(1)
-      : Promise.resolve({ data: [] as { stripe_invoice_id: string }[], error: null }),
-    isAdminSession(supabase),
-    readOwnTrustpilotInvitation(),
-    loadOwnFeedback(),
-  ]);
-
-  if (calculationsResult.error) {
-    console.error("Failed to load calculations", calculationsResult.error);
-  }
-  if (customerResult.error) {
-    console.error("Failed to load billing customer", customerResult.error);
-  }
-  if (invoiceResult.error) {
-    console.error("Failed to load invoice history", invoiceResult.error);
-  }
-  if (profileResult.error) {
-    console.error("Failed to load profile");
-  }
-  const hasInvoices =
-    !customerResult.error &&
-    Boolean(customerResult.data) &&
-    !invoiceResult.error &&
-    (invoiceResult.data?.length ?? 0) > 0;
-
+  const [calculations, trustpilot] = await Promise.all([loadCalculations(), readOwnTrustpilotInvitation()]);
+  if (calculations.error) console.error("Failed to load calculations", calculations.error);
   return {
-    calculations: (calculationsResult.data ?? []) as CalculationListRow[],
-    loadError: Boolean(calculationsResult.error),
-    profile: profileResult.error ? emptyAccountProfile() : accountProfileFromRow(profileResult.data),
-    hasInvoices,
-    isAdmin,
+    calculations: calculations.data ?? [],
+    loadError: Boolean(calculations.error),
     trustpilotShow: trustpilot.show,
     trustpilotRecordShown: trustpilot.recordShown,
-    feedbackThreads: feedback.status === "ok" ? feedback.data.threads : [],
-    feedbackUnread: feedback.status === "ok" ? feedback.data.unread : null,
-    feedbackError: feedback.status !== "ok",
   };
 }

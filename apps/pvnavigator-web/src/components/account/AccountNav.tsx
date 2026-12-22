@@ -3,25 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import type { AccountNavState } from "@/lib/accountWorkspace";
+
+const under = (root: string) => (path: string) => path === root || path.startsWith(`${root}/`);
+
 const items = [
-  { href: "/konto", label: "Übersicht", match: (path: string) => path === "/konto" },
-  { href: "/konto/berechnungen", label: "Meine Berechnungen", match: (path: string) => path.startsWith("/konto/berechnungen") },
-  { href: "/feedback", label: "Feedback & Support", match: (path: string) => path === "/feedback" || path.startsWith("/feedback/") },
-  { href: "/konto/profil", label: "Persönliche Daten", match: (path: string) => path.startsWith("/konto/profil") },
+  { href: "/konto/berechnungen", label: "Meine Berechnungen", match: under("/konto/berechnungen") },
+  { href: "/feedback", label: "Feedback & Support", match: under("/feedback") },
+  { href: "/konto/profil", label: "Profil & Rechnungen", match: under("/konto/profil") },
 ];
 
-export function AccountNav({ unread = null }: { unread?: number | null }) {
+/** Every account function has its place here; „Administration“ only for administrators. */
+export function AccountNav({ unread, isAdmin }: AccountNavState) {
   const path = usePathname();
   return (
     <nav className="ac-tabs" aria-label="Mein Konto">
       {items.map((item) => {
-        const current = item.match(path);
         const showUnread = item.href === "/feedback" && unread != null && unread > 0;
         return (
           <Link
             key={item.href}
             href={item.href}
-            aria-current={current ? "page" : undefined}
+            aria-current={item.match(path) ? "page" : undefined}
             aria-label={showUnread ? `Feedback & Support, ${unread} ungelesene Antworten` : undefined}
           >
             {item.label}
@@ -29,6 +32,7 @@ export function AccountNav({ unread = null }: { unread?: number | null }) {
           </Link>
         );
       })}
+      {isAdmin ? <Link href="/admin">Administration</Link> : null}
     </nav>
   );
 }

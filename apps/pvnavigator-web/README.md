@@ -56,7 +56,7 @@ Lokal `AUTH_COOKIE_DOMAIN` **nicht** setzen. Echtes Cross-Subdomain-Session-Verh
 
 Ohne Supabase-URL und Anon-Key zeigen die Auth-Seiten (`/anmelden`, `/konto-erstellen`) einen Hinweis statt Credentials an.
 
-**Routen:** `/konto-erstellen` (Registrierung), `/anmelden` (Login), `/konto` (geschützte Übersicht).
+**Routen:** `/konto-erstellen` (Registrierung), `/anmelden` (Login), `/konto/berechnungen` (geschützte Startseite des Kontos; `/konto` leitet dorthin weiter), `/konto/profil` (Profil, Zugang, Rechnungen).
 
 Login von SpeicherGrenze nutzt `?next=speicher-calculate` (feste Ziel-URL). Beliebige externe `next`-Werte werden abgelehnt.
 

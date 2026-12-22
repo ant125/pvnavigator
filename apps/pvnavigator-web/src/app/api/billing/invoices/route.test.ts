@@ -120,7 +120,7 @@ describe("POST /api/billing/invoices", () => {
     expect(sessionsCreate).toHaveBeenCalledWith({
       customer: "cus_123",
       configuration: "bpc_invoices",
-      return_url: expect.stringMatching(/\/konto$/),
+      return_url: expect.stringMatching(/\/konto\/profil#rechnungen$/),
       locale: "de",
     });
     expect(configurationsList).toHaveBeenCalledWith(

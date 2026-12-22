@@ -9,6 +9,7 @@ import {
 import { isStripeRedirectUrl } from "@/lib/billing/stripeEvents";
 import { getStripe } from "@/lib/billing/stripeServer";
 import { getServerUser } from "@/lib/auth";
+import { ACCOUNT_INVOICES_PATH } from "@/lib/kontoRedirect";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 
 export const runtime = "nodejs";
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const portal = await stripe.billingPortal.sessions.create({
       customer: customerId,
       configuration,
-      return_url: `${getHubOrigin()}/konto`,
+      return_url: `${getHubOrigin()}${ACCOUNT_INVOICES_PATH}`,
       locale: "de",
     });
     if (!isStripeRedirectUrl(portal.url, "portal")) return redirectKonto("rechnungen-fehler");

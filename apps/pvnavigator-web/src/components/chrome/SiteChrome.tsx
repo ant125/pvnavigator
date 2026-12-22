@@ -39,10 +39,8 @@ export function SiteChrome({
       <div className="account-chrome" data-chrome="account">
         <div className="account-frame">
           {accountHeader}
-          <main className="ac-main">
-            {profilePrompt ? <div className="ac-prompt">{prompt}</div> : null}
-            {children}
-          </main>
+          {profilePrompt ? <div className="ac-prompt">{prompt}</div> : null}
+          <main className="ac-main">{children}</main>
           {accountFooter}
         </div>
       </div>

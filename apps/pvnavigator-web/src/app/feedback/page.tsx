@@ -7,6 +7,7 @@ import { FeedbackForm } from "@/components/feedback/FeedbackForm";
 import { FeedbackList } from "@/components/feedback/FeedbackList";
 import { feedbackHint } from "@/lib/feedback";
 import { loadFeedbackCalculations, loadOwnFeedback } from "@/lib/feedbackServer";
+import { loadAccountNav } from "@/lib/accountWorkspace";
 import { getServerUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
@@ -25,18 +26,19 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Sea
 
   const hintParam = await searchParams;
   const hintKey = Array.isArray(hintParam.hinweis) ? hintParam.hinweis[0] : hintParam.hinweis;
-  const [feedback, calculations] = await Promise.all([
+  const [feedback, calculations, nav] = await Promise.all([
     loadOwnFeedback(),
     loadFeedbackCalculations(user.id),
+    loadAccountNav(),
   ]);
 
   return (
     <AccountShell
       title="Feedback & Support"
       subtitle="Haben Sie einen Fehler entdeckt oder eine Idee für unsere Produkte? Schreiben Sie uns! Wir freuen uns über Ihre Vorschläge und prüfen jede Rückmeldung."
-      unread={feedback.status === "ok" ? feedback.data.unread : null}
+      nav={nav}
     >
-      <div className="ac-overview">
+      <div className="ac-stack">
         <AccountSection number={1} id="new-feedback-heading" title="Neue Anfrage">
           <div className="ac-panel-body">
             <FeedbackForm calculations={calculations} hint={feedbackHint(hintKey)} />
@@ -51,7 +53,7 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Sea
           {feedback.status === "ok" ? (
             <FeedbackList threads={feedback.data.threads} />
           ) : (
-            <p role="alert" className="ac-inline-notice">Die Anfragen konnten nicht geladen werden. Bitte laden Sie die Seite erneut.</p>
+            <p role="alert" className="ac-notice">Die Anfragen konnten nicht geladen werden. Bitte laden Sie die Seite erneut.</p>
           )}
         </AccountSection>
       </div>

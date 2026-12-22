@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CalculationsEmptyState, CalculationsHistory } from "@/components/account/CalculationsHistory";
 import {
-  groupCalculations, heatPumpSummary, evSummary,
+  calculationFacts, groupCalculations, heatPumpSummary, evSummary, roofLabel, roofSurfaces,
   calculationDisplayName,
   calculationResultHref,
   productLabel,
@@ -72,11 +72,11 @@ describe("CalculationsHistory", () => {
     const html = renderToStaticMarkup(
       <CalculationsHistory rows={[speicherRow]} />,
     );
-    expect(html).toContain("SPEICHERGRENZE");
     expect(html).toContain("Musterstraße 1, 80331 München");
-    expect(html).toContain("kWp");
-    expect(html).toContain("kWh/a");
-    expect(html).toContain("Technischer Bericht");
+    expect(html).toContain("01.09.2026");
+    expect(html).toContain("12:00 Uhr");
+    expect(html).toContain("10 kWp");
+    expect(html).toContain("4.000 kWh/a");
     expect(html).toContain(
       `/result/11111111-1111-4111-8111-111111111111`,
     );
@@ -96,6 +96,64 @@ describe("CalculationsHistory", () => {
     expect(html).toContain("Dach A");
     expect(html).not.toContain("/result/b");
     expect(html).not.toMatch(/href="[^"]*pvshadow/);
+  });
+});
+
+describe("stored configuration", () => {
+  const roofs = [
+    { systemSizeKwP: 6.2, tiltDeg: 35, azimuthDeg: 90 },
+    { systemSizeKwP: 4.08, tiltDeg: 35, azimuthDeg: 270 },
+    { systemSizeKwP: 2, tiltDeg: 10, azimuthDeg: 165 },
+  ];
+
+  it("reads every roof surface with output, orientation and tilt as stored", () => {
+    expect(roofSurfaces({ ...speicherRow, pv_surfaces: roofs })?.map(roofLabel)).toEqual([
+      "6,2 kWp · Ost · 35° Neigung",
+      "4,08 kWp · West · 35° Neigung",
+      "2 kWp · Azimut 165° · 10° Neigung",
+    ]);
+  });
+
+  it("reads the single-roof fields of inputs without a surface list", () => {
+    const legacy = { ...speicherRow, pv_system_kwp: 9.8, azimuth_deg: 180, tilt_deg: 35 };
+    expect(roofSurfaces(legacy)).toEqual([{ kwp: 9.8, azimuthDeg: 180, tiltDeg: 35 }]);
+    // The list wins over the single-roof fields, which repeat its first entry.
+    expect(roofSurfaces({ ...legacy, pv_surfaces: roofs })).toHaveLength(3);
+  });
+
+  it("leaves unreadable or missing roof data out instead of guessing", () => {
+    expect(roofSurfaces(speicherRow)).toBeNull();
+    expect(roofSurfaces({ ...speicherRow, pv_surfaces: [roofs[0], { systemSizeKwP: 4 }] })).toBeNull();
+    expect(roofSurfaces({ ...speicherRow, pv_surfaces: [{ ...roofs[0], azimuthDeg: "90" }] })).toBeNull();
+    expect(roofSurfaces({ ...secondRow, pv_system_kwp: 9.8, azimuth_deg: 180, tilt_deg: 35 })).toBeNull();
+    // The number of stored surfaces is still known.
+    expect(calculationFacts({ ...speicherRow, pv_surfaces: [roofs[0], {}] })).toContainEqual({ label: "Dachflächen", value: "2" });
+    expect(calculationFacts(speicherRow).map((fact) => fact.label)).toEqual(["PV-Leistung", "Haushalt"]);
+  });
+
+  it("lists the facts of a full configuration in a fixed order", () => {
+    const full: CalculationListRow = {
+      ...speicherRow,
+      summary_pv_kwp: 12.28,
+      pv_surfaces: roofs,
+      heat_pump_enabled: true,
+      heat_pump_consumption_kwh: 3800,
+      heat_pump_technology: "luftwasser",
+      ev_enabled: true,
+      ev_annual_km: 15000,
+      ev_charging_strategy: "pv-surplus",
+      backup_reserve_kwh: 1.5,
+    };
+    expect(calculationFacts(full)).toEqual([
+      { label: "PV-Leistung", value: "12,28 kWp" },
+      { label: "Dachflächen", value: "3" },
+      { label: "Haushalt", value: "4.000 kWh/a" },
+      { label: "Wärmepumpe", value: "3.800 kWh/a", detail: "Luft/Wasser" },
+      { label: "E-Auto", value: "15.000 km/a", detail: "PV-Überschussladen" },
+      { label: "Notstromreserve", value: "1,5 kWh" },
+    ]);
+    const without = { ...full, heat_pump_enabled: false, ev_enabled: false, backup_reserve_kwh: 0 };
+    expect(calculationFacts(without).map((fact) => fact.label)).toEqual(["PV-Leistung", "Dachflächen", "Haushalt"]);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AuthEnvMissing } from "@/components/auth/AuthEnvMissing";
+import type { AccountNavState } from "@/lib/accountWorkspace";
 import { AccountNav } from "./AccountNav";
 
 export function AccountUnavailable() {
@@ -21,13 +22,13 @@ export function AccountUnavailable() {
 export function AccountShell({
   title,
   subtitle,
-  unread = null,
+  nav,
   actions,
   children,
 }: {
   title: string;
   subtitle?: string;
-  unread?: number | null;
+  nav: AccountNavState;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -40,7 +41,7 @@ export function AccountShell({
         </div>
         {actions ? <div className="ac-intro-actions">{actions}</div> : null}
       </header>
-      <AccountNav unread={unread} />
+      <AccountNav {...nav} />
       {children}
     </div>
   );

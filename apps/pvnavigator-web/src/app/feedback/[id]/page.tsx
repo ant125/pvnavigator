@@ -5,7 +5,8 @@ import { isPvNavigatorUuid } from "@pv-auth/session";
 import { AccountShell } from "@/components/account/AccountShell";
 import { FeedbackThreadView } from "@/components/feedback/FeedbackThreadView";
 import { feedbackHint } from "@/lib/feedback";
-import { loadOwnFeedbackThread, loadOwnFeedbackUnread } from "@/lib/feedbackServer";
+import { loadOwnFeedbackThread } from "@/lib/feedbackServer";
+import { loadAccountNav } from "@/lib/accountWorkspace";
 import { getServerUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
@@ -34,16 +35,16 @@ export default async function FeedbackThreadPage({ params, searchParams }: Route
   } catch (error) {
     if (error instanceof Error && error.message === "feedback_unavailable") {
       return (
-        <AccountShell title="Anfrage" unread={await loadOwnFeedbackUnread()}>
+        <AccountShell title="Anfrage" nav={await loadAccountNav()}>
           <p role="alert" className="hub-notice">Die Anfrage konnte nicht geladen werden. Bitte laden Sie die Seite erneut.</p>
         </AccountShell>
       );
     }
     throw error;
   }
-  const unread = await loadOwnFeedbackUnread();
+  const nav = await loadAccountNav();
   return (
-    <AccountShell title={loaded.thread.subject} unread={unread}>
+    <AccountShell title={loaded.thread.subject} nav={nav}>
       <FeedbackThreadView thread={loaded.thread} hint={feedbackHint(hintKey)} wasUnread={loaded.wasUnread} />
     </AccountShell>
   );

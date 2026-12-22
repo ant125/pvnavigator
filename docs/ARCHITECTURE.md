@@ -204,7 +204,7 @@ from the e-mail address, from JWT metadata or from anything the browser sends.
 **Two checks.** The hub verifies the session with Supabase Auth and then asks
 the database (`requireAdmin()` in `apps/pvnavigator-web/src/lib/admin.ts`).
 Everything under `/admin` calls it on the server; visitors, ordinary accounts
-and failed checks get a 404. The "Administration" entry in `/konto` is shown
+and failed checks get a 404. The "Administration" entry in the account navigation is shown
 from the same check and is a convenience, not the protection.
 
 **No RLS bypass.** The existing own-row policies are unchanged and contain no
