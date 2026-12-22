@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getMethodikUrl } from "@pv-auth/session";
+
+import { footerLinks } from "./footerLinks";
 
 /** Footer of the account frame: same links in the same order as in the report apps. */
 export function AccountFooter() {
@@ -7,11 +8,13 @@ export function AccountFooter() {
     <footer className="ac-footer">
       <Link href="/" className="ac-footer-mark">PVNAVIGATOR_</Link>
       <nav aria-label="Rechtliches und Kontakt">
-        <a href={getMethodikUrl()}>Methodik</a>
-        <Link href="/feedback">Feedback geben</Link>
-        <Link href="/kontakt">Kontakt</Link>
-        <Link href="/impressum">Impressum</Link>
-        <Link href="/datenschutz">Datenschutz</Link>
+        {footerLinks().map((link) =>
+          link.external ? (
+            <a key={link.label} href={link.href}>{link.label}</a>
+          ) : (
+            <Link key={link.label} href={link.href}>{link.label}</Link>
+          ),
+        )}
       </nav>
     </footer>
   );

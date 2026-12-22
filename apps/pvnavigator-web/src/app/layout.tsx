@@ -3,6 +3,8 @@ import { IBM_Plex_Mono, Inter } from "next/font/google";
 
 import { AccountFooter } from "@/components/chrome/AccountFooter";
 import { AccountHeader } from "@/components/chrome/AccountHeader";
+import { HomeFooter } from "@/components/chrome/HomeFooter";
+import { HomeHeader } from "@/components/chrome/HomeHeader";
 import { SiteChrome } from "@/components/chrome/SiteChrome";
 import { SiteFooter } from "@/components/chrome/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -12,6 +14,7 @@ import { createServerSupabaseClient, isSupabaseConfigured } from "@/lib/supabase
 
 import "./globals.css";
 import "./account.css";
+import "./home.css";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -56,6 +59,8 @@ export default async function RootLayout({
           siteFooter={<SiteFooter />}
           accountHeader={<AccountHeader userEmail={user?.email ?? null} />}
           accountFooter={<AccountFooter />}
+          homeHeader={<HomeHeader userEmail={user?.email ?? null} />}
+          homeFooter={<HomeFooter />}
           profilePrompt={profilePrompt}
         >
           {children}

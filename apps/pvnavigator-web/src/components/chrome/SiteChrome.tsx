@@ -4,18 +4,21 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { isAccountChromePath } from "./accountChromePath";
+import { isAccountChromePath, isHomeChromePath } from "./accountChromePath";
 
 /**
  * Chooses the chrome by path: the account frame for /konto… and
- * /feedback…, the site header and footer everywhere else. Both variants are
- * rendered on the server and passed in; only the choice happens here.
+ * /feedback…, the home chrome for /, the site header and footer everywhere
+ * else. All variants are rendered on the server and passed in; only the
+ * choice happens here.
  */
 export function SiteChrome({
   siteHeader,
   siteFooter,
   accountHeader,
   accountFooter,
+  homeHeader,
+  homeFooter,
   profilePrompt,
   children,
 }: {
@@ -23,6 +26,8 @@ export function SiteChrome({
   siteFooter: ReactNode;
   accountHeader: ReactNode;
   accountFooter: ReactNode;
+  homeHeader: ReactNode;
+  homeFooter: ReactNode;
   profilePrompt: boolean;
   children: ReactNode;
 }) {
@@ -43,6 +48,17 @@ export function SiteChrome({
           <main className="ac-main">{children}</main>
           {accountFooter}
         </div>
+      </div>
+    );
+  }
+
+  if (isHomeChromePath(path)) {
+    return (
+      <div className="home-chrome" data-chrome="home">
+        {homeHeader}
+        {profilePrompt ? <div className="hm-prompt"><div className="hm-wrap">{prompt}</div></div> : null}
+        <main className="hm-main">{children}</main>
+        {homeFooter}
       </div>
     );
   }

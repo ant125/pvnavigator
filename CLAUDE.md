@@ -62,7 +62,9 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
 - `apps/pvnavigator-web` — hub/portal, auth UI, `/konto`, `/admin`. No physics imports.
   Default account page is `/konto/berechnungen` (`/konto` only redirects, `src/lib/kontoRedirect.ts`).
   Account pages (`/konto*`, `/feedback*`) use their own chrome (`src/components/chrome/`,
-  styles scoped in `src/app/account.css`). Saved SPEICHERWERT evaluations and the source check
+  styles scoped in `src/app/account.css`); the homepage `/` has its own unframed chrome in the
+  same family (`HomeHeader`/`HomeFooter`, `src/app/home.css`), all other pages keep
+  `SiteHeader`/`SiteFooter`. Both Hub footers take their links from `chrome/footerLinks.ts`. Saved SPEICHERWERT evaluations and the source check
   are listed there only when `ACCOUNT_SPEICHERWERT_ENABLED=1` (server-only; needs migration
   `20261217120000`, local only; `src/lib/speicherwertSummaries.ts`; release order `docs/deploy.md`).
 - `apps/speicherwert` — financial storage benefit app, live at speicherwert.pvnavigator.de
@@ -113,7 +115,7 @@ Rules:
 - Account, SPEICHERGRENZE (every page except the start page `/`, incl. `/methodik*`) and
   SPEICHERWERT share one page frame, header and footer layout. Reference:
   `apps/speicher-physik/src/app/(speicher)/components/SpeicherShell.tsx`; change it together with
-  `AccountHeader.tsx`/`AccountFooter.tsx`/`account.css` (Hub) and `layout.tsx`/`SessionBar.tsx`
+  `AccountHeader.tsx`/`AccountFooter.tsx`/`account.css` and `HomeHeader.tsx`/`home.css` (Hub) and `layout.tsx`/`SessionBar.tsx`
   (Speicherwert). Links to the Methodik from other apps use `getMethodikUrl()` (`@pv-auth/session`).
 - Stored reports are historical snapshots (`result_schema_version`); reopening never reruns physics.
 - New engineering constants/assumptions require a registry entry in `@pv-methodology/registry`
