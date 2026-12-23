@@ -50,7 +50,7 @@ merged to `main`.
 | Install / Build Command | leave to Vercel auto-detection — no custom workspace command |
 | Output Directory | do not set manually — auto-detected |
 | Static assets | `apps/speicherwert/public` (none yet) |
-| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-15 both branches point to `24c04b1`; the setting itself is unchanged |
+| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-22 both branches point to `c318b58` (before: `24c04b1`, then `0bb5174`); the setting itself is unchanged |
 | Custom domain | `speicherwert.pvnavigator.de` only (Production) |
 
 Local equivalents: `npm run dev:speicherwert` (port 3002),
@@ -167,15 +167,27 @@ instance: 60 s when ready, 10 s when not). Step 4 is therefore read from the
 function log of a request to `/` before the flag is set. There is no separate
 readiness route.
 
-## Account reports: saved SPEICHERWERT evaluations in the Hub (not deployed)
+## Account reports: saved SPEICHERWERT evaluations in the Hub (live since 2026-12-22)
 
 The Hub account (`/konto/berechnungen` as default page, `/konto/profil`,
-`/feedback`; `/konto` redirects) has a new design and can list saved
+`/feedback`; `/konto` redirects) has a new design and lists saved
 SPEICHERWERT evaluations next to SPEICHERGRENZE reports
-(`docs/internal/speicherwert-model.md` §8f). The changes are local only.
+(`docs/internal/speicherwert-model.md` §8f). Released with `c318b58`
+(2026-12-22), which also contains the new Hub homepage; all four steps below
+are live.
+
+**Rollout status (release `c318b58`):**
+
+| Step | Status |
+|---|---|
+| 1. Migration | Done 2026-12-22. Linked project `ftxgcpebzrhvifjnjivm`; remote history ended at `20261216120000`; the dry run listed only `20261217120000_account_report_summaries.sql`; after `supabase db push --linked` the history ends at `20261217120000`. Anonymous calls to both functions answer `42501` |
+| 2. Hub deploy | Done 2026-12-22: `main` fast-forwarded `0bb5174` → `c318b58` (this also deploys `speicher-physik`). `pvnavigator.de` → `dpl_GjsGyRrPqQM6jNccHx8ry8aisNyC`, `speicher.pvnavigator.de` → `dpl_J1YV7vxhBVTjy9ADaxsD4xKjaVfn`. Flag still unset at this step (set in step 4). `/anmelden?next=speicherwert-evaluation:…` keeps the alias |
+| 3. SPEICHERWERT deploy | Deployed 2026-12-22: `feat/speicherwert` fast-forwarded `0bb5174` → `c318b58`, `dpl_EBHg7h6KUXenJkseSVLb256q4A2d` (build ran `build-block-worker`). Readiness: `ready: true`, `problems: []`, `buildIdSource: "vercel"`, build id `vercel:dpl_EBHg7h6KUXenJkseSVLb256q4A2d:node-v24.24.0-x64`. Signed out, the saved view asks for sign-in and links with the evaluation alias; an incomplete query answers 404. Signed-in check passed 2026-12-22 (owner, existing saved evaluation): the same prices and figures after refresh and after signing out and in again; no job or pricing row added (counts read before and after) |
+| 4. Hub flag | Done 2026-12-22: `ACCOUNT_SPEICHERWERT_ENABLED` added for Production only, type Config, value exactly `1` (read back with `vercel env run`); Preview and Development unset. Hub redeployed from the step 2 deployment (same commit `c318b58`, `main`): `pvnavigator.de` and `www.pvnavigator.de` → `dpl_Eh6rwBCa94E7D932MGnYD3yhVqfm`. Check: `list_speicherwert_evaluations()` run as the owner returns the newest pricing of the checked source; the owner confirmed that the row in Meine Berechnungen shows „Speichergrenze-Bericht öffnen“ and „Speicherwert-Bericht öffnen“, and that the latter opens that newest saved evaluation with the stored prices and figures. Opening it added no job or pricing row and sent no pricing request; the Hub logged no warnings or errors |
 
 Hub environment variables:
-- `ACCOUNT_SPEICHERWERT_ENABLED` (server-only): **do not set** until step 4.
+- `ACCOUNT_SPEICHERWERT_ENABLED` (server-only): set to `1` in Production since
+  2026-12-22 (step 4); not set in Preview or Development.
   Only the exact value `1` enables the SPEICHERWERT part of the account
   („Speicherwert-Bericht öffnen“, „Speicherwert berechnen“). When unset,
   the Hub makes no SPEICHERWERT request and shows SPEICHERGRENZE reports only.

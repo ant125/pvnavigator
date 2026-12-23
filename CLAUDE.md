@@ -66,7 +66,8 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   same family (`HomeHeader`/`HomeFooter`, `src/app/home.css`), all other pages keep
   `SiteHeader`/`SiteFooter`. Both Hub footers take their links from `chrome/footerLinks.ts`. Saved SPEICHERWERT evaluations and the source check
   are listed there only when `ACCOUNT_SPEICHERWERT_ENABLED=1` (server-only; needs migration
-  `20261217120000`, local only; `src/lib/speicherwertSummaries.ts`; release order `docs/deploy.md`).
+  `20261217120000`, applied to production 2026-12-22; flag set to `1` in Production since 2026-12-22; `src/lib/speicherwertSummaries.ts`;
+  release order and status `docs/deploy.md`).
 - `apps/speicherwert` — financial storage benefit app, live at speicherwert.pvnavigator.de
   (own Vercel project, Production Branch `feat/speicherwert` for now; status: `docs/deploy.md`).
   Shared-session reader, sign-in on the Hub.
