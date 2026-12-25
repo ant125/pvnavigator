@@ -242,6 +242,16 @@ Limits live outside the code:
 - Cost limit: Google Cloud quotas (requests per day / per minute) on the project
   of the server key; an exhausted quota answers 503 with manual placement.
 
+Production status (2026-12-25):
+
+| Item | State |
+|---|---|
+| Release | `main` fast-forwarded `c318b58` → `16accfe` (release branch `release/speicherwert-b11-rc1`). Production: `pvshadow.pvnavigator.de` → `dpl_8H9a9jJ9x3rRASaTcjJbeeuLBX6i`, `speicher.pvnavigator.de` → `dpl_3m4qQR3dyvNKZ3kuEE7C6J3eFn8d`, `pvnavigator.de`/`www` → `dpl_89SS4KRMxcQi6wouVXPPFwuqn8nk`. SPEICHERWERT Production (`feat/speicherwert`) unchanged at `c318b58` |
+| Server key | New key restricted to the Geocoding API, stored as Sensitive, Production only, in `pvshadow` and `speicher-physik`. The previous key was removed from `pvshadow` Preview and Development, so Preview lookups answer 503 with manual placement until a Preview key is configured. The previous key has not been revoked yet |
+| Google quotas | Geocoding API: 300 requests/day, 60 requests/minute (set by the owner) |
+| Firewall | Custom rule „Geocoding Rate Limit“ (`rule_geocoding_rate_limit_RRRYo5`): `POST /api/geocode`, fixed window 60 s, 30 requests per IP, action rate limit (429); BotID Basic |
+| Checked in production | Headed Chrome: lookup of a public address answered 200 with the building position, the Google map loaded, a marker drag switched to „Marker manuell angepasst“; BotID header sent and accepted. Headless Chrome: refused by BotID (403, log outcome `rejected_bot`), page fell back to manual placement and a map click placed the marker |
+
 Rollback: do not use Instant Rollback to a deployment from before this change and
 do not redeploy one; roll forward. To stop all lookups at once, enable a Firewall
 rule that denies `POST /api/geocode`. The route still accepts the previous page's
