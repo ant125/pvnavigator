@@ -132,7 +132,7 @@ npm test --workspace=apps/speicher-physik      # ~2 min, 141 files, deterministi
 npm run test:live --workspace=apps/speicher-physik   # live PVGIS tests only (PVGIS_LIVE=1)
 npm test --workspace=apps/pvnavigator-web
 npm test --workspace=apps/speicherwert
-npm test --workspace=apps/pvshadow             # guard DB tests need supabase/pvshadow-guard applied locally
+npm test --workspace=apps/pvshadow
 npm test --workspace=packages/pv-core          # same for pvgis-adapter, bdew-profile,
                                                # ev-profile, heatpump-profile, geocoding,
                                                # pv-access, auth-session, energy-simulation,

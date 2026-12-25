@@ -223,48 +223,29 @@ view while the flag is unset.
 
 ## Vercel project `pvshadow`: address lookup protection
 
-`POST /api/geocode` calls Google Geocoding only after these checks, in this order:
-same origin, body ≤ 1 KB (bytes actually received), BotID Basic, strict structured
-address, then one admission from the guard database (`supabase/pvshadow-guard/`):
-10/min, 40/h, 100/24 h per client and 250 per day in total, reserved before the
-Google call and never returned. Google is asked for Germany only (`components=
-country:DE`, `language`/`region` `de`) with a 5 s timeout; only exact building
-addresses whose postal code matches the entered one are accepted. Any failure of
-the guard, BotID or Google answers with a fixed German message, and the page
-offers manual marker placement.
+`POST /api/geocode` calls Google only after: same-origin check, body ≤ 1 KB (bytes
+actually received), BotID Basic, and strict structured-address validation. Google
+is asked for Germany only (`components=country:DE`, `language`/`region` `de`) with
+a 5 s timeout; only exact building addresses whose postal code matches the entered
+one are accepted. Failures answer with fixed German messages, and the page offers
+manual marker placement. The page waits 700 ms after the last keystroke and
+cancels outdated requests.
 
-### Environment variables (names only; values never in the repository)
+No database and no PVSHADOW-specific environment variables. Required, as before:
+`GOOGLE_SERVER_GEOCODE_KEY` (server, Geocoding API only) and
+`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (browser, referrer-restricted).
 
-| Variable | Production | Preview | Note |
-|---|---|---|---|
-| `GOOGLE_SERVER_GEOCODE_KEY` | PVSHADOW production server key | separate non-production key, or unset | restricted to the Geocoding API |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | browser key (production domain) | separate key for the Preview URL | Maps JavaScript API; public by design |
-| `PVSHADOW_GUARD_DATABASE_URL` | guard database, user `pvshadow_guard_client[.<project-ref>]` | non-production guard database, or unset | any other user is refused |
-| `PVSHADOW_GUARD_DATABASE_CA` | CA certificate (PEM) of that database | same for its database | required for non-local hosts; certificate and host name are verified |
-| `PVSHADOW_CLIENT_HASH_SECRET` | random, ≥ 32 characters | a different random value | rotating it starts all client windows anew |
+Limits live outside the code:
 
-Without the guard variables every lookup fails closed (503) and the page offers
-manual placement. Preview must never use the customer production database.
+- Per-IP rate limit: Vercel Firewall rule for `POST /api/geocode` (answers 429;
+  the page shows the rate-limit message and manual placement).
+- Cost limit: Google Cloud quotas (requests per day / per minute) on the project
+  of the server key; an exhausted quota answers 503 with manual placement.
 
-### Rollout order
-
-1. Guard database chosen and the guard SQL applied there (owner approval).
-2. `pvshadow_guard_client` login set out of band; variables set per environment.
-3. Vercel Firewall rate-limit rule for `/api/geocode`; Google quotas and budget alerts.
-4. Preview verified end to end (successful lookup, BotID, limits) on a
-   non-production guard database and non-production Google keys.
-5. Production deployment (owner approval).
-
-### Rollback
-
-- Guard or Google trouble needs no code rollback: lookups fail closed and manual
-  placement keeps the page usable. To stop all lookups at once, enable a Firewall
-  rule that denies `POST /api/geocode`, or unset `PVSHADOW_GUARD_DATABASE_URL`
-  and redeploy.
-- Do not use Instant Rollback to a deployment from before this change, and do not
-  redeploy one: roll forward instead. The current route still accepts the
-  previous page's request format, so reverting only the page is possible without
-  removing the protection.
+Rollback: do not use Instant Rollback to a deployment from before this change and
+do not redeploy one; roll forward. To stop all lookups at once, enable a Firewall
+rule that denies `POST /api/geocode`. The route still accepts the previous page's
+request format, so reverting only the page keeps the protection.
 
 ## Why
 

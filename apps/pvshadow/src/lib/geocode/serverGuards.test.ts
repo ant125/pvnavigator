@@ -1,16 +1,6 @@
-import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-import {
-  LOCAL_CLIENT_ADDRESS,
-  MAX_GEOCODE_BODY_BYTES,
-  hashClientAddress,
-  isSameOriginRequest,
-  normalizeClientAddress,
-  readLimitedJsonBody,
-  resolveClientAddress,
-} from "./serverGuards";
+import { MAX_GEOCODE_BODY_BYTES, isSameOriginRequest, readLimitedJsonBody } from "./serverGuards";
 
 const URL_ = "https://pvshadow.example/api/geocode";
 
@@ -118,56 +108,5 @@ describe("isSameOriginRequest", () => {
     const request = make({ host: "localhost:3003", origin: "http://localhost:3003" });
     expect(isSameOriginRequest(request, true)).toBe(false);
     expect(isSameOriginRequest(request, false)).toBe(true);
-  });
-});
-
-describe("client address", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("uses x-real-ip only on Vercel and never x-forwarded-for", () => {
-    const request = new Request(URL_, {
-      headers: { "x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1, 203.0.113.7" },
-    });
-    expect(resolveClientAddress(request, true)).toBe("v4:203.0.113.7");
-    expect(resolveClientAddress(request, false)).toBe(LOCAL_CLIENT_ADDRESS);
-
-    const spoofOnly = new Request(URL_, { headers: { "x-forwarded-for": "198.51.100.1" } });
-    expect(resolveClientAddress(spoofOnly, true)).toBeNull();
-    expect(resolveClientAddress(spoofOnly, false)).toBe(LOCAL_CLIENT_ADDRESS);
-  });
-
-  it("follows VERCEL=1 for the default", () => {
-    const request = new Request(URL_, { headers: { "x-real-ip": "203.0.113.7" } });
-    vi.stubEnv("VERCEL", "1");
-    expect(resolveClientAddress(request)).toBe("v4:203.0.113.7");
-    vi.stubEnv("VERCEL", "");
-    expect(resolveClientAddress(request)).toBe(LOCAL_CLIENT_ADDRESS);
-  });
-
-  it("reduces IPv6 to its /64 network", () => {
-    expect(normalizeClientAddress("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("v6:2001:0db8:0001:0002::/64");
-    expect(normalizeClientAddress("2001:db8:1:2::1")).toBe("v6:2001:0db8:0001:0002::/64");
-    expect(normalizeClientAddress("2001:DB8:1:2::FFFF")).toBe("v6:2001:0db8:0001:0002::/64");
-    expect(normalizeClientAddress("::1")).toBe("v6:0000:0000:0000:0000::/64");
-  });
-
-  it("treats IPv4-mapped addresses as IPv4 and converts embedded IPv4 tails", () => {
-    expect(normalizeClientAddress("::ffff:203.0.113.7")).toBe("v4:203.0.113.7");
-    expect(normalizeClientAddress("64:ff9b::192.0.2.1")).toBe("v6:0064:ff9b:0000:0000::/64");
-  });
-
-  it("rejects malformed values", () => {
-    for (const raw of ["", "unknown", "203.0.113.7, 198.51.100.1", "300.1.1.1", "2001:db8:::1", "1.2.3"]) {
-      expect(normalizeClientAddress(raw)).toBeNull();
-    }
-  });
-
-  it("hashes with HMAC-SHA-256 and refuses short secrets", () => {
-    const secret = "s".repeat(32);
-    const hash = hashClientAddress("v4:203.0.113.7", secret);
-    expect(hash).toHaveLength(32);
-    expect(hash.equals(createHmac("sha256", secret).update("v4:203.0.113.7").digest())).toBe(true);
-    expect(hash.equals(hashClientAddress("v4:203.0.113.7", "t".repeat(32)))).toBe(false);
-    expect(() => hashClientAddress("v4:203.0.113.7", "short")).toThrow();
   });
 });

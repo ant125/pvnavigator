@@ -1,7 +1,6 @@
 import { geocodeAddress } from "@geocoding/core";
 import { NextResponse } from "next/server";
 
-import { admitGeocodeRequest } from "@/lib/geocode/admission";
 import {
   ADDRESS_FIELD_MESSAGES,
   parseLegacyAddressQuery,
@@ -11,21 +10,13 @@ import {
 } from "@/lib/geocode/addressInput";
 import { verifyHumanRequest } from "@/lib/geocode/botCheck";
 import { GEOCODE_MESSAGES, type GeocodeResponseCode } from "@/lib/geocode/messages";
-import {
-  MIN_CLIENT_HASH_SECRET_LENGTH,
-  hashClientAddress,
-  isSameOriginRequest,
-  readLimitedJsonBody,
-  resolveClientAddress,
-} from "@/lib/geocode/serverGuards";
+import { isSameOriginRequest, readLimitedJsonBody } from "@/lib/geocode/serverGuards";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Google must answer within this time, otherwise the lookup is unavailable. */
 const GOOGLE_TIMEOUT_MS = 5000;
-
-const CLIENT_HASH_SECRET_ENV = "PVSHADOW_CLIENT_HASH_SECRET";
 
 // Google status values that may appear in logs. Never the error_message text.
 const LOGGABLE_GOOGLE_STATUS = new Set([
@@ -50,20 +41,10 @@ function log(outcome: string, detail?: Record<string, string | undefined>) {
   console.warn(JSON.stringify({ event: "pvshadow_geocode", outcome, ...detail }));
 }
 
-function reply(
-  httpStatus: number,
-  code: Exclude<GeocodeResponseCode, "OK" | "INVALID_ADDRESS">,
-  retryAfterSeconds?: number
-) {
-  const headers: Record<string, string> = { ...BASE_HEADERS };
-  if (retryAfterSeconds !== undefined) headers["Retry-After"] = String(retryAfterSeconds);
+function reply(httpStatus: number, code: Exclude<GeocodeResponseCode, "OK" | "INVALID_ADDRESS">) {
   return NextResponse.json(
-    {
-      status: code,
-      message: GEOCODE_MESSAGES[code],
-      ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
-    },
-    { status: httpStatus, headers }
+    { status: code, message: GEOCODE_MESSAGES[code] },
+    { status: httpStatus, headers: BASE_HEADERS }
   );
 }
 
@@ -141,35 +122,8 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const clientAddress = resolveClientAddress(request);
-  if (!clientAddress) {
-    log("client_address_missing");
-    return reply(503, "UNAVAILABLE");
-  }
-  const secret = process.env[CLIENT_HASH_SECRET_ENV] ?? "";
-  if (secret.length < MIN_CLIENT_HASH_SECRET_LENGTH) {
-    log("not_configured", { setting: CLIENT_HASH_SECRET_ENV });
-    return reply(503, "UNAVAILABLE");
-  }
-  const clientHash = hashClientAddress(clientAddress, secret);
-
-  // The global budget unit is reserved here, before the external request,
-  // and is not returned if Google fails: a retry needs a new admission.
-  const admission = await admitGeocodeRequest(clientHash, (failure, sqlState) =>
-    log("admission_failed", { failure, sqlState })
-  );
-  if (admission.outcome === "client_limited") {
-    log("client_limited");
-    return reply(429, "RATE_LIMITED", admission.retryAfterSeconds);
-  }
-  if (admission.outcome === "budget_exhausted") {
-    log("budget_exhausted");
-    return reply(503, "UNAVAILABLE", admission.retryAfterSeconds);
-  }
-  if (admission.outcome !== "admitted") {
-    return reply(503, "UNAVAILABLE");
-  }
-
+  // Per-IP rate limiting: Vercel Firewall rule on this path.
+  // Cost protection: Google Cloud quotas on the server key's project.
   try {
     // Germany only (request filter and result check), exact building
     // address, and the resolved postal code must match the entered one.

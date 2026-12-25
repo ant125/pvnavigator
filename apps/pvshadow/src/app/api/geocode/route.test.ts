@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const botCheck = vi.hoisted(() => ({ verdict: vi.fn<() => Promise<"human" | "bot" | "error">>() }));
-const admission = vi.hoisted(() => ({ admit: vi.fn() }));
 
 vi.mock("@/lib/geocode/botCheck", () => ({ verifyHumanRequest: botCheck.verdict }));
-vi.mock("@/lib/geocode/admission", () => ({ admitGeocodeRequest: admission.admit }));
 
 import { POST } from "./route";
 import { GEOCODE_MESSAGES } from "@/lib/geocode/messages";
 
 // Fake values only; the tests assert that none of them reach logs or answers.
 const FAKE_SERVER_KEY = "FAKE-google-server-key-for-tests-0001";
-const FAKE_SECRET = "FAKE-client-hash-secret-0123456789abcdef";
 const CLIENT_IP = "203.0.113.77";
 const ADDRESS = { street: "Musterstraße", houseNumber: "12a", postalCode: "80331", city: "München" };
 
@@ -64,14 +61,11 @@ async function json(response: Response) {
 beforeEach(() => {
   vi.stubEnv("VERCEL", "1");
   vi.stubEnv("GOOGLE_SERVER_GEOCODE_KEY", FAKE_SERVER_KEY);
-  vi.stubEnv("PVSHADOW_CLIENT_HASH_SECRET", FAKE_SECRET);
   vi.stubGlobal("fetch", googleFetch);
   googleFetch.mockReset();
   googleFetch.mockImplementation(async () => okGoogle());
   botCheck.verdict.mockReset();
   botCheck.verdict.mockResolvedValue("human");
-  admission.admit.mockReset();
-  admission.admit.mockResolvedValue({ outcome: "admitted" });
   logs = [];
   const capture = (...args: unknown[]) => void logs.push(args.map(String).join(" "));
   vi.spyOn(console, "warn").mockImplementation(capture);
@@ -87,7 +81,7 @@ afterEach(() => {
 
 function expectNoLeaks(extra: string[] = []) {
   const text = logs.join("\n");
-  for (const secret of [FAKE_SERVER_KEY, FAKE_SECRET, CLIENT_IP, "Musterstraße", "80331", "München", ...extra]) {
+  for (const secret of [FAKE_SERVER_KEY, CLIENT_IP, "Musterstraße", "80331", "München", ...extra]) {
     expect(text).not.toContain(secret);
   }
 }
@@ -107,9 +101,6 @@ describe("POST /api/geocode", () => {
     expect(sent.searchParams.get("address")).toBe("Musterstraße 12a, 80331 München, Deutschland");
     // The 5 s timeout is passed as an abort signal.
     expect((init as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
-    expect(admission.admit).toHaveBeenCalledTimes(1);
-    expect(Buffer.isBuffer(admission.admit.mock.calls[0][0])).toBe(true);
-    expect(admission.admit.mock.calls[0][0]).toHaveLength(32);
     expectNoLeaks();
   });
 
@@ -141,10 +132,9 @@ describe("POST /api/geocode", () => {
     expect(logs.join("\n")).toContain('"googleStatus":"TIMEOUT"');
   });
 
-  describe("rejects before any admission or Google request", () => {
+  describe("rejects before any Google request", () => {
     afterEach(() => {
       expect(googleFetch).not.toHaveBeenCalled();
-      expect(admission.admit).not.toHaveBeenCalled();
     });
 
     it("invalid address fields with a field-specific German message", async () => {
@@ -199,55 +189,6 @@ describe("POST /api/geocode", () => {
       expect((await POST(post(ADDRESS))).status).toBe(503);
     });
 
-    it("a missing trusted client IP on Vercel, even with x-forwarded-for", async () => {
-      const request = post(ADDRESS, { "x-forwarded-for": "198.51.100.1" });
-      request.headers.delete("x-real-ip");
-      expect((await POST(request)).status).toBe(503);
-    });
-
-    it("a missing or short client-hash secret", async () => {
-      vi.stubEnv("PVSHADOW_CLIENT_HASH_SECRET", "short");
-      expect((await POST(post(ADDRESS))).status).toBe(503);
-      expect(logs.join("\n")).not.toContain("short\"");
-    });
-  });
-
-  it("answers 429 with Retry-After when the client limit is reached", async () => {
-    admission.admit.mockResolvedValue({ outcome: "client_limited", retryAfterSeconds: 42 });
-    const response = await POST(post(ADDRESS));
-    expect(response.status).toBe(429);
-    expect(response.headers.get("retry-after")).toBe("42");
-    expect(await json(response)).toEqual({
-      status: "RATE_LIMITED",
-      message: GEOCODE_MESSAGES.RATE_LIMITED,
-      retryAfterSeconds: 42,
-    });
-    expect(googleFetch).not.toHaveBeenCalled();
-  });
-
-  it("answers 503 with Retry-After when the global budget is exhausted", async () => {
-    admission.admit.mockResolvedValue({ outcome: "budget_exhausted", retryAfterSeconds: 3600 });
-    const response = await POST(post(ADDRESS));
-    expect(response.status).toBe(503);
-    expect(response.headers.get("retry-after")).toBe("3600");
-    expect((await json(response)).status).toBe("UNAVAILABLE");
-    expect(googleFetch).not.toHaveBeenCalled();
-  });
-
-  it("fails closed when the limiter database is unavailable", async () => {
-    admission.admit.mockResolvedValue({ outcome: "unavailable" });
-    const response = await POST(post(ADDRESS));
-    expect(response.status).toBe(503);
-    expect(googleFetch).not.toHaveBeenCalled();
-  });
-
-  it("uses the same client hash for the same IP and a different one for another IP", async () => {
-    await POST(post(ADDRESS));
-    await POST(post(ADDRESS));
-    await POST(post(ADDRESS, { "x-real-ip": "203.0.113.78" }));
-    const [a, b, c] = admission.admit.mock.calls.map((call) => (call[0] as Buffer).toString("hex"));
-    expect(a).toBe(b);
-    expect(a).not.toBe(c);
   });
 
   it("maps ZERO_RESULTS to 404 and never forwards Google error text", async () => {
@@ -278,20 +219,27 @@ describe("POST /api/geocode", () => {
     expectNoLeaks(["maps.googleapis.com"]);
   });
 
-  it("each admitted request is reserved once; a retry needs a new admission", async () => {
+  it("makes exactly one Google request per accepted lookup (no automatic retry)", async () => {
     googleFetch.mockResolvedValueOnce(new Response("oops", { status: 500 }));
-    await POST(post(ADDRESS));
-    await POST(post(ADDRESS));
-    expect(admission.admit).toHaveBeenCalledTimes(2);
-    expect(googleFetch).toHaveBeenCalledTimes(2);
+    expect((await POST(post(ADDRESS))).status).toBe(503);
+    expect(googleFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("uses one local identity outside Vercel and ignores forwarding headers", async () => {
-    vi.stubEnv("VERCEL", "");
-    await POST(post(ADDRESS, { origin: "http://localhost:3003", host: "localhost:3003", "x-real-ip": "198.51.100.9" }));
-    await POST(post(ADDRESS, { origin: "http://localhost:3003", host: "localhost:3003", "x-forwarded-for": "198.51.100.10" }));
-    const [a, b] = admission.admit.mock.calls.map((call) => (call[0] as Buffer).toString("hex"));
-    expect(a).toBe(b);
+  it("maps an exhausted Google quota to the fixed unavailable message", async () => {
+    googleFetch.mockResolvedValue(
+      googleAnswer({ status: "OVER_QUERY_LIMIT", error_message: "You have exceeded your daily request quota FAKE-quota" })
+    );
+    const response = await POST(post(ADDRESS));
+    expect(response.status).toBe(503);
+    expect(await json(response)).toEqual({ status: "UNAVAILABLE", message: GEOCODE_MESSAGES.UNAVAILABLE });
+    expectNoLeaks(["FAKE-quota"]);
+  });
+
+  it("works without any PVSHADOW-specific environment variable", async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv("GOOGLE_SERVER_GEOCODE_KEY", FAKE_SERVER_KEY);
+    for (const name of Object.keys(process.env).filter((n) => n.startsWith("PVSHADOW_"))) vi.stubEnv(name, undefined);
+    expect((await POST(post(ADDRESS))).status).toBe(200);
   });
 });
 
