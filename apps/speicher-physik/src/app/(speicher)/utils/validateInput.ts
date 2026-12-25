@@ -10,6 +10,10 @@ import {
   validateAnnualConsumption,
 } from "./annualConsumption";
 import {
+  HEAT_PUMP_CONSUMPTION_MESSAGE,
+  isValidHeatPumpConsumption,
+} from "./heatPumpConsumption";
+import {
   EV_FIELD_MESSAGES,
   evChargePowerMatchesPhaseMode,
   isEvHomeChargePowerKw,
@@ -33,8 +37,7 @@ export const SPEICHER_FIELD_INLINE_MESSAGES = {
   heatPumpTechnology: "Bitte wählen Sie den Typ der Wärmepumpe.",
   heatPumpDhwService:
     "Bitte wählen Sie, wofür die Wärmepumpe verwendet wird.",
-  heatPumpConsumptionKwh:
-    "Bitte geben Sie den jährlichen Stromverbrauch der Wärmepumpe ein.",
+  heatPumpConsumptionKwh: HEAT_PUMP_CONSUMPTION_MESSAGE,
   ...EV_FIELD_MESSAGES,
 } as const;
 
@@ -364,12 +367,7 @@ export function validateInput(input: Partial<SpeicherInput>): {
   // New UI: type and DHW must be chosen before calculate. Legacy API
   // requests that omit these fields still resolve in the production adapter.
   if (input.heatPumpEnabled) {
-    const hp = input.heatPumpConsumptionKwh;
-    if (
-      hp === undefined ||
-      !Number.isFinite(hp) ||
-      hp <= 0
-    ) {
+    if (!isValidHeatPumpConsumption(input.heatPumpConsumptionKwh)) {
       errors.push(SPEICHER_FIELD_INLINE_MESSAGES.heatPumpConsumptionKwh);
       fieldErrors.heatPumpConsumptionKwh =
         SPEICHER_FIELD_INLINE_MESSAGES.heatPumpConsumptionKwh;

@@ -199,11 +199,14 @@ npx tsc --noEmit -p apps/speicher-physik
 - **Still open (2026-12-24):** the year calendar (`YearDayCalendar.tsx`) is not a complete ARIA
   grid: its day cells are `<button role="gridcell">` with `aria-selected`, without `role="row"`
   wrappers, and `gridcell` is not an allowed role on a native button. A fix needs a markup
-  restructure (rows, roving focus) and was not made. The report's „Gesamtverbrauch“
-  (`SpeicherReportView.tsx`, Stammdaten) adds household and heat-pump kWh with `?? 0`, and
-  `POST /api/calculate` does not reject `heatPumpEnabled: true` without a positive heat-pump
-  consumption (only the form does; the scenario then drops the heat pump). Proposed fixes are
-  pending owner approval.
+  restructure (rows, roving focus) and was not made.
+- **Heat-pump consumption (2026-12-25):** an enabled heat pump needs a finite consumption above
+  zero (`src/app/(speicher)/utils/heatPumpConsumption.ts`, shared by the form,
+  `POST /api/calculate` and `runHouseholdCalculation`; the API answers 400 before any
+  database, geocoding or PVGIS call). Before, only the form checked it and the scenario
+  silently left the heat pump out. The report's „Gesamtverbrauch“
+  (`src/lib/reportConsumptionTotal.ts`) shows „—“ instead of counting a missing household or
+  required heat-pump value as zero; stored reports are not rewritten.
 - **Deferred owner decisions (2026-12-24):** provenance of the high-precision reference
   coordinates in the solar-days tests (unresolved; do not change them or their expected
   values); Yandex Disk synchronisation and secret management; research files and datasets;

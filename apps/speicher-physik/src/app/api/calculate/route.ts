@@ -29,6 +29,7 @@ import {
   type FrozenReportAttribution,
 } from "@/lib/reportAttribution";
 import { withValidatedAnnualConsumption } from "@/app/(speicher)/utils/annualConsumption";
+import { assertValidHeatPumpConsumption } from "@/app/(speicher)/utils/heatPumpConsumption";
 
 import { getServerUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -109,8 +110,12 @@ export async function POST(request: Request): Promise<Response> {
 
   let input: Parameters<typeof runHouseholdCalculation>[0];
   try {
-    input = withValidatedAnnualConsumption(
-      calculation as Parameters<typeof runHouseholdCalculation>[0]
+    // Both checks run before the profile read, the access check, the run
+    // slot, geocoding, PVGIS and persistence.
+    input = assertValidHeatPumpConsumption(
+      withValidatedAnnualConsumption(
+        calculation as Parameters<typeof runHouseholdCalculation>[0]
+      )
     );
   } catch (error) {
     return Response.json(

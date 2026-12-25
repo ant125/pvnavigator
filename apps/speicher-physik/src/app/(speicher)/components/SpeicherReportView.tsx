@@ -87,6 +87,7 @@ import type { FrozenSpeicherPresentation } from "@/lib/persistCompletedCalculati
 import type { SpeicherwertSourceStatus } from "@/lib/speicherwertSource";
 import type { TechnicalDayProfiles } from "@/lib/technicalDayProfiles";
 import type { HouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
+import { reportConsumptionTotalKwh } from "@/lib/reportConsumptionTotal";
 import EnergyDemo from "@/app/home-demo/EnergyDemo";
 import { StoredYearDay } from "./StoredYearDay";
 import { SpeicherBenefitComparison } from "./SpeicherBenefitComparison";
@@ -411,6 +412,18 @@ export function SpeicherReportView({
         ? speicherGrenz.averageLoadKwhAnnual +
           (speicherGrenz.storageFirstEv ? ev?.averageHomeChargedKwh ?? 0 : 0)
         : null;
+  // Missing required inputs are shown as unavailable, never as zero.
+  // With an EV the total is the modelled load; without it, the entered inputs.
+  const enteredConsumptionTotalKwh = reportConsumptionTotalKwh(input);
+  const consumptionTotalLabel = evChargingFiguresMissing
+    ? "nicht simuliert"
+    : ev != null
+      ? modelledLoadKwh != null
+        ? `${formatEvKwh(modelledLoadKwh)}/Jahr`
+        : PLACEHOLDER
+      : enteredConsumptionTotalKwh != null
+        ? formatQuantityWithUnit(enteredConsumptionTotalKwh, "kWh/Jahr")
+        : PLACEHOLDER;
   const dcCopy = sizingMethodology === "dc-full-cycles";
   const reportSources = getCitedReportSources(
     sizingMethodology,
@@ -891,17 +904,7 @@ export function SpeicherReportView({
                         </dt>
                         <dd className={REPORT_DATA_VALUE}>
                           <div>
-                            {evChargingFiguresMissing
-                              ? "nicht simuliert"
-                              : ev != null && modelledLoadKwh != null
-                                ? `${formatEvKwh(modelledLoadKwh)}/Jahr`
-                                : formatQuantityWithUnit(
-                                    (input.annualConsumptionKwh ?? 0) +
-                                      (input.heatPumpEnabled === true
-                                        ? input.heatPumpConsumptionKwh ?? 0
-                                        : 0),
-                                    "kWh/Jahr"
-                                  )}
+                            {consumptionTotalLabel}
                           </div>
                           {input.heatPumpEnabled === true && ev == null && (
                             <div className={`block ${SPEICHER_REPORT_HELPER_TEXT} mt-1`}>
@@ -1093,17 +1096,7 @@ export function SpeicherReportView({
             </dt>
             <dd className={REPORT_DATA_VALUE}>
               <div>
-                {evChargingFiguresMissing
-                  ? "nicht simuliert"
-                  : ev != null && modelledLoadKwh != null
-                    ? `${formatEvKwh(modelledLoadKwh)}/Jahr`
-                    : formatQuantityWithUnit(
-                        (input.annualConsumptionKwh ?? 0) +
-                          (input.heatPumpEnabled === true
-                            ? input.heatPumpConsumptionKwh ?? 0
-                            : 0),
-                        "kWh/Jahr"
-                      )}
+                {consumptionTotalLabel}
               </div>
               {input.heatPumpEnabled === true && ev == null ? (
                 <div className={`mt-1 block ${SPEICHER_REPORT_HELPER_TEXT}`}>

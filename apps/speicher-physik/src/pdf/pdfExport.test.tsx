@@ -783,6 +783,38 @@ function rowWithRoofs(
   return row;
 }
 
+describe("damaged consumption inputs on the cover", () => {
+  // Same damaged snapshots as the report view: the cover lists the entered
+  // values separately, shows „—“ for a missing one and states no total.
+  function coverFacts(edit: (stored: Record<string, unknown>) => void) {
+    const row = historyRow();
+    edit(row.input as Record<string, unknown>);
+    return Object.fromEntries(
+      buildSpeicherPdfModel(row).plantFacts.map((fact) => [fact.label, fact.value]),
+    );
+  }
+
+  it("shows a missing household consumption as unavailable", () => {
+    const facts = coverFacts((stored) => {
+      delete stored.annualConsumptionKWh;
+    });
+    expect(facts["Hausverbrauch ohne Wärmepumpe"]).toBe("—");
+    expect(facts).not.toHaveProperty("Gesamtverbrauch");
+  });
+
+  it("shows a missing heat-pump consumption as unavailable", () => {
+    const facts = coverFacts((stored) => {
+      stored.heatPumpEnabled = true;
+      stored.heatPumpTechnology = "luftwasser";
+      stored.heatPumpDhwService = "space_heat_and_dhw";
+      delete stored.heatPumpConsumptionKWh;
+    });
+    expect(facts["Wärmepumpe"]).toBe("Luft/Wasser");
+    expect(facts["WP-Stromverbrauch"]).toBe("—");
+    expect(facts).not.toHaveProperty("Gesamtverbrauch");
+  });
+});
+
 describe("cover roof layout", () => {
   it("puts every roof in the table and keeps plant facts out of it", () => {
     const one = buildSpeicherPdfModel(rowWithRoofs(1, { ev: true }));

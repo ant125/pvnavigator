@@ -41,6 +41,13 @@ import {
   SpeicherReportView,
   type SpeicherReportViewProps,
 } from "./SpeicherReportView";
+import { formatQuantityWithUnit } from "@/lib/formatQuantityDe";
+import { formatEvKwh } from "@/lib/evReportPresentation";
+import { commuterEvInput } from "@/test/evFixtures";
+import {
+  buildEvCalculationMeta,
+  resolveEvLoadComponentForYear,
+} from "@/load/resolveEvLoadComponent";
 import { RESULT_SECTION_IDS } from "../calculate/resultNav";
 import type { SpeicherGrenzPayload } from "@/lib/calculateSpeicherResult";
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
@@ -745,5 +752,119 @@ describe("SpeicherReportView deferred Robustheit", () => {
       "Der vollständige PDF-Bericht steht nach Abschluss der Robustheitsanalyse zum Download bereit.",
     );
     expect(html).not.toContain("Die Robustheitsanalyse ist nicht abgeschlossen.");
+  });
+});
+
+describe("SpeicherReportView consumption total", () => {
+  // Every rendered consumption total: the text of the value after each label.
+  function totals(input: SpeicherReportViewProps["input"], extra: Partial<SpeicherReportViewProps> = {}) {
+    const values: string[] = [];
+    for (const variant of ["workspace", "page"] as const) {
+      const html = renderToStaticMarkup(
+        <SpeicherReportView
+          mode="live"
+          variant={variant}
+          anlageOpen
+          anlageScene={<div>scene</div>}
+          {...sharedProps}
+          {...extra}
+          input={input}
+        />,
+      );
+      const label = extra.ev != null ? "Gesamte modellierte Last" : "Gesamtverbrauch";
+      let from = 0;
+      for (;;) {
+        const at = html.indexOf(`>${label}`, from);
+        if (at < 0) break;
+        const dd = html.indexOf("<dd", at);
+        const value = html
+          .slice(dd, html.indexOf("</div>", dd))
+          .replace(/<[^>]+>/g, "")
+          .trim();
+        values.push(value);
+        from = at + label.length;
+      }
+    }
+    expect(values.length).toBeGreaterThanOrEqual(2);
+    return [...new Set(values)];
+  }
+
+  it("shows the household consumption for a valid household-only report", () => {
+    expect(totals(sharedProps.input)).toEqual([formatQuantityWithUnit(4000, "kWh/Jahr")]);
+  });
+
+  it("adds the heat pump for a valid household and heat-pump report", () => {
+    expect(
+      totals({
+        annualConsumptionKwh: 3000,
+        heatPumpEnabled: true,
+        heatPumpConsumptionKwh: 5000,
+        heatPumpTechnology: "luftwasser",
+        heatPumpDhwService: "space_heat_and_dhw",
+        backupReserveKwh: 0,
+      }),
+    ).toEqual([formatQuantityWithUnit(8000, "kWh/Jahr")]);
+  });
+
+  it("needs no heat-pump consumption when the heat pump is disabled", () => {
+    expect(
+      totals({
+        annualConsumptionKwh: 4000,
+        heatPumpEnabled: false,
+        heatPumpConsumptionKwh: undefined,
+        backupReserveKwh: 0,
+      }),
+    ).toEqual([formatQuantityWithUnit(4000, "kWh/Jahr")]);
+  });
+
+  it("shows no total for a damaged report without household consumption", () => {
+    expect(
+      totals({
+        annualConsumptionKwh: undefined,
+        heatPumpEnabled: true,
+        heatPumpConsumptionKwh: 5000,
+        heatPumpTechnology: "luftwasser",
+        heatPumpDhwService: "space_heat_and_dhw",
+        backupReserveKwh: 0,
+      }),
+    ).toEqual(["—"]);
+  });
+
+  it("shows no total for a damaged report with an enabled heat pump but no consumption", () => {
+    for (const heatPumpConsumptionKwh of [undefined, 0]) {
+      expect(
+        totals({
+          annualConsumptionKwh: 4000,
+          heatPumpEnabled: true,
+          heatPumpConsumptionKwh,
+          heatPumpTechnology: "luftwasser",
+          heatPumpDhwService: "space_heat_and_dhw",
+          backupReserveKwh: 0,
+        }),
+        String(heatPumpConsumptionKwh),
+      ).toEqual(["—"]);
+    }
+  });
+
+  function evResult(): SpeicherReportViewProps["ev"] {
+    const evInput = commuterEvInput();
+    const y2018 = resolveEvLoadComponentForYear({ evInput, year: 2018 });
+    return buildEvCalculationMeta({ 2018: y2018.meta }, [2018], evInput);
+  }
+
+  it("keeps the modelled total of a valid EV report", () => {
+    expect(totals(sharedProps.input, { ev: evResult() })).toEqual([
+      `${formatEvKwh(speicherGrenz.averageLoadKwhAnnual)}/Jahr`,
+    ]);
+  });
+
+  it("shows no modelled total for an EV report whose stored load is missing", () => {
+    const withoutLoad = { ...speicherGrenz, averageLoadKwhAnnual: undefined };
+    expect(
+      totals(sharedProps.input, {
+        ev: evResult(),
+        speicherGrenz: withoutLoad as unknown as SpeicherReportViewProps["speicherGrenz"],
+      }),
+    ).toEqual(["—"]);
   });
 });

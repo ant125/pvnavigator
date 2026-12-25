@@ -35,6 +35,7 @@ import type {
 } from "@/load/resolveEvLoadComponent";
 import { toGermanEvError } from "../utils/toGermanEvError";
 import { withValidatedAnnualConsumption } from "../utils/annualConsumption";
+import { assertValidHeatPumpConsumption } from "../utils/heatPumpConsumption";
 
 export type HouseholdCalculationPayload = {
   verifiedResult: VerifiedResult;
@@ -186,7 +187,7 @@ export async function runHouseholdCalculation(
   params: HouseholdCalculationInput,
   onProgress?: CalculationProgressHandler
 ): Promise<HouseholdCalculationRun> {
-  params = withValidatedAnnualConsumption(params);
+  params = assertValidHeatPumpConsumption(withValidatedAnnualConsumption(params));
 
   const addressString = buildAddressString({
     street: params.street,
