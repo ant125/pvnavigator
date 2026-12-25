@@ -247,10 +247,31 @@ Production status (2026-12-25):
 | Item | State |
 |---|---|
 | Release | `main` fast-forwarded `c318b58` → `16accfe` (release branch `release/speicherwert-b11-rc1`). Production: `pvshadow.pvnavigator.de` → `dpl_8H9a9jJ9x3rRASaTcjJbeeuLBX6i`, `speicher.pvnavigator.de` → `dpl_3m4qQR3dyvNKZ3kuEE7C6J3eFn8d`, `pvnavigator.de`/`www` → `dpl_89SS4KRMxcQi6wouVXPPFwuqn8nk`. SPEICHERWERT Production (`feat/speicherwert`) unchanged at `c318b58` |
-| Server key | New key restricted to the Geocoding API, stored as Sensitive, Production only, in `pvshadow` and `speicher-physik`. The previous key was removed from `pvshadow` Preview and Development, so Preview lookups answer 503 with manual placement until a Preview key is configured. The previous key has not been revoked yet |
+| Server key | Key restricted to the Geocoding API, stored as Sensitive, Production only, in `pvshadow` and `speicher-physik`. No Preview or Development value in Vercel, so Preview lookups answer 503 with manual placement (SPEICHERGRENZE Preview calculations fail at the address step) until a Preview key is configured |
+| Browser key | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, restricted to the PVSHADOW domain; read only by `apps/pvshadow` (`layout.tsx`) |
+| Key rotation | Completed 2026-12-25: both obsolete Google keys deleted in Google Cloud by the owner, PVSHADOW checked by the owner afterwards. Local `.env.local` files keep only variables that code reads (`NEXT_PUBLIC_GOOGLE_GEOCODE_KEY` had no consumer and is gone everywhere; the browser key is kept only in `apps/pvshadow`) |
 | Google quotas | Geocoding API: 300 requests/day, 60 requests/minute (set by the owner) |
+| Budget alerts | Monthly budget €10 with alerts at 50 %, 90 % and 100 %. Alerts only notify; they do not stop requests (the quotas do) |
 | Firewall | Custom rule „Geocoding Rate Limit“ (`rule_geocoding_rate_limit_RRRYo5`): `POST /api/geocode`, fixed window 60 s, 30 requests per IP, action rate limit (429); BotID Basic |
 | Checked in production | Headed Chrome: lookup of a public address answered 200 with the building position, the Google map loaded, a marker drag switched to „Marker manuell angepasst“; BotID header sent and accepted. Headless Chrome: refused by BotID (403, log outcome `rejected_bot`), page fell back to manual placement and a map click placed the marker |
+
+Privacy page: the Hub `/datenschutz` describes Vercel hosting, BotID Basic, the Maps
+JavaScript API and the Geocoding API (state 2026-12-25; measured in Chrome: no
+cookies or browser storage from Maps or BotID; the Maps script also loads Roboto
+from `fonts.googleapis.com`). Open legal questions, not decided in code:
+
+- Consent: the Maps script loads on every PVSHADOW page without consent (legal
+  basis stated: Art. 6(1)(f) GDPR). Whether German supervisory practice requires
+  consent or a two-click solution, and whether § 25 TDDDG applies to BotID's
+  browser challenge, needs legal review.
+- Vercel DPA: the DPA covers Pro and Enterprise plans only; the projects run on Hobby.
+- Google Maps Platform Terms: the customer may not provide European end users'
+  personal data to Google, and must tell users (in its terms) that the app
+  includes Google Maps and is subject to the Google Privacy Policy. Sending a
+  home address to the Geocoding API, and the missing notice, need review.
+- Geocoding caching: coordinates may be cached for at most 30 days; SPEICHERGRENZE
+  stores them with each calculation.
+- PVSHADOW pages have no link to the privacy page or imprint.
 
 Rollback: do not use Instant Rollback to a deployment from before this change and
 do not redeploy one; roll forward. To stop all lookups at once, enable a Firewall

@@ -97,6 +97,7 @@ body {
 .hub-document :is(p,li,address) {color:#627067;font-size:13px;line-height:1.65;}
 .hub-document :is(p,address,ul) {max-width:710px;}
 .hub-document p+ul {margin-top:12px;}
+.hub-document :is(p,ul)+p {margin-top:12px;}
 .hub-document ul {margin:0;padding-left:1.25rem;list-style:disc;}
 .hub-document li+li {margin-top:4px;}
 .hub-document address {font-style:normal;}
