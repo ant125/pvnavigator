@@ -79,3 +79,12 @@ research/wpuq/processed/hp_phase3_arrays.npz
 
 # Local PVGIS replay archive for the Speicherwert benchmark (B7); keep local
 research/speicherwert-benchmark/pvgis-fixtures/
+
+# Local-only tooling and scratch space (never commit)
+.claude/
+tmp/
+# Untracked local research outputs (already tracked research files are unaffected)
+research/ev-first-baseline-discrepancy/results.json
+research/h25-load-pv-audit/
+research/pdf-open-investigation/
+research/vollzyklen-grenzvergleich/

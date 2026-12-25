@@ -316,10 +316,21 @@ export function sanitizeNextPath(raw: unknown, fallback = "/konto"): string {
   if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
   if (!trimmed.startsWith("/")) return fallback;
+  // Control characters (tab, CR, LF, ...) are stripped by URL parsers, so
+  // "/\t/evil.example" would become "//evil.example". Backslashes are treated
+  // as slashes by browsers. Reject both anywhere in the value.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F-\u009F\\]/.test(trimmed)) return fallback;
   if (trimmed.startsWith("//")) return fallback;
   if (trimmed.includes("://")) return fallback;
-  if (trimmed.toLowerCase().startsWith("/\\")) return fallback;
-  return trimmed || fallback;
+  // Final check: the value must resolve to the same origin as a base URL.
+  const probeBase = "https://same-origin.invalid";
+  try {
+    if (new URL(trimmed, probeBase).origin !== probeBase) return fallback;
+  } catch {
+    return fallback;
+  }
+  return trimmed;
 }
 
 /**
@@ -367,7 +378,12 @@ export function resolvePostLogoutLocation(raw: unknown): string {
 export function resolvePostLoginLocation(nextRaw: unknown, fallback = "/konto"): string {
   const dest = resolvePostLoginRedirect(nextRaw, fallback);
   if (dest.startsWith("http")) return dest;
-  return new URL(dest, `${getHubOrigin()}/`).toString();
+  const hubOrigin = getHubOrigin();
+  const resolved = new URL(dest, `${hubOrigin}/`);
+  if (resolved.origin !== new URL(`${hubOrigin}/`).origin) {
+    return new URL(fallback, `${hubOrigin}/`).toString();
+  }
+  return resolved.toString();
 }
 
 /**

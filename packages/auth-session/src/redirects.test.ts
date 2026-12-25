@@ -46,6 +46,30 @@ describe("sanitizeNextPath", () => {
     expect(sanitizeNextPath("/\\evil.example", "/konto")).toBe("/konto");
     expect(sanitizeNextPath("speicher-calculate", "/konto")).toBe("/konto");
   });
+
+  it("rejects control characters that URL parsers strip", () => {
+    for (const raw of [
+      "/\t/evil.example/x",
+      "/\n/evil.example",
+      "/\r\n/evil.example",
+      "/\u0000/evil.example",
+      "/konto\t",
+      "/ko\nnto",
+    ]) {
+      expect(sanitizeNextPath(raw, "/konto")).toBe("/konto");
+    }
+  });
+
+  it("rejects backslashes anywhere", () => {
+    expect(sanitizeNextPath("/a\\evil.example", "/konto")).toBe("/konto");
+    expect(sanitizeNextPath("/\\/evil.example", "/konto")).toBe("/konto");
+  });
+
+  it("keeps valid internal paths with query, fragment and encoded characters", () => {
+    expect(sanitizeNextPath("/konto/berechnungen?x=1#a", "/")).toBe("/konto/berechnungen?x=1#a");
+    expect(sanitizeNextPath("/%09/x", "/")).toBe("/%09/x");
+    expect(sanitizeNextPath("/a b", "/")).toBe("/a b");
+  });
 });
 
 describe("resolvePostLoginRedirect", () => {
@@ -103,6 +127,26 @@ describe("resolvePostLoginLocation", () => {
     delete process.env.NEXT_PUBLIC_SITE_URL;
     delete process.env.NEXT_PUBLIC_HUB_URL;
     expect(resolvePostLoginLocation("/konto")).toBe("https://pvnavigator.de/konto");
+  });
+
+  it("never leaves the hub origin for hostile next values", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXT_PUBLIC_HUB_URL;
+    for (const raw of [
+      "/\t/evil.example/x",
+      "/\n/evil.example",
+      "/\r\n/evil.example",
+      "/\\evil.example",
+      "//evil.example",
+      "https://evil.example",
+      "/%09/evil.example",
+      "/%2F/evil.example",
+      "/%5Cevil.example",
+    ]) {
+      const url = new URL(resolvePostLoginLocation(raw));
+      expect(url.origin).toBe("https://pvnavigator.de");
+    }
   });
 });
 
