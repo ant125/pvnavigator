@@ -1,3 +1,5 @@
+import { resetGoogleMapsLoaderForTests } from "@/lib/maps/googleMapsLoader";
+
 /**
  * Minimal in-memory stand-in for the google.maps objects DraggableMap uses.
  * Test helper only (not collected as a test file).
@@ -89,15 +91,21 @@ export class FakeGeocoder {
 
 const registry = { maps: [] as FakeMap[], markers: [] as FakeMarker[] };
 
-export function installFakeGoogleMaps() {
+/**
+ * Installs the fake and treats the map as already consented to, so map tests
+ * render the map directly. Consent behaviour is tested in MapConsentGate.test.tsx.
+ */
+export function installFakeGoogleMaps({ loader = "ready" }: { loader?: "ready" | "idle" | "keep" } = {}) {
   registry.maps.length = 0;
   registry.markers.length = 0;
   (globalThis as unknown as { google: unknown }).google = {
     maps: { Map: FakeMap, Marker: FakeMarker, Geocoder: FakeGeocoder },
   };
+  if (loader !== "keep") resetGoogleMapsLoaderForTests(loader);
   return registry;
 }
 
 export function uninstallFakeGoogleMaps() {
   delete (globalThis as unknown as { google?: unknown }).google;
+  resetGoogleMapsLoaderForTests("idle");
 }

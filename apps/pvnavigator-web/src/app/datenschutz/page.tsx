@@ -106,21 +106,29 @@ export default function DatenschutzPage() {
             <h2>Kartendarstellung (Google Maps JavaScript API)</h2>
             <p>
               Die Gebäudeanalyse (pvshadow.pvnavigator.de) zeigt Karten und Satellitenbilder von Google Maps. Anbieter
-              ist die Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Beim Aufruf der Seiten
-              lädt Ihr Browser die Kartensoftware, Kartenkacheln und Schriftarten direkt von Servern von Google.
-              Dabei erhält Google insbesondere Ihre IP-Adresse, Angaben zu Ihrem Browser, die aufrufende Seite sowie
-              den angezeigten Kartenausschnitt. Darauf haben wir keinen Einfluss. Nach unserer Prüfung im Browser
-              setzt die Kartendarstellung auf unseren Seiten keine Cookies.
+              ist die Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Die Karte wird erst
+              geladen, wenn Sie auf „Karte laden“ klicken; vorher stellt Ihr Browser keine Verbindung zu Google her.
+              Nach dem Klick lädt Ihr Browser die Kartensoftware, Kartenkacheln und Schriftarten direkt von Servern
+              von Google. Dabei erhält Google insbesondere Ihre IP-Adresse, Angaben zu Ihrem Browser, die aufrufende
+              Seite sowie den angezeigten Kartenausschnitt. Darauf haben wir keinen Einfluss. Nach unserer Prüfung im
+              Browser setzt die Kartendarstellung auf unseren Seiten keine Cookies.
             </p>
             <ul>
               <li>Zweck: Anzeige Ihres Gebäudes und Festlegen der genauen Position auf der Karte.</li>
               <li>
-                Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in einer genauen
-                Lagebestimmung des Gebäudes, ohne die die Analyse nicht möglich ist.
+                Rechtsgrundlage: Ihre Einwilligung durch den Klick auf „Karte laden“ (Art. 6 Abs. 1 lit. a DSGVO,
+                § 25 Abs. 1 TDDDG). Die Entscheidung gilt nur für den aktuellen Seitenbesuch und wird nicht
+                gespeichert; nach einem Neuladen der Seite wird die Karte erst nach einem erneuten Klick geladen. Sie
+                können die Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen, indem Sie die Seite schließen
+                oder neu laden. Ohne Karte können Sie die Adresssuche weiterhin nutzen.
               </li>
               <li>
-                Google verarbeitet diese Daten als eigener Verantwortlicher. Die Nutzung von Google Maps unterliegt
-                der{" "}
+                Google verarbeitet diese Daten als eigener Verantwortlicher. Für die Nutzung von Google Maps gelten
+                die{" "}
+                <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">
+                  Zusätzlichen Nutzungsbedingungen für Google Maps
+                </a>{" "}
+                und die{" "}
                 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
                   Datenschutzerklärung von Google
                 </a>

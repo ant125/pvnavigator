@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import Script from "next/script";
+import { HUB_DATENSCHUTZ_URL, HUB_IMPRESSUM_URL } from "@/lib/legalLinks";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -29,12 +29,16 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
-            {/* 🇷🇺 Подключаем Google Maps API 
-            🇬🇧 Load Google Maps API */}
-        <Script
-  src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places`}
-  strategy="beforeInteractive"
-/>
+        <footer className="bg-slate-950 border-t border-slate-800 px-4 py-4 text-xs text-slate-500">
+          <nav aria-label="Rechtliches" className="mx-auto flex max-w-5xl justify-end gap-4">
+            <a href={HUB_IMPRESSUM_URL} className="hover:text-slate-300">
+              Impressum
+            </a>
+            <a href={HUB_DATENSCHUTZ_URL} className="hover:text-slate-300">
+              Datenschutz
+            </a>
+          </nav>
+        </footer>
 
       </body>
     </html>

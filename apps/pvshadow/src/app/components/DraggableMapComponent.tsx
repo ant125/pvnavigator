@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import MapConsentGate from "./MapConsentGate";
 
 interface DraggableMapProps {
   initialCenter: { lat: number; lng: number };
@@ -47,7 +48,7 @@ interface DraggableMapProps {
   placeMarkerOnClick?: boolean;
 }
 
-export default function DraggableMap({
+function DraggableMapInner({
   initialCenter,
   addressString,
   onLocationSelect,
@@ -235,4 +236,16 @@ export default function DraggableMap({
   }, [addressString, lockMarkerPosition]);
 
   return <div ref={mapRef} className="w-full h-full" data-map-mode={placeMarkerOnClick ? "manual-placement" : "default"} />;
+}
+
+/**
+ * The map is rendered only after the user agreed to load Google Maps
+ * (MapConsentGate); until then no request goes to Google.
+ */
+export default function DraggableMap(props: DraggableMapProps) {
+  return (
+    <MapConsentGate>
+      <DraggableMapInner {...props} />
+    </MapConsentGate>
+  );
 }
