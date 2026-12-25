@@ -325,10 +325,31 @@ wait for approval. Never change expected test values only to make tests pass.
 
 - Check `git status` before starting; preserve uncommitted work by the owner or other agents.
   Do not overwrite conflicting changes from another agent — report them.
-- Without explicit permission, never: commit, push, force-push, create/switch branches,
-  delete files, reset others' changes, `git reset --hard`, `git clean`, deploy to production,
-  `supabase db push`, modify the production database, secrets or production env vars,
-  or change Stripe products/prices.
+- **Active repository (owner decision 2026-12-25):** `~/Developer/pvnavigator` is the only
+  development repository. The copy in the Yandex Disk sync folder
+  (`~/Yandex.Disk.localized/Cursor/pvnavigator`) is retired: never develop, run servers, test
+  or commit there.
+- **Commit and push workflow (owner-approved 2026-12-25):**
+  - Commit each completed and verified task on the current branch.
+  - Push approved commits promptly. The repository is **public** on GitHub, so a push publishes
+    the commits.
+  - A push to a non-production branch creates normal Vercel Preview deployments. They are
+    permitted after the security checks below. Preview URLs are behind Vercel Authentication.
+  - Production merges and deployments need explicit owner approval each time. That covers
+    merging or pushing to `main` (Hub, SPEICHERGRENZE) or `feat/speicherwert` (SPEICHERWERT's
+    Production Branch, `docs/deploy.md`), promoting a Preview, and redeploying Production.
+  - Security checks before every push:
+    1. The outgoing diff (`git diff origin/<branch>..HEAD`) holds no credentials, tokens,
+       private customer data (names, addresses, e-mails, real calculation payloads) or local
+       research datasets.
+    2. No `.env*`, `research/`, `tmp/`, `.claude/` or `.vercel/` files are added.
+    3. The change gives Preview deployments no new path to production write credentials or live
+       Stripe operations.
+  - Never commit credentials, private customer data or local research datasets.
+- Without explicit permission, never: force-push, create/switch branches, rewrite pushed
+  history, delete files, reset others' changes, `git reset --hard`, `git clean`, deploy to
+  production, `supabase db push`, modify the production database, secrets or production env
+  vars, or change Stripe products/prices.
 - Do not print API keys, tokens, passwords or `.env*` contents.
 - Do not add dependencies without need and a stated reason.
 - Vercel: each app is its own project with Root Directory = the app folder (`docs/deploy.md`);
