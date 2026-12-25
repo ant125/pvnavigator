@@ -575,3 +575,124 @@ describe("geocodeAddress permissive mode", () => {
     });
   });
 });
+
+describe("geocodeAddress request timeout option", () => {
+  const originalFetch = global.fetch;
+  const originalApiKey = process.env.GOOGLE_SERVER_GEOCODE_KEY;
+
+  beforeEach(() => {
+    process.env.GOOGLE_SERVER_GEOCODE_KEY = "test-api-key";
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    process.env.GOOGLE_SERVER_GEOCODE_KEY = originalApiKey;
+    vi.restoreAllMocks();
+  });
+
+  it("without timeoutMs calls fetch exactly as before: one URL argument, no signal", async () => {
+    mockGoogleResponse([createPreciseGermanResult()]);
+
+    await geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", {
+      requireExactAddress: true,
+      expectedPostalCode: "86150",
+    });
+
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toHaveLength(1);
+    expect(typeof fetchMock.mock.calls[0][0]).toBe("string");
+  });
+
+  it("with timeoutMs passes an abort signal and returns the same result", async () => {
+    mockGoogleResponse([createPreciseGermanResult()]);
+
+    await expect(
+      geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", { timeoutMs: 5000 })
+    ).resolves.toEqual({
+      latitude: 48.3705,
+      longitude: 10.8978,
+      formattedAddress: "Musterstraße 12, 86150 Augsburg, Germany",
+    });
+
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("throws TIMEOUT when Google does not answer within timeoutMs", async () => {
+    global.fetch = vi.fn((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })
+    ) as unknown as typeof fetch;
+
+    await expect(
+      geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", { timeoutMs: 20 })
+    ).rejects.toMatchObject({ geocodeStatus: "TIMEOUT" });
+  });
+
+  it("rejects a non-positive timeout before calling Google", async () => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+
+    await expect(
+      geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", { timeoutMs: 0 })
+    ).rejects.toMatchObject({ geocodeStatus: "INVALID_REQUEST" });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("geocodeAddress country, language and region options", () => {
+  const originalFetch = global.fetch;
+  const originalApiKey = process.env.GOOGLE_SERVER_GEOCODE_KEY;
+
+  beforeEach(() => {
+    process.env.GOOGLE_SERVER_GEOCODE_KEY = "test-api-key";
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    process.env.GOOGLE_SERVER_GEOCODE_KEY = originalApiKey;
+    vi.restoreAllMocks();
+  });
+
+  function requestedUrl(): URL {
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    return new URL(String(fetchMock.mock.calls[0][0]));
+  }
+
+  it("without the options sends only address and key (unchanged default)", async () => {
+    mockGoogleResponse([createPreciseGermanResult()]);
+    await geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", {
+      requireExactAddress: true,
+      expectedPostalCode: "86150",
+    });
+    expect([...requestedUrl().searchParams.keys()]).toEqual(["address", "key"]);
+  });
+
+  it("adds the country filter, language and region when given", async () => {
+    mockGoogleResponse([createPreciseGermanResult()]);
+    await geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", {
+      countryCode: "DE",
+      language: "de",
+      region: "de",
+    });
+    const params = requestedUrl().searchParams;
+    expect(params.get("components")).toBe("country:DE");
+    expect(params.get("language")).toBe("de");
+    expect(params.get("region")).toBe("de");
+  });
+
+  it.each([
+    [{ countryCode: "de" }],
+    [{ countryCode: "DE|country:FR" }],
+    [{ language: "de&key=x" }],
+    [{ region: "germany" }],
+  ])("rejects malformed option %j before calling Google", async (options) => {
+    global.fetch = vi.fn() as unknown as typeof fetch;
+    await expect(
+      geocodeAddress("Musterstraße 12, 86150 Augsburg, Deutschland", options)
+    ).rejects.toMatchObject({ geocodeStatus: "INVALID_REQUEST" });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});

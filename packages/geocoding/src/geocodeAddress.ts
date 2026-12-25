@@ -30,7 +30,26 @@ export type GeocodeAddressResult = {
 export type GeocodeAddressOptions = {
   requireExactAddress?: boolean;
   expectedPostalCode?: string;
+  /**
+   * Abort the Google request after this many milliseconds and throw a
+   * `TIMEOUT` geocode error. When omitted, the request is sent exactly as
+   * before, without an abort signal (SPEICHERGRENZE relies on this default).
+   */
+  timeoutMs?: number;
+  /**
+   * ISO 3166-1 alpha-2 code: adds `components=country:XX`, so Google returns
+   * results from this country only. Omitted: no component filter (default).
+   */
+  countryCode?: string;
+  /** Result language, e.g. `de`. Omitted: no `language` parameter (default). */
+  language?: string;
+  /** Region bias (ccTLD), e.g. `de`. Omitted: no `region` parameter (default). */
+  region?: string;
 };
+
+const COUNTRY_CODE_PATTERN = /^[A-Z]{2}$/;
+const LANGUAGE_PATTERN = /^[a-z]{2}(?:-[A-Z]{2})?$/;
+const REGION_PATTERN = /^[a-z]{2}$/;
 
 type GoogleAddressComponent = {
   long_name: string;
@@ -216,8 +235,47 @@ export async function geocodeAddress(
   url.searchParams.set("address", trimmedAddress);
   url.searchParams.set("key", apiKey);
 
-  const res = await fetch(url.toString());
-  const data = (await res.json()) as GoogleGeocodeResponse;
+  // Optional request restrictions; nothing is added when they are omitted.
+  if (options?.countryCode !== undefined) {
+    if (!COUNTRY_CODE_PATTERN.test(options.countryCode)) {
+      throw createGeocodeError("INVALID_REQUEST", "Invalid country restriction");
+    }
+    url.searchParams.set("components", `country:${options.countryCode}`);
+  }
+  if (options?.language !== undefined) {
+    if (!LANGUAGE_PATTERN.test(options.language)) {
+      throw createGeocodeError("INVALID_REQUEST", "Invalid language");
+    }
+    url.searchParams.set("language", options.language);
+  }
+  if (options?.region !== undefined) {
+    if (!REGION_PATTERN.test(options.region)) {
+      throw createGeocodeError("INVALID_REQUEST", "Invalid region");
+    }
+    url.searchParams.set("region", options.region);
+  }
+
+  const timeoutMs = options?.timeoutMs;
+  let res: Response;
+  let data: GoogleGeocodeResponse;
+  if (timeoutMs === undefined) {
+    res = await fetch(url.toString());
+    data = (await res.json()) as GoogleGeocodeResponse;
+  } else {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      throw createGeocodeError("INVALID_REQUEST", "Invalid geocoding timeout");
+    }
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      res = await fetch(url.toString(), { signal });
+      data = (await res.json()) as GoogleGeocodeResponse;
+    } catch (error) {
+      if (signal.aborted) {
+        throw createGeocodeError("TIMEOUT", "Geocoding request timed out");
+      }
+      throw error;
+    }
+  }
 
   if (!res.ok) {
     throw createGeocodeError("UNKNOWN_ERROR", "Geocoding request failed");

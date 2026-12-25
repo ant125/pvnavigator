@@ -27,6 +27,24 @@ interface DraggableMapProps {
    * @default false
    */
   disableDragging?: boolean;
+  /**
+   * Initial zoom level of the map.
+   * @default 19
+   */
+  initialZoom?: number;
+  /**
+   * If false, the marker is created hidden and appears at the first map click
+   * (requires `placeMarkerOnClick`). Used for manual placement without an
+   * address result.
+   * @default true
+   */
+  initialMarkerVisible?: boolean;
+  /**
+   * If true, a click on the map moves the marker there and reports the
+   * position like a drag. Used when the address lookup is unavailable.
+   * @default false
+   */
+  placeMarkerOnClick?: boolean;
 }
 
 export default function DraggableMap({
@@ -36,6 +54,9 @@ export default function DraggableMap({
   lockMarkerPosition = false,
   mapTypeId = "hybrid",
   disableDragging = false,
+  initialZoom = 19,
+  initialMarkerVisible = true,
+  placeMarkerOnClick = false,
 }: DraggableMapProps) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstance = useRef<google.maps.Map | null>(null);
@@ -68,7 +89,7 @@ export default function DraggableMap({
     if (!mapInstance.current) {
       mapInstance.current = new google.maps.Map(mapRef.current, {
         center: initialCenter,
-        zoom: 19,
+        zoom: initialZoom,
         mapTypeId: mapTypeId,
       });
     }
@@ -80,7 +101,7 @@ export default function DraggableMap({
     if (!markerInstance.current) {
       markerInstance.current = new google.maps.Marker({
         position: initialCenter,
-        map: mapInstance.current!,
+        map: initialMarkerVisible ? mapInstance.current! : null,
         draggable: !disableDragging,
       });
     }
@@ -150,6 +171,29 @@ export default function DraggableMap({
   }, [onLocationSelect]);
 
   // -----------------------------
+  // 3b. Manual placement: a map click moves the marker (opt-in)
+  // The clicked position becomes the source of truth, like a drag.
+  // -----------------------------
+  useEffect(() => {
+    if (!placeMarkerOnClick || !mapInstance.current || !markerInstance.current) return;
+
+    const map = mapInstance.current;
+    const marker = markerInstance.current;
+    const listener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
+      const pos = event.latLng;
+      if (!pos) return;
+      marker.setPosition(pos);
+      marker.setMap(map);
+      markerWasDraggedLocally.current = true;
+      if (onLocationSelect) {
+        onLocationSelect(pos.lat(), pos.lng());
+      }
+    });
+
+    return () => listener.remove();
+  }, [placeMarkerOnClick, onLocationSelect]);
+
+  // -----------------------------
   // 4. Геокодинг: центрируем карту по адресу
   // 4. Geocoding: center map by address
   // NOTE: This is a fallback for when parent doesn't do geocoding.
@@ -190,5 +234,5 @@ export default function DraggableMap({
     });
   }, [addressString, lockMarkerPosition]);
 
-  return <div ref={mapRef} className="w-full h-full" />;
+  return <div ref={mapRef} className="w-full h-full" data-map-mode={placeMarkerOnClick ? "manual-placement" : "default"} />;
 }

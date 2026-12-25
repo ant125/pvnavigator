@@ -1,7 +1,6 @@
 "use client";
 
-import { buildAddressString } from "@geocoding/core";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useState, useCallback } from "react";
 import DraggableMap from "../components/DraggableMapComponent";
 import DebugLocationPanel from "../components/DebugLocationPanel";
 import BuildingTypeSelector from "../components/BuildingTypeSelector";
@@ -13,7 +12,19 @@ import {
   createConfirmedLocation,
 } from "../types/location";
 import { BuildingType, isBuildingTypeSupported } from "../types/building";
-import { isInsideBavaria, getBavariaCheckResult } from "../utils/bavaria";
+import { BAVARIA_BOUNDS, isInsideBavaria, getBavariaCheckResult } from "../utils/bavaria";
+import { useAddressGeocoding } from "../hooks/useAddressGeocoding";
+import { MANUAL_PLACEMENT_HINT, RETRY_LATER_HINT, formatRetryAfter } from "@/lib/geocode/messages";
+
+/**
+ * Map overview for manual marker placement while the address lookup is
+ * unavailable: centre of the supported region (Bavaria bounding box).
+ */
+const MANUAL_PLACEMENT_CENTER = {
+  lat: (BAVARIA_BOUNDS.minLat + BAVARIA_BOUNDS.maxLat) / 2,
+  lng: (BAVARIA_BOUNDS.minLng + BAVARIA_BOUNDS.maxLng) / 2,
+};
+const MANUAL_PLACEMENT_ZOOM = 7;
 
 /**
  * Debug panel visibility flag
@@ -98,10 +109,11 @@ export default function AnalysePage() {
   const [bavariaError, setBavariaError] = useState<boolean>(false);
 
   /* -------------------------
-     Предыдущий адрес для предотвращения повторного геокодинга
-     Previous address to prevent redundant geocoding
+     Откуда начата текущая карта: из адреса или ручной установкой
+     Where the current map session started: address result or manual placement
+     (manual placement starts at an overview zoom; an address result at 19)
   ------------------------- */
-  const lastGeocodedAddress = useRef<string>("");
+  const [mapOrigin, setMapOrigin] = useState<"address" | "manual">("address");
 
   /* -------------------------
      Обработка ввода текста
@@ -123,11 +135,7 @@ export default function AnalysePage() {
     setLocationSource("geocode");
     setConfirmedLocation(null);
     setBavariaError(false);  // Clear Bavaria error when address changes
-    
-    // Clear geocoding cache to ensure new address triggers fresh geocoding
-    // This prevents stale coordinates when user edits the address
-    lastGeocodedAddress.current = "";
-    
+
     // Note: buildingType is NOT reset when address changes
     // since building type is selected BEFORE address
     // Note: coords are NOT immediately cleared - they will be updated by geocoding
@@ -148,74 +156,56 @@ export default function AnalysePage() {
   }, []);
 
   /* -------------------------
-     Полный текстовый адрес
-     Full address string
+     Ручная установка маркера (поиск адреса недоступен)
+     Manual marker placement (address lookup unavailable)
   ------------------------- */
-  const fullAddress = buildAddressString({
-    street: address.strasse,
-    houseNumber: address.hausnummer,
-    postalCode: address.plz,
-    city: address.ort,
-  });
+  const handleManualPlacement = useCallback((lat: number, lng: number) => {
+    setMapOrigin("manual");
+    handleMarkerDrag(lat, lng);
+  }, [handleMarkerDrag]);
 
   /* -------------------------
-     Геокодинг — превращаем текст в координаты
-     Geocoding — convert address text into coordinates
-     
+     Геокодинг — превращаем адрес в координаты
+     Geocoding — convert the address into coordinates
+
      CRITICAL RULE:
      - Do NOT geocode if marker was manually dragged (user_marker is source of truth)
-     - Do NOT re-geocode the same address
-     - Only geocode for initial address lookup
+     - Debounced (700 ms); outdated requests are cancelled, late answers ignored
+     - A result is applied only for the address currently in the form
   ------------------------- */
-  useEffect(() => {
-    // Не геокодим, если адрес пустой
-    // Skip if address is empty
-    if (!fullAddress) return;
+  /* -------------------------
+     Адрес, к которому относятся автоматические координаты
+     Address key the automatic coordinates belong to (null: none yet)
+  ------------------------- */
+  const [geocodedKey, setGeocodedKey] = useState<string | null>(null);
 
+  const applyLookupResult = useCallback((key: string, location: Coordinates) => {
+    setGeocodedKey(key);
+    setCoords(location);
+    setLocationSource("geocode");
+    setIsAddressConfirmed(false);
+    setMapOrigin("address");
+  }, []);
+
+  const geocoding = useAddressGeocoding(
+    {
+      street: address.strasse,
+      houseNumber: address.hausnummer,
+      postalCode: address.plz,
+      city: address.ort,
+    },
     // CRITICAL: Не перезаписываем координаты, если маркер был перетянут
-    // CRITICAL: Do NOT override coordinates if marker was dragged
-    if (markerWasDragged) {
-      return;
-    }
+    // CRITICAL: no lookups (and no result) while the marker was dragged
+    { enabled: !markerWasDragged, onFound: applyLookupResult }
+  );
+  const lookup = geocoding.state;
 
-    // Не геокодим повторно один и тот же адрес
-    // Skip if this address was already geocoded
-    if (lastGeocodedAddress.current === fullAddress) {
-      return;
-    }
-
-    async function geocode() {
-      const res = await fetch("/api/geocode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: fullAddress }),
-      });
-      const data = await res.json();
-
-      if (data.status === "REQUEST_DENIED" || data.status === "OVER_QUERY_LIMIT") {
-        console.error("[PVNavigator] Geocoding API error:", data.status, data.error_message);
-        return;
-      }
-
-      if (data.results?.[0]) {
-        const loc = data.results[0].geometry.location;
-
-        // Запоминаем, что этот адрес уже геокодирован
-        // Remember this address was geocoded
-        lastGeocodedAddress.current = fullAddress;
-
-        // Устанавливаем координаты в state (только если маркер не был перетянут)
-        // Set coordinates to state (only if marker wasn't dragged)
-        if (!markerWasDragged) {
-          setCoords({ lat: loc.lat, lng: loc.lng });
-          setLocationSource("geocode");
-          setIsAddressConfirmed(false);
-        }
-      }
-    }
-
-    geocode();
-  }, [fullAddress, markerWasDragged]);
+  const lookupTemporarilyUnavailable =
+    lookup.status === "unavailable" || lookup.status === "rate_limited";
+  // Address not found or not precise enough: the user may mark the house directly.
+  const lookupWithoutBuilding = lookup.status === "not_found" || lookup.status === "not_precise";
+  const showManualPlacementMap = !coords && (lookupTemporarilyUnavailable || lookupWithoutBuilding);
+  const manualMapSession = mapOrigin === "manual" || showManualPlacementMap;
 
   /* -------------------------
      Можно продолжать, если:
@@ -391,6 +381,7 @@ export default function AnalysePage() {
         <section className="grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)]">
           
           {/* ----------- LEFT: ADDRESS FORM ----------- */}
+          <div>
           <div className="space-y-4">
             {/* PLZ */}
             <div className="space-y-2">
@@ -447,6 +438,41 @@ export default function AnalysePage() {
                 placeholder="z.B. 12a"
               />
             </div>
+
+          </div>
+
+            {/* ADDRESS LOOKUP STATUS — always in the DOM for aria-live; takes no space while empty */}
+            <div role="status" aria-live="polite" className="text-sm [&:not(:empty)]:mt-4" data-lookup-status={lookup.status}>
+              {lookup.status === "loading" && (
+                <p className="text-slate-400">Adresse wird gesucht …</p>
+              )}
+              {lookup.status === "invalid" && (
+                <p className="text-amber-300">{lookup.message}</p>
+              )}
+              {lookupWithoutBuilding && (
+                <div className="space-y-1">
+                  <p className="text-amber-300">{lookup.message}</p>
+                  {!coords && <p className="text-slate-300">{MANUAL_PLACEMENT_HINT}</p>}
+                </div>
+              )}
+              {lookupTemporarilyUnavailable && (
+                <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-950/40 px-3 py-2">
+                  <p className="text-amber-200">
+                    {lookup.message}
+                    {" "}
+                    {lookup.retryAfterSeconds ? formatRetryAfter(lookup.retryAfterSeconds) : RETRY_LATER_HINT}
+                  </p>
+                  <p className="text-slate-300">{MANUAL_PLACEMENT_HINT}</p>
+                  <button
+                    type="button"
+                    onClick={geocoding.retry}
+                    className="rounded-md border border-slate-600 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    Adresse erneut suchen
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* ----------- RIGHT: DRAGGABLE MAP ----------- */}
@@ -459,11 +485,23 @@ export default function AnalysePage() {
 
             {/* MAP AREA */}
             <div className="relative w-full rounded-xl border border-slate-700 bg-slate-900/60 h-64 overflow-hidden">
-              {coords ? (
+              {coords || showManualPlacementMap ? (
                 <DraggableMap
-                  initialCenter={coords}
-                  onLocationSelect={handleMarkerDrag}
+                  key={manualMapSession ? "manual-placement" : "address"}
+                  initialCenter={coords ?? MANUAL_PLACEMENT_CENTER}
+                  onLocationSelect={coords ? handleMarkerDrag : handleManualPlacement}
                   lockMarkerPosition={markerWasDragged}
+                  {...(manualMapSession
+                    ? {
+                        initialZoom: MANUAL_PLACEMENT_ZOOM,
+                        initialMarkerVisible: !!coords,
+                        placeMarkerOnClick: true,
+                      }
+                    : lookupTemporarilyUnavailable || lookupWithoutBuilding
+                      ? // The lookup for the edited address failed: the hint asks
+                        // for a click, so a click must place the marker here too.
+                        { placeMarkerOnClick: true }
+                      : {})}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-slate-500 text-sm text-center px-4">
@@ -480,7 +518,16 @@ export default function AnalysePage() {
                     ? "bg-emerald-900/50 text-emerald-300" 
                     : "bg-amber-900/50 text-amber-300"
                 }`}>
-                  {locationSource === "user_marker" ? (
+                  {locationSource !== "user_marker" && geocodedKey !== geocoding.addressKey ? (
+                    // The address was edited and no result for it has been
+                    // applied yet: the marker still shows the previous position.
+                    <>
+                      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                      </svg>
+                      Position zur vorherigen Eingabe – bitte prüfen
+                    </>
+                  ) : locationSource === "user_marker" ? (
                     <>
                       <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />

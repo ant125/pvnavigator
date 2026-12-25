@@ -17,6 +17,8 @@ Layout:
 - `migrations/` – everything `supabase db push` may apply right now
 - `post-deploy/` – SQL that must run only **after** a specific code deployment; never
   picked up by `db push` until it is moved into `migrations/`
+- `pvshadow-guard/` – PVSHADOW address-lookup rate limiter; never picked up by `db push`
+  for this project, applied only to the database chosen for it (see its README)
 - `config.toml`, `seed.sql` – local stack only (`supabase start`); see below. The repo is
   deliberately **not** linked to the hosted project (`supabase link` was not run), so a
   `db push` always has to state the project explicitly.
