@@ -124,7 +124,7 @@ export function YearDayCalendar({
                   key={cell.day}
                   type="button"
                   role="gridcell"
-                  aria-pressed={selectedMonth === month && selectedDay === cell.day}
+                  aria-selected={selectedMonth === month && selectedDay === cell.day}
                   aria-label={formatStoredDayHeading(year, month, cell.day)}
                   onClick={() => choose(month, cell.day)}
                   className={`h-8 rounded-sm text-xs tabular-nums ${

@@ -73,7 +73,6 @@ const MARGIN_TOP = 20 * MM;
 const MARGIN_BOTTOM = 20 * MM;
 const PAGE_H = 297 * MM;
 const CONTENT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT; // ≈ 467.7 pt
-const CONTENT_H = PAGE_H - MARGIN_TOP - MARGIN_BOTTOM; // ≈ 728.5 pt
 const FOOTER_BOTTOM = 9 * MM; // footer baseline area, clear of the content
 
 // ---------------------------------------------------------------------------
@@ -565,50 +564,6 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
 
-  // Anlage -----------------------------------------------------------------------
-  anlage: {
-    flexDirection: "row",
-    gap: 20,
-    alignItems: "flex-start",
-  },
-  anlageScene: {
-    width: "45%",
-    flexShrink: 0,
-    alignItems: "center",
-    paddingTop: 2,
-  },
-  anlageData: {
-    flexGrow: 1,
-    flexBasis: 0,
-  },
-  inputRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-    paddingVertical: 3.5,
-    borderBottomWidth: 0.5,
-    borderBottomColor: lineSoft,
-  },
-  inputRowStacked: {
-    paddingVertical: 3.5,
-    borderBottomWidth: 0.5,
-    borderBottomColor: lineSoft,
-  },
-  inputLabel: {
-    fontSize: 9.5,
-    lineHeight: 1.3,
-    color: secondary,
-  },
-  inputValue: {
-    fontFamily: "Plex",
-    fontSize: 9.5,
-    lineHeight: 1.3,
-    fontWeight: 500,
-    color: ink,
-    flexShrink: 0,
-  },
-
   // Formula -----------------------------------------------------------------------
   formula: {
     backgroundColor: mutedSurface,
@@ -757,8 +712,6 @@ const styles = StyleSheet.create({
   },
 });
 
-type InputRow = { label: string; value: string; help?: string };
-
 export type PdfModel = {
   savedAt: string;
   batteryModelVersion: string | null;
@@ -816,7 +769,6 @@ export type PdfModel = {
     azimuth: string;
     tilt: string;
   }[];
-  inputs: InputRow[];
   chart: {
     points: { size: number; eigenverbrauch: number; label: string }[];
     yMin: number;
@@ -1363,112 +1315,12 @@ function Chart({ chart }: { chart: PdfModel["chart"] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Text measurement (fontkit, same TTFs as the PDF) for the Anlage pagination.
-// Only the "Anlage & Eingaben" rows are paginated by hand, because a
-// continuation heading cannot be produced by the layout engine itself.
+// Text measurement (fontkit, same TTF as the PDF) for the chart captions.
 // ---------------------------------------------------------------------------
 const interRegular = fontkit.openSync(fontFile("Inter-Regular.ttf")) as fontkit.Font;
-const plexMedium = fontkit.openSync(fontFile("IBMPlexMono-Medium.ttf")) as fontkit.Font;
 
 function textWidth(font: fontkit.Font, text: string, size: number): number {
   return (font.layout(text).advanceWidth / font.unitsPerEm) * size;
-}
-
-function wrapPieces(text: string): string[] {
-  const prepared = text.replaceAll("-", "-\u200B");
-  const pieces: string[] = [];
-  for (const word of prepared.split(" ")) {
-    for (const part of word.split("\u200B")) {
-      if (part) pieces.push(part);
-    }
-  }
-  return pieces;
-}
-
-function lineCount(font: fontkit.Font, text: string, size: number, maxWidth: number): number {
-  let lines = 0;
-  for (const paragraph of text.split("\n")) {
-    const words = wrapPieces(paragraph);
-    if (words.length === 0) {
-      lines += 1;
-      continue;
-    }
-    let current = "";
-    let count = 1;
-    for (const word of words) {
-      const candidate = current ? `${current}${current.endsWith("-") ? "" : " "}${word}` : word;
-      if (current && textWidth(font, candidate, size) > maxWidth) {
-        count += 1;
-        current = word;
-        while (textWidth(font, current, size) > maxWidth && current.length > 1) {
-          count += 1;
-          current = current.slice(Math.max(1, Math.floor(current.length / 2)));
-        }
-      } else {
-        current = candidate;
-      }
-    }
-    lines += count;
-  }
-  return Math.max(1, lines);
-}
-
-// Geometry of the Anlage block, derived from the styles above.
-const ANLAGE_GAP = 20;
-const SCENE_COL_W = CONTENT_W * 0.45;
-const DATA_COL_W = CONTENT_W - SCENE_COL_W - ANLAGE_GAP;
-const INPUT_LABEL_LINE = 9.5 * 1.3;
-const INPUT_HELP_LINE = 9 * 1.3;
-const INPUT_ROW_PADDING = 3.5 * 2 + 0.5; // paddingVertical ×2 + border
-const HEADING_H = 8 * 1.4 + 4 + 15 * 1.2 + SP_AFTER_H2; // eyebrow + h2
-const SECTION_TOP_H = SP_SECTION + SP_SECTION_INNER + 0.8; // rule block
-// Heading + chart + short conclusion (kept together as one block).
-const CHART_BLOCK_H = SECTION_TOP_H + HEADING_H + CHART_SVG_H + SP_BLOCK + 4 * 10.5 * 1.4;
-
-function inputRowHeight(row: InputRow, columnWidth: number): number {
-  if (row.label === "Adresse") {
-    const valueLines = lineCount(plexMedium, t(row.value), 9, columnWidth);
-    return INPUT_ROW_PADDING + INPUT_LABEL_LINE + valueLines * INPUT_HELP_LINE;
-  }
-  const valueW = textWidth(plexMedium, t(row.value), 9.5);
-  const labelW = Math.max(40, columnWidth - valueW - 10);
-  const labelLines = lineCount(interRegular, row.label, 9.5, labelW);
-  const helpLines = row.help ? lineCount(interRegular, t(row.help), 9, labelW) : 0;
-  return (
-    INPUT_ROW_PADDING +
-    labelLines * INPUT_LABEL_LINE +
-    (helpLines > 0 ? 2 + helpLines * INPUT_HELP_LINE : 0)
-  );
-}
-
-/**
- * Splits the input rows into the part next to the scene (page 2) and the
- * continuation pages ("Anlage & Eingaben — Fortsetzung"). Rows are never
- * split. Estimates are slightly conservative so the block can only end
- * earlier than the footer, never overlap it.
- */
-function paginateInputs(rows: InputRow[]) {
-  const safety = 0.9;
-  const firstPageAvail = (CONTENT_H - SECTION_TOP_H - HEADING_H) * safety;
-  const contAvail = (CONTENT_H - SECTION_TOP_H - HEADING_H) * safety;
-  const chunks: InputRow[][] = [[]];
-  let used = 0;
-  let avail = firstPageAvail;
-  const width = CONTENT_W;
-  for (const row of rows) {
-    const h = inputRowHeight(row, width);
-    if (chunks[chunks.length - 1].length > 0 && used + h > avail) {
-      chunks.push([]);
-      used = 0;
-      avail = contAvail;
-    }
-    chunks[chunks.length - 1].push(row);
-    used += h;
-  }
-  const lastChunk = chunks[chunks.length - 1];
-  const lastBlockH = lastChunk.reduce((acc, row) => acc + inputRowHeight(row, width), 0);
-  const chartFitsBelow = lastBlockH / safety + CHART_BLOCK_H <= CONTENT_H - SECTION_TOP_H - HEADING_H;
-  return { chunks, chartFitsBelow, estimate: { lastBlockH, firstPageAvail } };
 }
 
 /**
@@ -1767,29 +1619,6 @@ function CoverFacts({ model, spacing }: { model: PdfModel; spacing: CoverSpacing
         />
       ) : null}
     </View>
-  );
-}
-
-function InputRows({ rows }: { rows: InputRow[] }) {
-  return (
-    <>
-      {rows.map((item) =>
-        item.label === "Adresse" ? (
-          <View key={`${item.label}-${item.value.slice(0, 24)}`} style={styles.inputRowStacked} wrap={false}>
-            <Text style={styles.inputLabel}>{item.label}</Text>
-            <Text style={[styles.inputValue, { fontSize: 9, flexShrink: 1 }]}>{t(item.value)}</Text>
-          </View>
-        ) : (
-          <View key={`${item.label}-${item.value}`} style={styles.inputRow} wrap={false}>
-            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
-              <Text style={styles.inputLabel}>{item.label}</Text>
-              {item.help ? <Text style={styles.metricHelp}>{t(item.help)}</Text> : null}
-            </View>
-            <Text style={styles.inputValue}>{t(item.value)}</Text>
-          </View>
-        ),
-      )}
-    </>
   );
 }
 

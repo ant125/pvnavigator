@@ -240,7 +240,6 @@ describe("Phase 4C input-layer performance (not a production switch)", () => {
     });
     const msBatteryHour = performance.now() - t4;
 
-    // eslint-disable-next-line no-console
     console.log(
       `4C input benchmark: PV expand ${msExpand.toFixed(2)} ms; BDEW 15-min ${msBdew.toFixed(2)} ms; builder(HP+merge+PV) ${msBuilder.toFixed(2)} ms; merge 35040 ${msMerge.toFixed(2)} ms; battery 8760×dt=1 (1 size) ${msBatteryHour.toFixed(2)} ms`
     );

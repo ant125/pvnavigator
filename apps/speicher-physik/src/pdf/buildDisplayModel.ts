@@ -86,7 +86,6 @@ import { buildSpeicherBenefitComparison } from "@/lib/speicherBenefitComparison"
 import type { WpuqRobustnessPayload } from "@/lib/wpuqRobustnessStats";
 
 import {
-  buildInputRows,
   buildPlantFacts,
   buildRoofTable,
   buildSceneConfig,
@@ -640,7 +639,6 @@ export function buildSpeicherPdfModel(
     );
 
   const inputFacts: InputFacts = {
-    displayAddress: displayAddress || PLACEHOLDER,
     totalKwP,
     surfaces,
     backupReserveKwh,
@@ -848,7 +846,6 @@ export function buildSpeicherPdfModel(
     layoutTest: null,
     plantFacts: buildPlantFacts(inputFacts),
     roofTable: buildRoofTable(inputFacts),
-    inputs: buildInputRows(inputFacts),
     chart: {
       points: visible.map((point) => ({
         size: point.size,

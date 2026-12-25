@@ -499,7 +499,6 @@ describe("WW deferred H25 fix numerical audit (full sweep)", () => {
       expect(summary.before.sizeUnchangedCount).toBeTypeOf("number");
       expect(summary.after.sizeUnchangedCount).toBeTypeOf("number");
 
-      // eslint-disable-next-line no-console
       console.info(
         "[ww-deferred-h25-fix]",
         JSON.stringify(summary, null, 2)

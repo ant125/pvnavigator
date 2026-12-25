@@ -10,7 +10,7 @@ Convention:
 
 Apply a reviewed migration with the Supabase CLI or the project migration API. The Data API must keep using the anon / publishable key in clients; never the service role.
 
-The VAT migration filenames were aligned with production history on 2026-11-14 after comparing their stored SQL. Remote history matches the local versions up to and including `20261114200000_trustpilot_invitation.sql`. See the history alignment note below, `docs/ARCHITECTURE.md › Access rules`, [Administrator role](#administrator-role-migrations20261114114503_admin_rolessql) and [Administrator overview](#administrator-overview-migrations20261114164100_admin_overviewsql).
+The VAT migration filenames were aligned with production history on 2026-11-14 after comparing their stored SQL. Remote history matches the local versions up to and including `20261217120000_account_report_summaries.sql` (checked 2026-12-22, `supabase migration list --linked`). See the history alignment note below, `docs/ARCHITECTURE.md › Access rules`, [Administrator role](#administrator-role-migrations20261114114503_admin_rolessql) and [Administrator overview](#administrator-overview-migrations20261114164100_admin_overviewsql).
 
 Layout:
 
@@ -167,7 +167,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 
 ## Speicherwert jobs (`migrations/20261213120000_speicherwert_jobs.sql`)
 
-**Local only (B9, 2026-12-13). Not applied in production; no rollout approved.**
+**Applied to production on 2026-12-15 (B11 rollout step 1, `docs/deploy.md`).** Written in B9 (2026-12-13).
 Applied locally with `supabase migration up --local` (no reset). It adds three
 private tables (`speicherwert_jobs`, `speicherwert_ledger_years`,
 `speicherwert_pricings`) and eight `SECURITY DEFINER` functions (write signatures changed by `20261215120000`, below):
@@ -189,7 +189,7 @@ policies are not changed. Every Speicherwert row is removed with its source
 calculation (`ON DELETE CASCADE`). Specification:
 `docs/internal/speicherwert-model.md` §8c.
 
-Rollout prerequisite (not done): the Speicherwert server needs the project's
+Rollout prerequisite (done 2026-12-15, Sensitive, Production only): the Speicherwert server needs the project's
 service-role key as a server-only environment variable; it must never reach a
 browser bundle.
 
@@ -208,7 +208,7 @@ The local API test reads the local service-role key from
 `supabase status -o env` at run time (never printed or stored) and refuses
 any URL other than `http://127.0.0.1:54321`.
 
-### `20261214120000_calculation_provenance.sql` (local only, B11)
+### `20261214120000_calculation_provenance.sql` (B11; production since 2026-12-15)
 
 Server-written provenance of SPEICHERGRENZE calculations
 (`private.calculation_provenance`, no client grants). Functions:
@@ -239,11 +239,11 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/merge_robustness_batch.sql
 ```
 
-Rollout prerequisite (not done): the SPEICHERGRENZE server needs
+Rollout prerequisite (done 2026-12-15, Sensitive, Production only): the SPEICHERGRENZE server needs
 `SUPABASE_SERVICE_ROLE_KEY` (server-only) to issue and renew records; without
 it calculations still complete, but get no record.
 
-### `20261215120000_speicherwert_build_pin_and_block_lease.sql` (local only, B11)
+### `20261215120000_speicherwert_build_pin_and_block_lease.sql` (B11; production since 2026-12-15)
 
 Simulation build pinning and block lease for Speicherwert jobs. Adds
 `simulation_build_id` (null for jobs created before; such pending jobs can never
@@ -277,7 +277,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 npm test --workspace=packages/speicherwert-store
 ```
 
-### `20261215130000_speicherwert_completed_reuse_and_lease_fence.sql` (local only, B11)
+### `20261215130000_speicherwert_completed_reuse_and_lease_fence.sql` (B11; production since 2026-12-15)
 
 - `job_reuse_sha256` (job input without `simulation.buildId`, computed in SQL,
   backfilled, not null) and a partial index on complete jobs;
@@ -301,7 +301,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
 npm test --workspace=packages/speicherwert-store
 ```
 
-### `20261216120000_speicherwert_source_check_batch.sql`
+### `20261216120000_speicherwert_source_check_batch.sql` (production; in the remote history on 2026-12-22)
 
 - `check_speicherwert_sources(p_user_id uuid, p_calculation_ids uuid[])`,
   `SECURITY DEFINER`, read only, `service_role` only, at most 50 ids per call.
@@ -321,7 +321,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_source_check_batch.sql
 ```
 
-### `20261217120000_account_report_summaries.sql` (local only)
+### `20261217120000_account_report_summaries.sql` (production since 2026-12-22)
 
 Two read-only functions for the Hub account pages
 (`docs/internal/speicherwert-model.md` §8f). No table, policy or existing
@@ -351,7 +351,7 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/account_report_summaries.sql
 ```
 
-### Speicherwert production rollout order (not done)
+### Speicherwert production rollout order (done 2026-12-15/16)
 
 Each step needs separate approval; the calculation flow stays disabled until
 the readiness check passes on the deployed app (`docs/deploy.md`, "B11

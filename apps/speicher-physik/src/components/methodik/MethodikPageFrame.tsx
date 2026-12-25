@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import type { MethodikArticleMeta } from "@/lib/methodik/catalog";
 import { METHODIK_ARTICLES } from "@/lib/methodik/catalog";
 
 import { MethodikMobileNav, MethodikSideNav } from "./MethodikNav";

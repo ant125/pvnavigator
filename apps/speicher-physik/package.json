@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:live": "PVGIS_LIVE=1 vitest run .live.test."
   },
   "dependencies": {
     "@energy-simulation/core": "*",

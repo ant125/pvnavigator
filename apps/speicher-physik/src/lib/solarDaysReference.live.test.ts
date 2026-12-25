@@ -1,3 +1,9 @@
+/**
+ * Live PVGIS integration test (moved unchanged from solarDaysReference.test.ts).
+ * Calls the public PVGIS API (horizontal irradiance and two seriescalc requests).
+ * Runs only with PVGIS_LIVE=1 (`npm run test:live --workspace=apps/speicher-physik`);
+ * otherwise skipped. When enabled, an unavailable PVGIS service fails the test.
+ */
 import { describe, expect, it } from "vitest";
 import {
   loadPVGISHourlyProfilesByYear,
@@ -18,7 +24,9 @@ function dayPvKwh(hourly: readonly number[], month: number, day: number): number
   return sum;
 }
 
-describe("Augsburg horizontal solar reference, 2006", () => {
+const live = process.env.PVGIS_LIVE === "1";
+
+describe.skipIf(!live)("Augsburg horizontal solar reference, 2006", () => {
   it("matches the two December days and leaves the roof PV sums unchanged", async () => {
     const started = performance.now();
     const solar = await loadHorizontalSolarYear({

@@ -384,8 +384,6 @@ export function SpeicherReportView({
     sizingStatus,
     remainingUsableKwh,
     energyKpiAvailable,
-    boundaryAutarkiePct,
-    boundaryEigenverbrauchsquotePct,
     batteryGeladenAvgKwh,
     batteryAnVerbrauchAvgKwh,
     batterieverlusteModellGesamtKwh,

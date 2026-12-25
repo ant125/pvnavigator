@@ -362,34 +362,3 @@ describe("year series through the local Supabase API", () => {
     expect(report?.result_schema_version).toBe("speicher-grenze-result/v3");
   });
 });
-
-describe("one real PVGIS-SARAH2 weather year", () => {
-  it(
-    "captures the hourly year from the production PV fetch",
-    async () => {
-      localSupabase();
-      const result = await calculateSpeicherResult({
-        annualConsumptionKWh: 5000,
-        pvSystemKwP: 8,
-        latitude: 48.37,
-        longitude: 10.9,
-        tiltDeg: 30,
-        azimuthDeg: 180,
-        backupReserveKwh: 0,
-        years: [2006],
-        batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
-      });
-      expect(result.yearSeries?.weatherDatabase).toBe("PVGIS-SARAH2");
-      expect(result.yearSeries?.weatherYear).toBe(2006);
-      expect(result.yearSeries?.pvKwh).toHaveLength(35040);
-      expect(result.dayProfiles.status).toBe("ready");
-      if (result.dayProfiles.status !== "ready" || !result.yearSeries) return;
-      const summer = result.dayProfiles.days.summer.intervals[0];
-      expect(
-        Object.is(result.yearSeries.pvKwh[summer.yearIndex], summer.pvKwh),
-      ).toBe(true);
-      expect(result.yearSeries.pvKwh.some((value) => value > 0)).toBe(true);
-    },
-    180_000,
-  );
-});

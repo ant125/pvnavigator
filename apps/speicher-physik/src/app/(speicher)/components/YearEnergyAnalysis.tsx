@@ -255,35 +255,35 @@ function MonthBars({
             const total = stackTotal(month, view.series);
             const height = `${Math.max(0, (total / scale) * 100)}%`;
             return (
-              <button
-                key={month.month}
-                type="button"
-                role="listitem"
-                aria-pressed={index === selected}
-                aria-label={`${YEAR_ANALYSIS_MONTH_NAMES[index]} ${formatQuantityDe(total, 0)} kWh`}
-                title={`${YEAR_ANALYSIS_MONTH_NAMES[index]}: ${formatQuantityDe(total, 1)} kWh`}
-                onClick={() => onSelect(index)}
-                className="flex h-full min-w-0 flex-col justify-end"
-              >
-                <span className="flex h-full min-h-0 w-full flex-col justify-end">
-                  <span
-                    className={`mx-auto flex w-full max-w-8 flex-col-reverse ${
-                      index === selected ? "ring-1 ring-accent" : ""
-                    }`}
-                    style={{ height }}
-                  >
-                    {view.series.map((series) => (
-                      <span
-                        key={series.key}
-                        className={`block w-full ${TONE_CLASS[series.tone]}`}
-                        style={{
-                          height: `${total > 0 ? (month[series.key] / total) * 100 : 0}%`,
-                        }}
-                      />
-                    ))}
+              <div key={month.month} role="listitem" className="h-full min-w-0">
+                <button
+                  type="button"
+                  aria-pressed={index === selected}
+                  aria-label={`${YEAR_ANALYSIS_MONTH_NAMES[index]} ${formatQuantityDe(total, 0)} kWh`}
+                  title={`${YEAR_ANALYSIS_MONTH_NAMES[index]}: ${formatQuantityDe(total, 1)} kWh`}
+                  onClick={() => onSelect(index)}
+                  className="flex h-full w-full min-w-0 flex-col justify-end"
+                >
+                  <span className="flex h-full min-h-0 w-full flex-col justify-end">
+                    <span
+                      className={`mx-auto flex w-full max-w-8 flex-col-reverse ${
+                        index === selected ? "ring-1 ring-accent" : ""
+                      }`}
+                      style={{ height }}
+                    >
+                      {view.series.map((series) => (
+                        <span
+                          key={series.key}
+                          className={`block w-full ${TONE_CLASS[series.tone]}`}
+                          style={{
+                            height: `${total > 0 ? (month[series.key] / total) * 100 : 0}%`,
+                          }}
+                        />
+                      ))}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
+              </div>
             );
           })}
         </div>

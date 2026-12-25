@@ -257,7 +257,6 @@ describe("heat-pump profile generation performance", () => {
     });
     const msSecond = performance.now() - t2;
 
-    // eslint-disable-next-line no-console
     console.log(
       `HP profile timing: synthetic ${msSynthetic.toFixed(2)} ms; measured first ${msMeasured.toFixed(2)} ms; measured reuse-parse ${msSecond.toFixed(2)} ms`
     );

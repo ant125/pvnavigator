@@ -98,7 +98,7 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   otherwise), completed jobs reused across builds when source/inputs/model versions match,
   sequential leased blocks (`runNextJobBlock`; writes need an unexpired lease on the DB clock),
   one heavy simulation per instance, cross-build comparison (1e-6 kWh/EUR), rollout readiness
-  check (`checkSpeicherwertReadiness`). Migrations local only; used by the local B11 flow of `apps/speicherwert` (CPU part
+  check (`checkSpeicherwertReadiness`). Migrations in production since 2026-12-15; used by the B11 flow of `apps/speicherwert` (CPU part
   `computeLedgerBlock`, exported as `@speicherwert/store/compute`, runs there in a worker thread).
 - `packages/pvgis-adapter` — PVGIS fetch/normalisation, UTC→Berlin alignment, raw-data validation.
 - `packages/bdew-profile` — BDEW H25 quarter-hour profile and dynamisation (H0 legacy).
@@ -123,31 +123,66 @@ Rules:
   before becoming production logic. Never hardcode official source URLs in apps, docs or PDFs.
 - No large refactors inside a local bug fix.
 
-## 5. Commands (verified 2026-12-12)
+## 5. Commands (verified 2026-12-24)
 
 ```bash
 npm install
 npm run dev:speicher-physik          # port 3001; dev:hub → port 3000; dev:speicherwert → port 3002
-npm test --workspace=apps/speicher-physik      # ~2 min, 122 files
+npm test --workspace=apps/speicher-physik      # ~2 min, 141 files, deterministic (no network)
+npm run test:live --workspace=apps/speicher-physik   # live PVGIS tests only (PVGIS_LIVE=1)
 npm test --workspace=apps/pvnavigator-web
+npm test --workspace=apps/speicherwert
 npm test --workspace=packages/pv-core          # same for pvgis-adapter, bdew-profile,
                                                # ev-profile, heatpump-profile, geocoding,
-                                               # pv-access, auth-session
+                                               # pv-access, auth-session, energy-simulation,
+                                               # energy-economics, speicherwert-store
 npm run build:speicher-physik        # Next.js production build
 npm run lint --workspace=apps/speicher-physik
 npx tsc --noEmit -p apps/speicher-physik
 ```
 
 - There is no root `test` script; `packages/pv-methodology` has no tests.
-- Dated baseline (Batch I, 2026-12-12, on top of 26b68ee), not a permanent assumption — re-check
-  when it matters. Actual exit codes: `npm test` speicher-physik **0** (836 passed, 1 skipped,
-  122 files, ~140 s, no unhandled errors); `npm test` pvnavigator-web **0** (289 passed, 43 files);
-  `tsc --noEmit` **0** errors for both apps; ESLint 0 errors (warnings: speicher-physik 32,
-  pvnavigator-web 1); `next build` exit **0** for both apps. Builds ran in an isolated copy of the
-  working tree (dev servers were running) with `.env*` excluded and inert
-  `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` placeholders; no production Supabase
-  contact. Caveat: a stale `apps/*/.next/types/validator.ts` from an earlier build can make `tsc`
-  fail on a removed route until the next `next build` regenerates it (generated, untracked).
+- **Test tiers.** Complete coverage needs all three:
+  1. *Deterministic regression:* `npm test` in every workspace listed above. No external network: PVGIS,
+     geocoding and Stripe are stubbed or injected. Some files also need the local Supabase stack
+     (see the baseline below); they fail, not skip, when it is down.
+  2. *Live PVGIS integration:* `npm run test:live --workspace=apps/speicher-physik` runs only
+     `src/lib/*.live.test.ts` (`solarDaysReference.live.test.ts`, `yearSeriesPvgis.live.test.ts`)
+     with `PVGIS_LIVE=1`. Without that value both files are skipped in `npm test`. When enabled,
+     an unreachable PVGIS fails the run. Neither file touches a database or needs
+     `.env.development.local`.
+  3. *Local reference report:* `SOLAR_LOCAL_REPORT=1 npx vitest run src/lib/solarDaysLocalReport.test.ts`
+     in `apps/speicher-physik`. It calls live PVGIS and writes a report to the local Supabase,
+     which it does not delete.
+- Dated baseline (2026-12-24, working tree on top of `3fe7a5d`, Node 25.2.1), not a permanent
+  assumption — re-check when it matters. `npm test` per workspace, all exit **0**, 269 files,
+  1 923 tests (1 920 passed, 3 skipped): pvnavigator-web 344 (52 files, ~8 s); speicher-physik
+  902 passed, 3 skipped (141 files, ~127 s, no unhandled errors; skipped = the two `*.live.test.ts`
+  files + `solarDaysLocalReport`); speicherwert 95 (19 files); speicherwert-store 75 (6 files,
+  ~58 s); pv-core 81, auth-session 74, energy-simulation 28, energy-economics 16, pvgis-adapter 71,
+  bdew-profile 88, ev-profile 59, heatpump-profile 46, geocoding 27, pv-access 14 — none skipped.
+  (2026-12-23 speicher-physik exited **1**: its 2 live-network tests failed while PVGIS redirected
+  to JRC's "temporary unavailability" page; they are now tier 2.) `test:live` was **not** run
+  against PVGIS on 2026-12-24 because PVGIS still redirected (302) to that page; with PVGIS
+  unreachable it runs both tests and exits **1** with both failed (checked through a refused
+  local proxy); without `PVGIS_LIVE=1` both are skipped. Several tests need
+  the local Supabase stack at `127.0.0.1:54321` (read from `.env.development.local`, refused for
+  any other URL) and write test rows there: speicher-physik `*Persistence.test.ts`,
+  speicherwert-store `localSupabase.test.ts`. `tsc --noEmit` **0** errors for all three apps and
+  `packages/pvgis-adapter`. ESLint 0 errors; warnings: speicher-physik 6 (3 `<img>` hints in
+  `SystemScene.tsx`, the intentional `_presentation`/`_display` rest omissions in
+  `historicalSpeicherReport.test.ts`, `BASE_REPORT_SOURCE_IDS` used as a type), speicherwert 0,
+  pvnavigator-web 1 (`_accessTier` placeholder); generated and local folders are ignored in the
+  root `eslint.config.mjs`. `next build` exit **0** for all three apps (2026-12-24).
+  Builds run in an isolated copy of the working tree (dev servers keep running) with `.env*`
+  excluded, a clean environment (`env -i`, only `HOME`/`PATH`) and inert
+  `NEXT_PUBLIC_SUPABASE_URL` (`http://127.0.0.1:9`)/`NEXT_PUBLIC_SUPABASE_ANON_KEY` placeholders;
+  no Supabase service key or Stripe key is present, so no production database or billing
+  contact. In the copy, absolute workspace symlinks in `node_modules` (`@pv-auth/session`,
+  `@heatpump-profile/loader`, `@ev-profile/loader`, `@geocoding/core`) must be made relative,
+  or Turbopack cannot resolve them. Caveat: a stale `apps/*/.next/types/validator.ts` from an
+  earlier build can make `tsc` fail on a removed route until the next `next build` regenerates
+  it (generated, untracked).
 - **Resolved (Batch H):** the former `[vitest-worker]: Timeout calling "onTaskUpdate"` came from
   `src/lib/wwDeferredH25Fix.test.ts` running ~90 s without an event-loop macrotask turn, so
   birpc's 60 s reply timeout expired. Fix is test-only: the file yields via `setImmediate` in the
@@ -160,8 +195,32 @@ npx tsc --noEmit -p apps/speicher-physik
   tree to `apps/speicher-physik/design-handoff/day-chart-qa/` (gitignored, kept locally); it is
   absent from the build routes and manifests. Do not place QA pages under `src/app/`.
 - **Still open:** `data/wpuq/cohort.meta.json` `source` text differs from what the pack script
-  emits (data files are byte-identical; origin unverified); real-browser behaviour of the
-  2026-12 UI fixes is **not verified** (jsdom only; no browser-test tooling in the repo, none run).
+  emits (data files are byte-identical; origin unverified).
+- **Still open (2026-12-24):** the year calendar (`YearDayCalendar.tsx`) is not a complete ARIA
+  grid: its day cells are `<button role="gridcell">` with `aria-selected`, without `role="row"`
+  wrappers, and `gridcell` is not an allowed role on a native button. A fix needs a markup
+  restructure (rows, roving focus) and was not made. The report's „Gesamtverbrauch“
+  (`SpeicherReportView.tsx`, Stammdaten) adds household and heat-pump kWh with `?? 0`, and
+  `POST /api/calculate` does not reject `heatPumpEnabled: true` without a positive heat-pump
+  consumption (only the form does; the scenario then drops the heat pump). Proposed fixes are
+  pending owner approval.
+- **Deferred owner decisions (2026-12-24):** provenance of the high-precision reference
+  coordinates in the solar-days tests (unresolved; do not change them or their expected
+  values); Yandex Disk synchronisation and secret management; research files and datasets;
+  the tracked `apps/speicher-physik/.tmp-hp-ui/` screenshots; RENDITEGUIDE mentions on the
+  paused tariff pages (`TariffGrid.tsx`, `PaymentConfirmation.tsx`); moving
+  `deriveSpeicherBusinessMetrics` (result logic in the app) into a package.
+- **Resolved (2026-12-24):** the 11 standalone `tsc` errors of `packages/pvgis-adapter` came from
+  its own `tsconfig.json` (CommonJS mode under `NodeNext`, ES2020 lib, unused `rootDir`). It now
+  uses `lib: ES2023`, `module: ESNext`, `moduleResolution: Bundler`, `noEmit`; `target` stays
+  ES2020 so class-field compilation is unchanged. The SPEICHERWERT block-worker bundle is
+  byte-identical before and after.
+- **Browser verification:** the repo has no browser-test tooling; component tests use jsdom.
+  Checked in a real browser (2026-12-22): the Hub homepage in headless Chrome (local and
+  production: product and Methodik links, signed-in and signed-out header, no horizontal overflow
+  at 1440 and 390 px), and the account-reports flow by the owner in Chrome on production (saved
+  evaluation after refresh and sign-in return, both report links in Meine Berechnungen). Other
+  2026-12 UI changes are verified with jsdom only.
 - Do not fix pre-existing failures outside the current task, but never introduce or ignore new
   ones; separate pre-existing from new failures in reports.
 - Verification scope: documentation-only changes need document review and `git diff`, not
