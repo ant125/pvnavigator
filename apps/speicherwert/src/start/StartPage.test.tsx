@@ -44,17 +44,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("StartPage", () => {
-  it("introduces the product and offers both ways in every state", () => {
+  it("explains the workspace and offers both ways in every state", () => {
     for (const view of [{ kind: "signed-out" }, { kind: "unavailable" }, { kind: "load-failed" }, listOf({})] as StartView[]) {
       const html = render(view);
-      expect(html).toContain("Was bringt Ihnen ein Stromspeicher?");
-      expect(html).toContain(
-        "Vergleichen Sie, wie viel unterschiedliche Speichergrößen über 10 und 15 Jahre bringen. Die Berechnung berücksichtigt Ihren Strompreis und Ihre Einspeisevergütung.",
-      );
+      expect(html).toContain("Berechnung wählen");
+      expect(html).toContain("Die wirtschaftliche Bewertung baut auf einer SPEICHERGRENZE-Berechnung auf.");
       expect(html).toContain("Vorhandene Berechnung verwenden");
-      expect(html).toContain("Neue Anlage berechnen");
+      expect(html).toContain("Neue Berechnung starten");
       expect(html).toContain(
-        "Erfassen Sie zuerst Ihre PV-Anlage und Ihren Verbrauch. Danach können Sie den finanziellen Nutzen in SPEICHERWERT berechnen.",
+        "Erfassen Sie zunächst Ihre PV-Anlage und Ihren Stromverbrauch in SPEICHERGRENZE. Danach können Sie den finanziellen Nutzen in SPEICHERWERT berechnen.",
       );
       expect(html).toContain(`href="${FORM}"`);
     }

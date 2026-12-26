@@ -202,11 +202,11 @@ function NewPropertyPanel({ primary }: { primary: boolean }) {
     <section className={PANEL} aria-labelledby="start-new">
       <div className={PANEL_BODY}>
         <h2 id="start-new" className={PANEL_TITLE}>
-          Neue Anlage berechnen
+          Neue Berechnung starten
         </h2>
         <p className={`mt-2 max-w-reading ${BODY}`}>
-          Erfassen Sie zuerst Ihre PV-Anlage und Ihren Verbrauch. Danach können Sie den finanziellen Nutzen in
-          SPEICHERWERT berechnen.
+          Erfassen Sie zunächst Ihre PV-Anlage und Ihren Stromverbrauch in SPEICHERGRENZE. Danach können Sie den
+          finanziellen Nutzen in SPEICHERWERT berechnen.
         </p>
         <p className="mt-4">
           <a href={getSpeicherGrenzeCalculateUrl()} className={`${primary ? BUTTON : SECONDARY_BUTTON} min-h-11`}>
@@ -227,7 +227,7 @@ function ListPanel({ list }: { list: SourceList }) {
         {empty
           ? "Sie haben noch keine SPEICHERGRENZE-Berechnung gespeichert."
           : list.usable.length > 0
-            ? "Wählen Sie eine Ihrer SPEICHERGRENZE-Berechnungen. Danach geben Sie Ihren Strompreis und Ihre Einspeisevergütung ein."
+            ? "Nutzen Sie Ihre gespeicherte SPEICHERGRENZE-Analyse als Grundlage für die wirtschaftliche Bewertung. Wählen Sie eine Berechnung; danach geben Sie Ihren Strompreis und Ihre Einspeisevergütung ein."
             : list.unchecked.length > 0
               ? "Ihre SPEICHERGRENZE-Berechnungen konnten nicht vollständig geprüft werden."
               : "Keine Ihrer gespeicherten Berechnungen kann sofort verwendet werden."}
@@ -257,8 +257,9 @@ function existingPanelOf(view: Exclude<StartView, { kind: "disabled" }>): ReactN
       return (
         <ExistingPanel>
           <p className={`mt-2 max-w-reading ${BODY}`}>
-            Melden Sie sich an und wählen Sie eine Ihrer SPEICHERGRENZE-Berechnungen. Danach geben Sie Ihren Strompreis
-            und Ihre Einspeisevergütung ein.
+            Nutzen Sie Ihre gespeicherte SPEICHERGRENZE-Analyse als Grundlage für die wirtschaftliche Bewertung.
+            Melden Sie sich an und wählen Sie eine Berechnung; danach geben Sie Ihren Strompreis und Ihre
+            Einspeisevergütung ein.
           </p>
           <p className="mt-4">
             <a href={getHubLoginUrlForSpeicherwert()} className={`${BUTTON} min-h-11`}>
@@ -294,8 +295,9 @@ function newPropertyIsPrimary(view: StartView): boolean {
 }
 
 /**
- * Start page of SPEICHERWERT: what it does and the two ways in. Displays the
- * assessed list only; compatibility is decided in src/server/sourceList.ts.
+ * Calculation entry workspace of SPEICHERWERT (`/berechnung`): the two ways in.
+ * The product introduction is the landing page at `/` (src/landing). Displays
+ * the assessed list only; compatibility is decided in src/server/sourceList.ts.
  */
 export function StartPage({ view }: { view: StartView }) {
   const newPrimary = newPropertyIsPrimary(view);
@@ -305,7 +307,7 @@ export function StartPage({ view }: { view: StartView }) {
   return (
     <div className="min-w-0 px-layout-gap pb-10 pt-5 sm:pt-7">
       <h1 className="max-w-[18ch] text-[2rem] font-extrabold leading-[1.08] tracking-[-0.035em] text-ink sm:max-w-none sm:text-[clamp(2.5rem,4.4vw,3.75rem)] sm:leading-[1.05]">
-        Was bringt Ihnen ein Stromspeicher?
+        Berechnung wählen
       </h1>
       {view.kind === "disabled" ? (
         <p className="mt-4 max-w-reading text-base text-ink-secondary">
@@ -314,8 +316,9 @@ export function StartPage({ view }: { view: StartView }) {
       ) : (
         <>
           <p className="mt-3 max-w-[46rem] text-base leading-[1.5] text-ink-secondary sm:text-lg">
-            Vergleichen Sie, wie viel unterschiedliche Speichergrößen über 10 und 15 Jahre bringen. Die Berechnung
-            berücksichtigt Ihren Strompreis und Ihre Einspeisevergütung.
+            Die wirtschaftliche Bewertung baut auf einer SPEICHERGRENZE-Berechnung auf. Sie vergleichen, wie viel
+            unterschiedliche Speichergrößen über 10 und 15 Jahre bringen, mit Ihrem Strompreis und Ihrer
+            Einspeisevergütung.
           </p>
           <div
             className={`mt-6 grid min-w-0 items-start gap-3 ${

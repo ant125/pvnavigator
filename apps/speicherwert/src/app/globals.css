@@ -27,6 +27,10 @@
   --color-accent-text: #2b5763;
   --color-accent-soft: #e3edef;
 
+  /* SPEICHERGRENZE product colour (Hub --hm-sg), used only to mark that product on the landing page. */
+  --color-physics: #2f4a3c;
+  --color-physics-soft: #e4eee8;
+
   --color-warning: #b45309;
   --color-warning-soft: #fdf4e7;
   --color-danger: #be123c;

@@ -73,7 +73,8 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   Shared-session reader, sign-in on the Hub.
   User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
   data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
-  not linked). B11 calculation flow: `/` is the start page (existing calculation or new
+  not linked). `/` is the public product landing page (`src/landing`, no session or saved data in the page content;
+  illustrative example labelled as such). B11 calculation flow: `/berechnung` is the start page (existing calculation or new
   system; source list and check in `src/server/sourceList.ts`, needs migration
   `20261216120000`), `/berechnung/[calculationId]` runs the job via `/api/jobs*`
   (`src/server/`, `src/calculation/`); off unless `SPEICHERWERT_CALCULATION_ENABLED=1` (404 by
