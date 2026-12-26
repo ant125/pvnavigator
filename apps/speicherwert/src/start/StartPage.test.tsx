@@ -17,7 +17,8 @@ import { StartPage, type StartView } from "./StartPage";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
-const LOGIN = "https://pvnavigator.de/anmelden?next=speicherwert";
+// Sign-in from the workspace returns to the workspace, not to the landing page.
+const LOGIN = "https://pvnavigator.de/anmelden?next=speicherwert-berechnung";
 const FORM = "https://speicher.pvnavigator.de/calculate";
 
 const entry = (id: string): SourceEntry => ({

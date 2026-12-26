@@ -68,6 +68,35 @@ describe("Hub auth routes return to the Speicherwert app", () => {
     expect(signInWithPassword).toHaveBeenCalledOnce();
   });
 
+  it("redirects a successful sign-in with next=speicherwert-berechnung to the workspace", async () => {
+    const res = await signInPost(signInRequest("speicherwert-berechnung"));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`${APP}/berechnung`);
+    expect(signInWithPassword).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the workspace alias on the login page after a failed sign-in", async () => {
+    signInWithPassword.mockResolvedValue({
+      error: { message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+    });
+    const res = await signInPost(signInRequest("speicherwert-berechnung"));
+    const location = new URL(res.headers.get("location") ?? "");
+    expect(location.origin + location.pathname).toBe(`${HUB}/anmelden`);
+    expect(location.searchParams.get("next")).toBe("speicherwert-berechnung");
+  });
+
+  it("does not follow anything but the exact workspace alias", async () => {
+    for (const bad of [
+      "speicherwert-berechnung/../x",
+      "speicherwert-berechnung:https://evil.example",
+      "speicherwert-berechnung@evil.example",
+      "https://evil.example/berechnung",
+    ]) {
+      const res = await signInPost(signInRequest(bad));
+      expect(res.headers.get("location")).toBe(`${HUB}/konto`);
+    }
+  });
+
   it("keeps the speicherwert alias on the login page after a failed sign-in", async () => {
     signInWithPassword.mockResolvedValue({
       error: { message: "Invalid login credentials", status: 400, code: "invalid_credentials" },

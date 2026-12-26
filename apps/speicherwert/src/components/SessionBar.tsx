@@ -79,7 +79,7 @@ export async function SessionBarContent() {
       </div>
     ) : (
       <div className="flex min-w-0 shrink-0 items-center gap-3">
-        {/* Fallback while the URL is unknown (prerendered pages): the start page. */}
+        {/* Fallback while the URL is unknown (prerendered pages): the landing page. */}
         <Suspense
           fallback={
             <a href={getHubLoginUrlForSpeicherwert()} className={authLink}>

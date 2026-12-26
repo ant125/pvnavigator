@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   getHubKontoUrl,
-  getHubLoginUrlForSpeicherwert,
+  getHubLoginUrlForSpeicherwertWorkspace,
   getSpeicherGrenzeCalculateUrl,
   getSpeicherGrenzeResultUrl,
 } from "@pv-auth/session";
@@ -262,7 +262,7 @@ function existingPanelOf(view: Exclude<StartView, { kind: "disabled" }>): ReactN
             Einspeisevergütung ein.
           </p>
           <p className="mt-4">
-            <a href={getHubLoginUrlForSpeicherwert()} className={`${BUTTON} min-h-11`}>
+            <a href={getHubLoginUrlForSpeicherwertWorkspace()} className={`${BUTTON} min-h-11`}>
               Anmelden und auswählen
             </a>
           </p>

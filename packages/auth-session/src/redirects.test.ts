@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AUTH_NEXT_SPEICHER_CALCULATE,
   AUTH_NEXT_SPEICHERWERT,
+  AUTH_NEXT_SPEICHERWERT_WORKSPACE,
   AUTH_RETURN_SPEICHER,
   AUTH_RETURN_SPEICHERWERT,
   getHubLoginUrlForSpeicherCalculate,
   getHubLoginUrlForSpeicherwert,
   getHubLoginUrlForSpeicherwertCalculation,
+  getHubLoginUrlForSpeicherwertWorkspace,
   getHubLoginUrlForSpeicherResult,
   getHubSignOutUrl,
   getMethodikUrl,
@@ -413,6 +415,55 @@ describe("speicherwert alias (apps/speicherwert)", () => {
     expect(resolvePostLoginLocation(AUTH_NEXT_SPEICHERWERT)).toBe(
       "https://speicherwert.pvnavigator.de/",
     );
+  });
+
+  it("returns to the calculation workspace after the hub login (speicherwert-berechnung)", () => {
+    production();
+    expect(AUTH_NEXT_SPEICHERWERT_WORKSPACE).toBe("speicherwert-berechnung");
+    expect(getHubLoginUrlForSpeicherwertWorkspace()).toBe(
+      "https://pvnavigator.de/anmelden?next=speicherwert-berechnung",
+    );
+    expect(parseAuthNextParam("speicherwert-berechnung")).toBe("speicherwert-berechnung");
+    expect(parseAuthNextParam(" speicherwert-berechnung ")).toBe("speicherwert-berechnung");
+    expect(resolvePostLoginRedirect("speicherwert-berechnung")).toBe(
+      "https://speicherwert.pvnavigator.de/berechnung",
+    );
+    expect(resolvePostLoginLocation("speicherwert-berechnung")).toBe(
+      "https://speicherwert.pvnavigator.de/berechnung",
+    );
+    // The general product alias keeps resolving to the landing page at the app root.
+    expect(resolvePostLoginLocation(AUTH_NEXT_SPEICHERWERT)).toBe("https://speicherwert.pvnavigator.de/");
+  });
+
+  it("follows the configured and the local app origin for the workspace alias", () => {
+    process.env.NODE_ENV = "development";
+    delete process.env.NEXT_PUBLIC_SPEICHERWERT_URL;
+    expect(resolvePostLoginLocation("speicherwert-berechnung")).toBe("http://localhost:3002/berechnung");
+    process.env.NEXT_PUBLIC_SPEICHERWERT_URL = "https://preview.example.test/some/path";
+    expect(resolvePostLoginLocation("speicherwert-berechnung")).toBe("https://preview.example.test/berechnung");
+  });
+
+  it("treats the workspace alias as a fixed value, never as a prefix or a path", () => {
+    production();
+    for (const bad of [
+      "speicherwert-berechnung/",
+      "speicherwert-berechnung/../x",
+      "speicherwert-berechnung:",
+      "speicherwert-berechnung:https://evil.example",
+      "speicherwert-berechnung@evil.example",
+      "speicherwert-berechnung?next=https://evil.example",
+      "speicherwert-berechnung\\evil",
+      "speicherwert-berechnung\r\nLocation: https://evil.example",
+      "SPEICHERWERT-BERECHNUNG-X",
+      "https://speicherwert.pvnavigator.de/berechnung",
+      "//speicherwert.pvnavigator.de/berechnung",
+    ]) {
+      expect(parseAuthNextParam(bad, "/konto")).not.toBe("speicherwert-berechnung");
+      expect(resolvePostLoginRedirect(bad, "/konto")).not.toMatch(/^https?:/);
+      expect(resolvePostLoginLocation(bad)).toBe("https://pvnavigator.de/konto");
+    }
+    // A bare path is a Hub path, never the SPEICHERWERT workspace.
+    expect(resolvePostLoginLocation("/berechnung")).toBe("https://pvnavigator.de/berechnung");
   });
 
   it("does not accept user-controlled app URLs", () => {

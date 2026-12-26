@@ -3,6 +3,11 @@ export const AUTH_RETURN_SPEICHER = "speicher";
 export const AUTH_NEXT_SPEICHER_RESULT_PREFIX = "speicher-result:";
 /** Post-login alias for the financial storage benefit app (apps/speicherwert). */
 export const AUTH_NEXT_SPEICHERWERT = "speicherwert";
+/**
+ * Post-login alias for the SPEICHERWERT calculation workspace (`/berechnung`).
+ * `speicherwert` stays the public landing page at the app root.
+ */
+export const AUTH_NEXT_SPEICHERWERT_WORKSPACE = "speicherwert-berechnung";
 /** Post-login alias for tariff entry of one calculation: prefix + calculation UUID. */
 export const AUTH_NEXT_SPEICHERWERT_CALCULATION_PREFIX = "speicherwert-calculation:";
 /**
@@ -88,6 +93,13 @@ export function getSpeicherwertOrigin(): string {
 export function getHubLoginUrlForSpeicherwert(): string {
   const url = new URL("/anmelden", getHubOrigin());
   url.searchParams.set("next", AUTH_NEXT_SPEICHERWERT);
+  return url.toString();
+}
+
+/** Hub login that returns to the SPEICHERWERT calculation workspace (`/berechnung`). */
+export function getHubLoginUrlForSpeicherwertWorkspace(): string {
+  const url = new URL("/anmelden", getHubOrigin());
+  url.searchParams.set("next", AUTH_NEXT_SPEICHERWERT_WORKSPACE);
   return url.toString();
 }
 
@@ -344,6 +356,9 @@ export function resolvePostLoginRedirect(raw: unknown, fallback = "/"): string {
   if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT) {
     return `${getSpeicherwertOrigin()}/`;
   }
+  if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT_WORKSPACE) {
+    return `${getSpeicherwertOrigin()}/berechnung`;
+  }
   const resultNext = parseSpeicherResultNext(raw);
   if (resultNext) {
     const id = resultNext.slice(AUTH_NEXT_SPEICHER_RESULT_PREFIX.length);
@@ -395,6 +410,9 @@ export function parseAuthNextParam(raw: unknown, fallback = "/"): string {
   }
   if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT) {
     return AUTH_NEXT_SPEICHERWERT;
+  }
+  if (typeof raw === "string" && raw.trim() === AUTH_NEXT_SPEICHERWERT_WORKSPACE) {
+    return AUTH_NEXT_SPEICHERWERT_WORKSPACE;
   }
   const resultNext = parseSpeicherResultNext(raw);
   if (resultNext) return resultNext;
