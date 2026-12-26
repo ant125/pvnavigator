@@ -11,10 +11,15 @@ import {
   resolveRequestHostname,
 } from "@pv-auth/session";
 
+import { isPvgisInterruptionActive } from "@/lib/pvgisInterruption";
+
+function isNewCalculationPage(pathname: string): boolean {
+  return pathname === "/calculate" || pathname.startsWith("/calculate/");
+}
+
 function isProtectedSpeicherPage(pathname: string): boolean {
   return (
-    pathname === "/calculate" ||
-    pathname.startsWith("/calculate/") ||
+    isNewCalculationPage(pathname) ||
     pathname === "/result" ||
     pathname.startsWith("/result/")
   );
@@ -44,7 +49,15 @@ export async function middleware(request: NextRequest) {
     request.headers.get("origin"),
   );
 
-  if (isProtectedSpeicherPage(request.nextUrl.pathname) && (!url || !key)) {
+  /*
+    During the scheduled PVGIS interruption /calculate renders the availability
+    notice (calculate/layout.tsx) instead of the form, so a signed-out visitor
+    must see it before any sign-in. /result/* keeps its sign-in redirect.
+  */
+  const showsInterruptionNotice =
+    isNewCalculationPage(request.nextUrl.pathname) && isPvgisInterruptionActive();
+
+  if (isProtectedSpeicherPage(request.nextUrl.pathname) && !showsInterruptionNotice && (!url || !key)) {
     return NextResponse.redirect(loginUrl);
   }
 
@@ -79,7 +92,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (isProtectedSpeicherPage(request.nextUrl.pathname) && !user) {
+  if (isProtectedSpeicherPage(request.nextUrl.pathname) && !showsInterruptionNotice && !user) {
     return withCopiedCookies(response, NextResponse.redirect(loginUrl));
   }
 
