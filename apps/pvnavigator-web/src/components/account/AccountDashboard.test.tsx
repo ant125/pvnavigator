@@ -14,7 +14,7 @@ import { AccountCalculations } from "./AccountCalculations";
 import { AccountShell } from "./AccountShell";
 import { ProfilePanel } from "./ProfilePanel";
 
-const calculateUrl = "https://speicher.pvnavigator.de/calculate";
+const calculateUrl = "https://speichergrenze.pvnavigator.de/calculate";
 const savedCalculation = {
   id: "00000000-0000-4000-8000-000000000001",
   product_key: "speicher_grenze",

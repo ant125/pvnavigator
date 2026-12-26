@@ -1060,7 +1060,7 @@ export function buildSpeicherPdfModel(
           ],
       quellenIntro:
         "Die ausführliche Dokumentation steht unter Methodik. Hier nur die Quellen, die dieser Bericht verwendet.",
-      methodikUrl: "https://speicher.pvnavigator.de/methodik",
+      methodikUrl: "https://speichergrenze.pvnavigator.de/methodik",
       sources: sources.map((source, index) => {
         const previous = sources[index - 1];
         return {

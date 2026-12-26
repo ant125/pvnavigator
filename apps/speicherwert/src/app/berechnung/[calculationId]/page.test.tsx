@@ -78,7 +78,7 @@ describe("/berechnung/[calculationId]", () => {
     mocks.rpc.mockResolvedValue(answer({ status: "missing" }));
     const html = await render();
     expect(html).toContain("Neuberechnung nötig");
-    expect(html).toContain(`href="https://speicher.pvnavigator.de/result/${ID}"`);
+    expect(html).toContain(`href="https://speichergrenze.pvnavigator.de/result/${ID}"`);
     expect(html).not.toContain("price-import");
   });
 

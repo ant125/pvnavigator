@@ -47,7 +47,7 @@ Rules:
 pvnavigator/
 ├── apps/
 │   ├── pvnavigator-web/        # Hub (pvnavigator.de): homepage, sign-in, account, admin, paused billing; no physics
-│   ├── speicher-physik/        # SPEICHERGRENZE (speicher.pvnavigator.de): free, physics only
+│   ├── speicher-physik/        # SPEICHERGRENZE (speichergrenze.pvnavigator.de): free, physics only
 │   ├── speicherwert/           # SPEICHERWERT (speicherwert.pvnavigator.de): financial storage benefit;
 │   │                           #   calculation flow in production since 2026-12-16
 │   ├── speicher-wirtschaft/    # Economics app, not published
@@ -93,7 +93,7 @@ User-visible product names are `PVNAVIGATOR_`, `SPEICHERGRENZE`, `SPEICHERWERT` 
 and environment names keep their technical spelling (`speicher-physik`,
 `speicherwert`, …) and are never renamed to match a brand.
 
-Published: the Hub (`pvnavigator.de`), SPEICHERGRENZE (`speicher.pvnavigator.de`)
+Published: the Hub (`pvnavigator.de`), SPEICHERGRENZE (`speichergrenze.pvnavigator.de`)
 and SPEICHERWERT (`speicherwert.pvnavigator.de`). Each is its own Vercel project
 with Root Directory = its app folder (`docs/deploy.md`). Not published:
 `speicher-wirtschaft`, `pvshadow` and RENDITEGUIDE.
@@ -232,7 +232,7 @@ Implemented in `packages/pv-core/src/quarterHourGrid.ts` and
 ## Identity and persistence (Phase 1)
 
 One shared PVNavigator account across products. Authentication UI stays on
-`pvnavigator.de`. SPEICHERGRENZE (`speicher.pvnavigator.de`) and SPEICHERWERT
+`pvnavigator.de`. SPEICHERGRENZE (`speichergrenze.pvnavigator.de`) and SPEICHERWERT
 (`speicherwert.pvnavigator.de`) are products on that account. Identity is **Supabase Auth**; `auth.users` is the source of
 identity. Email is not duplicated into application tables.
 
@@ -259,7 +259,7 @@ authentication-gated. Anonymous calculations are not allowed.
 
 **Session:** One identity across products. Production uses a parent-domain
 cookie (`.pvnavigator.de`) via `@supabase/ssr` so `pvnavigator.de`,
-`speicher.pvnavigator.de` and `speicherwert.pvnavigator.de` share the same Auth
+`speichergrenze.pvnavigator.de` and `speicherwert.pvnavigator.de` share the same Auth
 session. Localhost omits the cookie domain.
 
 **Calculation persistence:** store canonical input JSON plus a compact result
@@ -281,7 +281,7 @@ Unknown schema versions show a compatibility message instead of
 recalculating.
 
 The read-only historical report route is
-`https://speicher.pvnavigator.de/result/<calculation-id>`.
+`https://speichergrenze.pvnavigator.de/result/<calculation-id>`.
 The Hub account list links SpeicherGrenze rows there („Speichergrenze-Bericht
 öffnen“). Live calculation remains `/calculate`.
 

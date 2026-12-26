@@ -24,7 +24,7 @@ handoff, or a service-specific Auth project.
 | Host | Application | Role |
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
-| `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
+| `speichergrenze.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
 | `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (public landing page `/`), `next=speicherwert-berechnung` (calculation workspace `/berechnung`), `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation) and `next=speicherwert-evaluation:<calc>:<job>:<pricing>` (one saved evaluation), logout `returnTo=speicherwert` |
 
 ## Future services
@@ -154,7 +154,7 @@ Localhost omits `Domain` so the cookie stays host-only on `localhost`.
 
 Do not write a live session as a host-only `sb-pvnav-auth` on `pvnavigator.de`.
 Chrome will use that host-only cookie on the Hub and will **not** send it to
-`speicher.pvnavigator.de`. Do not write `sb-<project-ref>-auth-token` as the
+`speichergrenze.pvnavigator.de`. Do not write `sb-<project-ref>-auth-token` as the
 active session. Login, callback, and logout expire leftover legacy names.
 
 ## Why every application must use identical cookie configuration
@@ -211,7 +211,7 @@ cookie with a mismatched key or project cannot be validated.
 ## Optional variables
 
 These are not required when hosts are `pvnavigator.de` /
-`speicher.pvnavigator.de`. Cookie Domain is derived from the request host.
+`speichergrenze.pvnavigator.de`. Cookie Domain is derived from the request host.
 
 | Variable | Purpose |
 |---|---|

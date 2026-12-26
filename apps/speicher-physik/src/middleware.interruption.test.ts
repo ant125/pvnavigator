@@ -12,7 +12,7 @@ import { middleware } from "./middleware";
 const DURING = "2026-12-26T10:00:00Z";
 const EXPIRED = "2027-01-03T23:00:00.000Z";
 
-const request = (path: string) => new NextRequest(`https://speicher.pvnavigator.de${path}`);
+const request = (path: string) => new NextRequest(`https://speichergrenze.pvnavigator.de${path}`);
 const redirectTarget = (res: Response) => (res.status === 307 ? res.headers.get("location") : null);
 
 beforeEach(() => {

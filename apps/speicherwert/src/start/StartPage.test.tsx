@@ -19,7 +19,7 @@ const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 // Sign-in from the workspace returns to the workspace, not to the landing page.
 const LOGIN = "https://pvnavigator.de/anmelden?next=speicherwert-berechnung";
-const FORM = "https://speicher.pvnavigator.de/calculate";
+const FORM = "https://speichergrenze.pvnavigator.de/calculate";
 
 const entry = (id: string): SourceEntry => ({
   id,
@@ -78,7 +78,7 @@ describe("StartPage", () => {
     expect(order(html)).toEqual(["new", "existing"]);
     expect(isPrimary(html, FORM)).toBe(true);
     expect(html).toContain("Neuberechnung nötig");
-    expect(html).toContain(`href="https://speicher.pvnavigator.de/result/${A}"`);
+    expect(html).toContain(`href="https://speichergrenze.pvnavigator.de/result/${A}"`);
     expect(html).toMatch(/<details[^>]* open=""/);
     expect(links).toEqual([]);
   });

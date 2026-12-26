@@ -26,7 +26,7 @@ type Step = {
   facts?: ReadonlyArray<readonly [string, string]>;
 };
 
-/** Shown host of a tool link, e.g. `speicher.pvnavigator.de` (the local port in development). */
+/** Shown host of a tool link, e.g. `speichergrenze.pvnavigator.de` (the local port in development). */
 const hostOf = (origin: string) => new URL(origin).host;
 
 /*

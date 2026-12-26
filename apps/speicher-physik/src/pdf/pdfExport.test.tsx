@@ -626,8 +626,8 @@ describe("renderSpeicherPdf", () => {
     expect(document.getPageCount()).toBeGreaterThan(1);
     expect(decoded).toMatch(/Inter/);
     expect(decoded).toMatch(/Plex|IBMPlex/);
-    expect(decoded).toContain("speicher.pvnavigator.de");
-    expect(decoded).toContain("https://speicher.pvnavigator.de/methodik");
+    expect(decoded).toContain("speichergrenze.pvnavigator.de");
+    expect(decoded).toContain("https://speichergrenze.pvnavigator.de/methodik");
     expect(decoded).toMatch(/\/Subtype\s*\/Image|\/Subtype\/Image/);
     expect(document.getPageCount()).toBe(9);
     expect(internalLinkTargets(document)).toEqual(
@@ -737,7 +737,7 @@ describe("renderSpeicherPdf", () => {
     expect((await PDFDocument.load(companyPdf)).getPageCount()).toBe(
       (await PDFDocument.load(plainPdf)).getPageCount(),
     );
-    expect(inflatePdfStreams(companyPdf)).toContain("speicher.pvnavigator.de");
+    expect(inflatePdfStreams(companyPdf)).toContain("speichergrenze.pvnavigator.de");
     expect(inflatePdfStreams(plainPdf)).not.toContain("Erstellt von:");
   }, 30000);
 });

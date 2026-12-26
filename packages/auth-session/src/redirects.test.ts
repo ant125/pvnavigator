@@ -79,7 +79,7 @@ describe("resolvePostLoginRedirect", () => {
     process.env.NODE_ENV = "production";
     delete process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL;
     expect(resolvePostLoginRedirect(AUTH_NEXT_SPEICHER_CALCULATE)).toBe(
-      "https://speicher.pvnavigator.de/calculate",
+      "https://speichergrenze.pvnavigator.de/calculate",
     );
     expect(resolvePostLoginRedirect(AUTH_NEXT_SPEICHER_CALCULATE)).not.toContain(
       "/auth/continue",
@@ -88,7 +88,7 @@ describe("resolvePostLoginRedirect", () => {
 
   it("does not accept user-controlled calculator URLs", () => {
     expect(
-      resolvePostLoginRedirect("https://speicher.pvnavigator.de.evil/calculate"),
+      resolvePostLoginRedirect("https://speichergrenze.pvnavigator.de.evil/calculate"),
     ).toBe("/");
     expect(resolvePostLoginRedirect("https://evil.example")).toBe("/");
   });
@@ -101,7 +101,7 @@ describe("resolvePostLoginRedirect", () => {
         "speicher-result:11111111-1111-4111-8111-111111111111",
       ),
     ).toBe(
-      "https://speicher.pvnavigator.de/result/11111111-1111-4111-8111-111111111111",
+      "https://speichergrenze.pvnavigator.de/result/11111111-1111-4111-8111-111111111111",
     );
     expect(
       resolvePostLoginRedirect("speicher-result:https://evil.example"),
@@ -120,7 +120,7 @@ describe("resolvePostLoginLocation", () => {
     delete process.env.NEXT_PUBLIC_HUB_URL;
     delete process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL;
     expect(resolvePostLoginLocation(AUTH_NEXT_SPEICHER_CALCULATE)).toBe(
-      "https://speicher.pvnavigator.de/calculate",
+      "https://speichergrenze.pvnavigator.de/calculate",
     );
   });
 
@@ -180,10 +180,19 @@ describe("getHubLoginUrlForSpeicherCalculate", () => {
     );
   });
 
-  it("does not treat SpeicherGrenze SITE_URL as the hub", () => {
+  it("does not treat the legacy SpeicherGrenze SITE_URL as the hub either", () => {
     process.env.NODE_ENV = "production";
     delete process.env.NEXT_PUBLIC_HUB_URL;
     process.env.NEXT_PUBLIC_SITE_URL = "https://speicher.pvnavigator.de";
+    expect(getHubLoginUrlForSpeicherCalculate()).toBe(
+      "https://pvnavigator.de/anmelden?next=speicher-calculate",
+    );
+  });
+
+  it("does not treat SpeicherGrenze SITE_URL as the hub", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.NEXT_PUBLIC_HUB_URL;
+    process.env.NEXT_PUBLIC_SITE_URL = "https://speichergrenze.pvnavigator.de";
     expect(getHubLoginUrlForSpeicherCalculate()).toBe(
       "https://pvnavigator.de/anmelden?next=speicher-calculate",
     );
@@ -206,7 +215,7 @@ describe("getMethodikUrl", () => {
     process.env.NODE_ENV = "test";
     expect(getMethodikUrl()).toBe("http://localhost:3001/methodik");
     process.env.NODE_ENV = "production";
-    expect(getMethodikUrl()).toBe("https://speicher.pvnavigator.de/methodik");
+    expect(getMethodikUrl()).toBe("https://speichergrenze.pvnavigator.de/methodik");
     process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL = "https://preview.example/";
     expect(getMethodikUrl()).toBe("https://preview.example/methodik");
   });
@@ -244,7 +253,7 @@ describe("isAllowedHubFormOrigin", () => {
   it("does not treat product subdomains as the Hub host", () => {
     expect(
       isAllowedHubFormOrigin(
-        "https://speicher.pvnavigator.de",
+        "https://speichergrenze.pvnavigator.de",
         "pvnavigator.de",
       ),
     ).toBe(false);
@@ -294,7 +303,7 @@ describe("resolvePostLogoutLocation", () => {
     delete process.env.NEXT_PUBLIC_HUB_URL;
     delete process.env.NEXT_PUBLIC_SPEICHER_GRENZE_URL;
     expect(resolvePostLogoutLocation(AUTH_RETURN_SPEICHER)).toBe(
-      "https://speicher.pvnavigator.de/",
+      "https://speichergrenze.pvnavigator.de/",
     );
   });
 
@@ -309,7 +318,7 @@ describe("resolvePostLogoutLocation", () => {
     expect(resolvePostLogoutLocation("//evil.example")).toBe(
       "https://pvnavigator.de/",
     );
-    expect(resolvePostLogoutLocation("https://speicher.pvnavigator.de.evil/")).toBe(
+    expect(resolvePostLogoutLocation("https://speichergrenze.pvnavigator.de.evil/")).toBe(
       "https://pvnavigator.de/",
     );
     expect(resolvePostLogoutLocation("wirtschaft")).toBe(
@@ -325,7 +334,7 @@ describe("getSpeicherGrenzeResultUrl", () => {
     expect(
       getSpeicherGrenzeResultUrl("11111111-1111-4111-8111-111111111111"),
     ).toBe(
-      "https://speicher.pvnavigator.de/result/11111111-1111-4111-8111-111111111111",
+      "https://speichergrenze.pvnavigator.de/result/11111111-1111-4111-8111-111111111111",
     );
   });
 
@@ -355,12 +364,18 @@ describe("isAllowedHubSignOutOrigin", () => {
     ).toBe(true);
   });
 
-  it("allows speicher.pvnavigator.de posting to Hub", () => {
+  it("allows speichergrenze.pvnavigator.de posting to Hub", () => {
     expect(
       isAllowedHubSignOutOrigin(
-        "https://speicher.pvnavigator.de",
+        "https://speichergrenze.pvnavigator.de",
         "pvnavigator.de",
       ),
+    ).toBe(true);
+  });
+
+  it("keeps allowing the legacy speicher.pvnavigator.de host (permanent redirect period)", () => {
+    expect(
+      isAllowedHubSignOutOrigin("https://speicher.pvnavigator.de", "pvnavigator.de"),
     ).toBe(true);
   });
 

@@ -62,7 +62,7 @@ describe("calculationDisplayName", () => {
 describe("CalculationsHistory", () => {
   it("keeps the empty state when there are no rows", () => {
     const html = renderToStaticMarkup(
-      <CalculationsEmptyState calculateUrl="https://speicher.pvnavigator.de/calculate" />,
+      <CalculationsEmptyState calculateUrl="https://speichergrenze.pvnavigator.de/calculate" />,
     );
     expect(html).toContain("Noch keine Berechnungen vorhanden.");
     expect(html).toContain("Erste Berechnung starten");

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
  * Speicher Module Layout
  *
  * This is the root layout for the Speicher-Rechner module.
- * Accessible via: speicher.pvnavigator.de
+ * Accessible via: speichergrenze.pvnavigator.de
  *
  * ARCHITECTURE NOTES:
  * - This module is part of PVNavigator platform but has its own subdomain

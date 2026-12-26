@@ -28,13 +28,13 @@ SUPABASE_SERVICE_ROLE_KEY=
 
 `STRIPE_PRICE_ID` ist die bestehende monatliche Sandbox-Price von 29 EUR (ABO, 50 Adressen). `STRIPE_PRICE_PRO_ID` ist die bestehende monatliche Sandbox-Price von 59 EUR (PRO, 200 Adressen). `STRIPE_PRICE_STARTER_ID` ist die monatliche Sandbox-Price von 9 EUR (STARTER, 10 Adressen). Die Price IDs werden nur serverseitig einem Tarif zugeordnet; der Browser sendet weder Betrag noch Adresslimit. Fehlt `STRIPE_PRICE_PRO_ID`, bleibt ABO nutzbar und PRO wird nicht freigeschaltet. Fehlt `STRIPE_PRICE_STARTER_ID`, bleiben ABO und PRO nutzbar und STARTER wird nicht freigeschaltet. `SUPABASE_SERVICE_ROLE_KEY` ist der lokale Service-Role-Schlüssel und wird nur vom Webhook-Route-Handler gelesen.
 
-In Produktion (sowohl `pvnavigator.de` als auch `speicher.pvnavigator.de`) zusätzlich:
+In Produktion (sowohl `pvnavigator.de` als auch `speichergrenze.pvnavigator.de`) zusätzlich:
 
 ```bash
 AUTH_COOKIE_DOMAIN=.pvnavigator.de
 ```
 
-`AUTH_COOKIE_DOMAIN` ist serverseitig. Der Browser-Client liest sie **nicht**. Er nutzt `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` falls gesetzt, sonst den Host (`pvnavigator.de` / `speicher.pvnavigator.de` → `.pvnavigator.de`).
+`AUTH_COOKIE_DOMAIN` ist serverseitig. Der Browser-Client liest sie **nicht**. Er nutzt `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` falls gesetzt, sonst den Host (`pvnavigator.de` / `speichergrenze.pvnavigator.de` → `.pvnavigator.de`).
 
 Optional — gleicher Wert wie `AUTH_COOKIE_DOMAIN`, damit Browser- und Server-Cookie-Domain identisch bleiben, ohne Host-Ableitung:
 
@@ -44,7 +44,7 @@ NEXT_PUBLIC_AUTH_COOKIE_DOMAIN=.pvnavigator.de
 
 **SpeicherGrenze (`apps/speicher-physik`) braucht dieselben `NEXT_PUBLIC_SUPABASE_URL` und `NEXT_PUBLIC_SUPABASE_ANON_KEY` wie der Hub**, plus `AUTH_COOKIE_DOMAIN`. Ohne diese Variablen im Vercel-Projekt `speicher-physik` bleibt der Header dauerhaft abgemeldet — auch wenn der Hub eine gültige Session hat. `NEXT_PUBLIC_*` Werte werden zur Build-Zeit eingebettet; nach dem Setzen der Variablen muss neu deployed werden.
 
-`NEXT_PUBLIC_SITE_URL` nur auf dem Hub auf `https://pvnavigator.de` setzen. Nicht auf SpeicherGrenze auf die eigene Origin setzen — Login-Links würden sonst auf `speicher.pvnavigator.de/anmelden` zeigen.
+`NEXT_PUBLIC_SITE_URL` nur auf dem Hub auf `https://pvnavigator.de` setzen. Nicht auf SpeicherGrenze auf die eigene Origin setzen — Login-Links würden sonst auf `speichergrenze.pvnavigator.de/anmelden` zeigen.
 
 Optional — für korrekte Links in Bestätigungs-E-Mails bei lokaler Entwicklung oder Staging (ohne diese Variable wird `https://pvnavigator.de` für `emailRedirectTo` verwendet):
 
@@ -65,7 +65,7 @@ Login von SpeicherGrenze nutzt `?next=speicher-calculate` (feste Ziel-URL). Beli
 | Subdomain | App |
 |-----------|-----|
 | `pvnavigator.de` (oder `www`) | pvnavigator-web (dieses App) |
-| `speicher.pvnavigator.de` | speicher-physik (SpeicherGrenze) |
+| `speichergrenze.pvnavigator.de` | speicher-physik (SpeicherGrenze) |
 | `speicher-wirtschaft.pvnavigator.de` | speicher-wirtschaft |
 | `pvshadow.pvnavigator.de` | pvshadow |
 

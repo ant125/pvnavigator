@@ -29,9 +29,9 @@ describe("homepage", () => {
     const sw = door(html, "speicherwert");
 
     expect(sg).toContain("„Welche Speichergröße ist für meine PV-Anlage sinnvoll?“");
-    expect(sg).toContain('href="https://speicher.pvnavigator.de"');
+    expect(sg).toContain('href="https://speichergrenze.pvnavigator.de"');
     expect(sg).toContain("SPEICHERGRENZE öffnen");
-    expect(sg).toContain("speicher.pvnavigator.de</span>");
+    expect(sg).toContain("speichergrenze.pvnavigator.de</span>");
 
     expect(sw).toContain("„Wie viel Geld kann ich mit einem Batteriespeicher sparen?“");
     expect(sw).toContain('href="https://speicherwert.pvnavigator.de"');
@@ -81,7 +81,7 @@ describe("homepage", () => {
   it("links the Methodik and the account", () => {
     const html = renderToStaticMarkup(<HomePage />);
     expect(hrefs(html)).toEqual(
-      expect.arrayContaining(["https://speicher.pvnavigator.de/methodik", "/konto"]),
+      expect.arrayContaining(["https://speichergrenze.pvnavigator.de/methodik", "/konto"]),
     );
   });
 

@@ -19,6 +19,19 @@ separate Vercel project inside this monorepo.
 The repository root also contains a `public/` directory. It belongs to an
 unrelated leftover Next.js skeleton and must never serve this project.
 
+### Domains
+
+`speichergrenze.pvnavigator.de` is the canonical domain of this project since
+2026-12-26 (assigned to Vercel project `speicher-physik`; DNS zone
+`pvnavigator.de` is on Vercel DNS, certificate `*.pvnavigator.de`). The former
+`speicher.pvnavigator.de` stays assigned to the same project and is configured
+as a permanent (308) redirect to the new host, with path and query preserved.
+The shared auth cookie domain `.pvnavigator.de` covers both hosts. The origin
+default lives in `@pv-auth/session` (`redirects.ts`), so the Hub and SPEICHERWERT
+pick the new host up with their next deployment; no environment variable names
+the SPEICHERGRENZE origin on Vercel (`NEXT_PUBLIC_SPEICHER_GRENZE_URL` is unset).
+Historic entries below keep the host that was valid at the time.
+
 From B11 (deployed 2026-12-15 with release `24c04b1`; migration
 `20261214120000` applied to production), the SPEICHERGRENZE server also needs `SUPABASE_SERVICE_ROLE_KEY` (server-only,
 Sensitive, never `NEXT_PUBLIC_*`) to write the Speicherwert source provenance

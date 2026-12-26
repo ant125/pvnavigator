@@ -7,7 +7,7 @@ documentation define the project state. Never present planned features as implem
 
 - **PVNAVIGATOR_** — engineering platform for analysing, modelling and planning PV systems
   and home energy systems.
-- **SpeicherGrenze** (`apps/speicher-physik`, speicher.pvnavigator.de) — scientifically grounded
+- **SpeicherGrenze** (`apps/speicher-physik`, speichergrenze.pvnavigator.de) — scientifically grounded
   tool that determines the physical limits of useful battery storage sizing.
 - User-visible brand spellings are exactly `PVNAVIGATOR_`, `SPEICHERGRENZE`, `SPEICHERWERT`,
   `RENDITEGUIDE`

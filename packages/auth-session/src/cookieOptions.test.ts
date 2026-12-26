@@ -63,6 +63,9 @@ describe("resolveAuthCookieDomain", () => {
     expect(resolveAuthCookieDomain("speicher.pvnavigator.de")).toBe(
       ".pvnavigator.de",
     );
+    expect(resolveAuthCookieDomain("speichergrenze.pvnavigator.de")).toBe(
+      ".pvnavigator.de",
+    );
     expect(resolveAuthCookieDomain("www.pvnavigator.de:443")).toBe(
       ".pvnavigator.de",
     );

@@ -25,7 +25,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const JOB = "33333333-3333-4333-8333-333333333333";
 const NEWEST_PRICING = "44444444-4444-4444-8444-000000000003";
 const SW = "https://speicherwert.pvnavigator.de";
-const SG = "https://speicher.pvnavigator.de";
+const SG = "https://speichergrenze.pvnavigator.de";
 const AUGSBURG = "Branderstraße 44, 86154 Augsburg";
 
 const row = (n: number, createdAt: string, over: Partial<CalculationListRow> = {}): CalculationListRow => ({

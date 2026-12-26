@@ -120,7 +120,7 @@ function readExplicitCookieDomain(): string | undefined {
 }
 
 /**
- * Parent-domain cookie for pvnavigator.de + speicher.pvnavigator.de.
+ * Parent-domain cookie for pvnavigator.de + speichergrenze.pvnavigator.de (and the legacy speicher.pvnavigator.de).
  * Localhost and preview hosts omit `domain` so cookies stay host-only.
  */
 export function resolveAuthCookieDomain(hostname?: string): string | undefined {

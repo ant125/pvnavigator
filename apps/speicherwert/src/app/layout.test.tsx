@@ -19,7 +19,7 @@ describe("page footer", () => {
     const html = renderToStaticMarkup(<RootLayout>INHALT</RootLayout>);
     const nav = html.slice(html.indexOf("<nav", html.indexOf("<footer")));
     expect([...nav.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map((match) => [match[2], match[1]])).toEqual([
-      ["Methodik", "https://speicher.pvnavigator.de/methodik"],
+      ["Methodik", "https://speichergrenze.pvnavigator.de/methodik"],
       ["Feedback geben", "https://pvnavigator.de/feedback"],
       ["Kontakt", "https://pvnavigator.de/kontakt"],
       ["Impressum", "https://pvnavigator.de/impressum"],

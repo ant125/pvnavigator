@@ -1947,8 +1947,8 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           <Text style={styles.pageHeaderMark}>SPEICHERGRENZE</Text>
         </View>
         <View fixed style={styles.footerRule} />
-        <Link fixed style={styles.footerLink} src="https://speicher.pvnavigator.de">
-          speicher.pvnavigator.de
+        <Link fixed style={styles.footerLink} src="https://speichergrenze.pvnavigator.de">
+          speichergrenze.pvnavigator.de
         </Link>
         <Text fixed style={styles.footerBrand}>
           PVNAVIGATOR_ · Digitale Analysewerkzeuge für Photovoltaik und Energiespeicher

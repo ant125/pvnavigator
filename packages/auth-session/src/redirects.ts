@@ -30,7 +30,7 @@ export function isPvNavigatorUuid(raw: unknown): raw is string {
 }
 
 const DEFAULT_HUB_ORIGIN = "https://pvnavigator.de";
-const DEFAULT_SPEICHER_ORIGIN = "https://speicher.pvnavigator.de";
+const DEFAULT_SPEICHER_ORIGIN = "https://speichergrenze.pvnavigator.de";
 const LOCAL_HUB_ORIGIN = "http://localhost:3000";
 const LOCAL_SPEICHER_ORIGIN = "http://localhost:3001";
 const DEFAULT_SPEICHERWERT_ORIGIN = "https://speicherwert.pvnavigator.de";
@@ -46,9 +46,15 @@ function originFromEnv(raw: string | undefined, fallback: string): string {
   }
 }
 
+/** Canonical host since 2026-12-26; `speicher.pvnavigator.de` is the legacy host (permanent redirect). */
 function isSpeicherGrenzeHost(hostname: string): boolean {
   const host = hostname.split(":")[0]?.toLowerCase() ?? "";
-  return host === "speicher.pvnavigator.de" || host.endsWith(".speicher.pvnavigator.de");
+  return (
+    host === "speichergrenze.pvnavigator.de" ||
+    host.endsWith(".speichergrenze.pvnavigator.de") ||
+    host === "speicher.pvnavigator.de" ||
+    host.endsWith(".speicher.pvnavigator.de")
+  );
 }
 
 function isSpeicherwertHost(hostname: string): boolean {
