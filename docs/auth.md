@@ -25,7 +25,7 @@ handoff, or a service-specific Auth project.
 |---|---|---|
 | `pvnavigator.de` | Hub (`apps/pvnavigator-web`) | Account, login, signup, logout, session writer |
 | `speicher.pvnavigator.de` | SpeicherGrenze (`apps/speicher-physik`) | Session reader; calculation requires an account |
-| `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (start page), `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation) and `next=speicherwert-evaluation:<calc>:<job>:<pricing>` (one saved evaluation), logout `returnTo=speicherwert` |
+| `speicherwert.pvnavigator.de` | Financial storage benefit (`apps/speicherwert`) | Session reader; login aliases `next=speicherwert` (public landing page `/`), `next=speicherwert-berechnung` (calculation workspace `/berechnung`), `next=speicherwert-calculation:<uuid>` (tariff entry of that calculation) and `next=speicherwert-evaluation:<calc>:<job>:<pricing>` (one saved evaluation), logout `returnTo=speicherwert` |
 
 ## Future services
 
@@ -73,6 +73,14 @@ Two aliases carry an id: `speicher-result:<uuid>` and
 the fixed prefix and builds the URL itself; anything else falls back to the
 default target. The id grants nothing: the target app reads the calculation
 through the user's own session (RLS).
+
+`speicherwert` and `speicherwert-berechnung` are fixed aliases without a
+parameter (since 2026-12-26). `speicherwert` leads to the SPEICHERWERT origin root, the
+public landing page; `speicherwert-berechnung` leads to `<origin>/berechnung`, the
+calculation workspace. The workspace start page and the header „Anmelden“ on `/berechnung`
+use the second one, so a visitor who signs in there does not land on the landing page and
+does not have to start again. Only the exact string is accepted: no suffix, path, query or
+host is read from it, and any other value falls back to the default target.
 
 `speicherwert-evaluation:<calc>:<job>:<pricing>` carries three UUIDs (source
 calculation, Speicherwert job, pricing) and leads to

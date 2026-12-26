@@ -26,6 +26,24 @@ record after each calculation and on the robustness continuation. Without it
 calculations still complete and save, but get no record, so Speicherwert
 asks for a new calculation (logged: `Calculation provenance not recorded`).
 
+### Temporary notice: scheduled PVGIS interruption (23 Dec 2026 – 3 Jan 2027)
+
+The European Commission (JRC) announced that PVGIS (web application and API)
+is unavailable from 23 December 2026 to 3 January 2027 inclusive, with
+resumption expected on 4 January 2027. While it lasts, `/calculate` of this
+project shows the planned-maintenance notice „Neue Berechnungen vorübergehend
+nicht verfügbar.“ instead of the form, also for signed-out visitors (they are
+not sent to sign-in first). The window lives in one place,
+`apps/speicher-physik/src/lib/pvgisInterruption.ts` (`startsAt` 2026-12-22T23:00Z,
+`endsAt` 2027-01-03T23:00Z, i.e. 4 January 2027 00:00 Europe/Berlin, end
+exclusive). It is evaluated on every request (`src/middleware.ts` and
+`calculate/layout.tsx`; the segment is `force-dynamic`, responses are
+`Cache-Control: private, no-store`), so the form returns after the end without a
+deployment. Saved calculations, results, PDFs, Methodik and SPEICHERWERT are
+not affected. If PVGIS stays down after the window, the regular explicit
+calculation error applies. After the window the notice, the helper and the
+middleware condition can be removed in a normal cleanup commit.
+
 ## Vercel project `speicherwert`
 
 Status (B11, 2026-12-16): release `24c04b1` is live with the calculation
@@ -92,6 +110,16 @@ On the **Hub** project, `NEXT_PUBLIC_SPEICHERWERT_URL` overrides where
   sign-in/sign-out needs the `speicherwert` alias in `@pv-auth/session`
   (`redirects.ts`) in the **deployed Hub** (production follows `main`).
   Live and verified by the owner with a real account (2026-12-15).
+- **Workspace alias (2026-12-26):** the sign-in links on `/berechnung` (button
+  „Anmelden und auswählen“ and the header „Anmelden“) use
+  `next=speicherwert-berechnung`, which resolves to
+  `https://speicherwert.pvnavigator.de/berechnung`. `next=speicherwert` stays
+  the landing page `/`. The alias lives in `@pv-auth/session` and is therefore
+  part of the **Hub** deployment (`main`). **Deploy the Hub first, then
+  SPEICHERWERT.** Until the Hub knows the alias, it falls back to
+  `/konto/berechnungen` for an unknown `next` (safe, but the visitor does not
+  return to SPEICHERWERT), so a SPEICHERWERT deployment ahead of the Hub only
+  loses the return for that interval.
 - **Sessions:** only `speicherwert.pvnavigator.de` receives the shared
   `.pvnavigator.de` cookie. Automatic `*.vercel.app` deployment URLs always
   show the signed-out state; there is deliberately no separate Preview
@@ -160,11 +188,13 @@ Not covered there (database-free): the real database round trip, the
 flag-on user flow and a worker crash on Vercel — these are checked with
 steps 1–5 above.
 
-The readiness check runs inside the deployment when the start page `/` is
-rendered (also while the flag is unset; nothing is shown, only logged) and on
+The readiness check runs inside the deployment when the calculation start page
+`/berechnung` is rendered (since 2026-12-26 the landing page owns `/`; also while
+the flag is unset; nothing is shown, only logged) and on
 every page render and API request of the calculation flow (cached per
 instance: 60 s when ready, 10 s when not). Step 4 is therefore read from the
-function log of a request to `/` before the flag is set. There is no separate
+function log of a request to `/berechnung` before the flag is set (`/` is the
+public landing page and runs no readiness check). There is no separate
 readiness route.
 
 ## Account reports: saved SPEICHERWERT evaluations in the Hub (live since 2026-12-22)
