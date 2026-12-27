@@ -416,3 +416,134 @@ export function reserveMaintenanceExample(reserveKwh: number): ReserveMaintenanc
     gridImportKwhPerYear: restoredStoredKwhPerYear / etaCh,
   };
 }
+
+// ——— Energiebilanz (Abschnitt 11, Abbildung 9) ———
+
+/** Inputs of the worked example "Energiebilanz eines Ladeintervalls". */
+export const ENERGY_BALANCE_EXAMPLE_INPUT = {
+  usableCapacityKwh: 10,
+  initialSocKwh: 0,
+  reserveKwh: 0,
+  pvKwh: 2,
+  loadKwh: 0.5,
+} as const;
+
+export type ChargeIntervalBalance = {
+  usableCapacityKwh: number;
+  pvKwh: number;
+  loadKwh: number;
+  /** E_Aux,i (kWh per 15-minute step; production auxiliary power). */
+  auxKwh: number;
+  /** E_sur,Aux,i = E_PV − E_Last − E_Aux */
+  surplusAfterAuxKwh: number;
+  /** E_Bat,ch,max,i = P_max · Δt */
+  maxChargePathKwh: number;
+  /** E_Bat,ch,i = min(E_sur,Aux, E_Bat,ch,max) (capacity room is not limiting here). */
+  chargePathKwh: number;
+  /** E_stored,i = E_Bat,ch,i · η_ch */
+  storedKwh: number;
+  /** E_loss,ch,i = E_Bat,ch,i − E_stored,i */
+  chargeLossKwh: number;
+  exportKwh: number;
+  importKwh: number;
+  /** Left side of the balance minus the sum of the destinations (must be 0). */
+  balanceResidualKwh: number;
+};
+
+/**
+ * One 15-minute charging interval with PV surplus: empty storage, no reserve,
+ * PV 2 kWh, household load 0.5 kWh. Derived only from the production
+ * constants; checked against `calculateBatterySimulation` in the tests.
+ */
+export function chargeIntervalBalance(
+  input: { usableCapacityKwh: number; pvKwh: number; loadKwh: number } = ENERGY_BALANCE_EXAMPLE_INPUT
+): ChargeIntervalBalance {
+  const { usableCapacityKwh, pvKwh, loadKwh } = input;
+  const { etaCh } = modelEfficiencies();
+  const auxKwh = auxiliaryModel().energyPerStepKwh;
+  const surplusAfterAuxKwh = pvKwh - loadKwh - auxKwh;
+  if (!(surplusAfterAuxKwh > 0)) {
+    throw new Error("chargeIntervalBalance: the example needs a PV surplus after load and auxiliary energy");
+  }
+  const maxChargePathKwh = maxEnergyPerStepKwh(usableCapacityKwh);
+  const roomChargePathKwh = usableCapacityKwh / etaCh; // empty storage, no reserve
+  const chargePathKwh = Math.min(surplusAfterAuxKwh, maxChargePathKwh, roomChargePathKwh);
+  const storedKwh = chargePathKwh * etaCh;
+  const chargeLossKwh = chargePathKwh - storedKwh;
+  const exportKwh = surplusAfterAuxKwh - chargePathKwh;
+  const importKwh = 0;
+  const balanceResidualKwh =
+    pvKwh + importKwh - (loadKwh + auxKwh + exportKwh + chargeLossKwh + storedKwh);
+  return {
+    usableCapacityKwh,
+    pvKwh,
+    loadKwh,
+    auxKwh,
+    surplusAfterAuxKwh,
+    maxChargePathKwh,
+    chargePathKwh,
+    storedKwh,
+    chargeLossKwh,
+    exportKwh,
+    importKwh,
+    balanceResidualKwh,
+  };
+}
+
+// ——— Äquivalente DC-Vollzyklen (Abschnitt 12, Abbildung 10) ———
+
+/** Interaction ranges of Abbildung 10 (freely chosen inputs, not simulated results). */
+export const DC_CYCLE_DEMO = {
+  capacityMinKwh: 3,
+  capacityMaxKwh: 30,
+  capacityStepKwh: 1,
+  capacityDefaultKwh: 10,
+  acMinKwh: 0,
+  acMaxKwh: 6000,
+  acStepKwh: 50,
+  acDefaultKwh: 2450,
+} as const;
+
+export type DcCycleEnergies = {
+  usableCapacityKwh: number;
+  /** E_entnommen: energy withdrawn from the internal store (kWh). */
+  internalKwh: number;
+  /** E_dis,DC = E_entnommen · η_chem,dis = E_dis,AC / η_Bat→AC (kWh). */
+  dcKwh: number;
+  /** E_dis,AC = E_dis,DC · η_Bat→AC = E_entnommen · η_dis (kWh). */
+  acKwh: number;
+  /** E_loss,Bat→AC = E_dis,DC − E_dis,AC (kWh). */
+  lossBatToAcKwh: number;
+  /** n_DC = E_dis,DC / C (per year when the energies are annual sums). */
+  dcCycles: number;
+};
+
+/** Internal withdrawal given: forward through the discharge chain. */
+export function dcCycleEnergiesFromInternal(usableCapacityKwh: number, internalKwh: number): DcCycleEnergies {
+  if (!(usableCapacityKwh > 0) || !Number.isFinite(usableCapacityKwh)) {
+    throw new Error("dcCycleEnergies: capacity must be > 0");
+  }
+  if (!Number.isFinite(internalKwh) || internalKwh < 0) {
+    throw new Error("dcCycleEnergies: energy must be ≥ 0");
+  }
+  const { etaChemDis, etaBatToAc } = modelEfficiencies();
+  const dcKwh = internalKwh * etaChemDis;
+  const acKwh = dcKwh * etaBatToAc;
+  return {
+    usableCapacityKwh,
+    internalKwh,
+    dcKwh,
+    acKwh,
+    lossBatToAcKwh: dcKwh - acKwh,
+    dcCycles: dcKwh / usableCapacityKwh,
+  };
+}
+
+/** AC discharge given (the quantity reported by the model): backwards through the chain. */
+export function dcCycleEnergiesFromAc(usableCapacityKwh: number, acKwh: number): DcCycleEnergies {
+  if (!Number.isFinite(acKwh) || acKwh < 0) {
+    throw new Error("dcCycleEnergies: energy must be ≥ 0");
+  }
+  const { etaDis } = modelEfficiencies();
+  return dcCycleEnergiesFromInternal(usableCapacityKwh, acKwh / etaDis);
+}

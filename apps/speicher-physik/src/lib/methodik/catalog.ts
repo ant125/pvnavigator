@@ -83,7 +83,7 @@ export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
     navTitle: "Physikalisches Speichermodell",
     summary:
       "Zeitaufgelöste Simulation von Batteriespeichern in PV-Haushaltssystemen unter Berücksichtigung von Energieflüssen, Umwandlungsverlusten, Leistungsgrenzen und Betriebsstrategien.",
-    version: "1.2",
+    version: "1.3",
     publishedAt: "2026-12-27",
     updatedAt: "2026-12-27",
     status: "aktuell",

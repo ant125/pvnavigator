@@ -15,6 +15,8 @@ import {
 } from "@/components/methodik/MethodikCallouts";
 import { MethodikCite } from "@/components/methodik/MethodikCite";
 import { MethodikConversionChainFigure } from "@/components/methodik/MethodikConversionChainFigure";
+import { MethodikDcCycleDemo } from "@/components/methodik/MethodikDcCycleDemo";
+import { MethodikEnergyBalanceSankey } from "@/components/methodik/MethodikEnergyBalanceSankey";
 import { MethodikEnergyFlowFigure } from "@/components/methodik/MethodikEnergyFlowFigure";
 import { MethodikMath } from "@/components/methodik/MethodikMath";
 import { MethodikMetricCards } from "@/components/methodik/MethodikMetricCards";
@@ -34,8 +36,13 @@ import { MethodikTimeStepEnergyDemo } from "@/components/methodik/MethodikTimeSt
 import type { MethodikArticleMeta } from "@/lib/methodik/catalog";
 import { slugifyHeading } from "@/lib/methodik/headings";
 import {
+  DC_CYCLE_DEMO,
+  ENERGY_BALANCE_EXAMPLE_INPUT,
   ORTH_STANDBY_MEASUREMENTS,
   auxiliaryModel,
+  chargeIntervalBalance,
+  dcCycleEnergiesFromAc,
+  dcCycleEnergiesFromInternal,
   maxEnergyPerStepKwh,
   maxPowerKw,
   modelEfficiencies,
@@ -58,7 +65,7 @@ import {
 } from "@/lib/methodik/timeStepEnergy";
 
 /**
- * "Physikalisches Speichermodell" (Abschnitte 01–10 und Quellen).
+ * "Physikalisches Speichermodell" (Abschnitte 01–12 und Quellen).
  * Die Abschnittsplanung steht in `lib/methodik/speichermodellRoadmap.ts`.
  * Der deutsche Text stammt vom Projekteigner; Zahlen in Formeln, Kennzahlen
  * und Modellstand kommen aus den Produktionskonstanten.
@@ -133,6 +140,12 @@ export function PhysikalischesSpeichermodellArticle({
   const reserveExamples = RESERVE_EXAMPLE_KWH.map(reserveMaintenanceExample);
   const reserveExampleMain = reserveMaintenanceExample(2);
   const dt = texNumberDe(scope.timeStepHours, 2);
+  // Section 11 (Abbildung 9) and section 12 (Abbildung 10): production constants only.
+  const balanceExample = chargeIntervalBalance();
+  const exampleChargePowerKw = maxPowerKw(balanceExample.usableCapacityKwh);
+  const kwh5 = (value: number) => `${formatDeNumber(value, 5)} kWh`;
+  const dcExample = dcCycleEnergiesFromAc(DC_CYCLE_DEMO.capacityDefaultKwh, DC_CYCLE_DEMO.acDefaultKwh);
+  const dcFullWithdrawal = dcCycleEnergiesFromInternal(10, 10);
   const power = timeStepEnergyPowerOptionsKw();
   const equations = power.map((kw) => (
     <MethodikMath
@@ -1813,6 +1826,20 @@ export function PhysikalischesSpeichermodellArticle({
               Modellannahme von SPEICHERGRENZE.
             </MethodikP>
           </MethodikAssumptionBox>
+          <MethodikP>
+            Weniger nennt für Lithium-Ionen-Batterien unter Verweis auf eine
+            frühere Veröffentlichung eine Selbstentladung in der
+            Größenordnung von 1&nbsp;% pro Monat. In seinem Simulationsmodell
+            wird sie jedoch vernachlässigt.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerSelbstentladung}
+              note="S. 29"
+            />{" "}
+            SPEICHERGRENZE berücksichtigt die Selbstentladung dagegen
+            ausdrücklich als zeitabhängigen Verlust des gespeicherten
+            Energieinhalts.
+          </MethodikP>
         </MethodikSubSection>
 
         <MethodikSubSection title="Umrechnung auf einzelne Simulationsintervalle">
@@ -2434,7 +2461,12 @@ export function PhysikalischesSpeichermodellArticle({
             Die Untersuchung von Orth et al. (2022) liefert den fachlichen
             Kontext zur zusätzlichen Reservekapazität, jedoch keine
             unmittelbare wissenschaftliche Herleitung unseres konkreten
-            Ladealgorithmus oder der angebotenen Reservegrößen.
+            Ladealgorithmus oder der angebotenen Reservegrößen.{" "}
+            <MethodikCite
+              n={13}
+              citeId={CITE.orthReserveAbgrenzung}
+              note="S. 17"
+            />
           </MethodikP>
           <MethodikP>
             Die Definitionen stehen in der Technischen Referenz:{" "}
@@ -2448,6 +2480,945 @@ export function PhysikalischesSpeichermodellArticle({
             und{" "}
             <DocLink href="/methodik/referenz#f-09-3">
               F-09.3 – Empfohlene Anfangskapazität
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 11 ——— */}
+      <MethodikSection kicker="11" title="Energiebilanz">
+        <MethodikSubSection title="Grundlagen der energetischen Bilanzierung">
+          <MethodikP>
+            Die energetische Modellierung eines PV-Batteriesystems erfordert
+            eine konsistente Bilanzierung sämtlicher zugeführter, abgegebener,
+            gespeicherter und umgewandelter Energiemengen.
+          </MethodikP>
+          <MethodikP>
+            Die Beschreibung der Batterie über ihren gespeicherten
+            Energieinhalt sowie die getrennte Betrachtung von PV-Erzeugung,
+            Direktverbrauch, Batterieentladung und Netzflüssen entsprechen dem
+            grundlegenden energetischen Modellierungsansatz nach Weniger.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerBilanzierung}
+              note="S. 29–31, Gl. 3.10–3.11 und 4.1–4.6"
+            />
+          </MethodikP>
+          <MethodikP>
+            SPEICHERGRENZE erweitert diesen Ansatz um eine separate
+            Bilanzierung des Hilfsenergiebedarfs, der Selbstentladung und der
+            automatischen Reservenerhaltung.
+          </MethodikP>
+          <MethodikP>
+            Innerhalb des Berechnungsmodells werden zwei energetische
+            Betrachtungsebenen unterschieden:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "die AC-äquivalente Bilanz der elektrischen Energieflüsse;",
+              "die interne Energiebilanz des Batteriespeichers.",
+            ]}
+          />
+          <MethodikP>
+            Durch die Verknüpfung beider Betrachtungsebenen lässt sich die
+            vollständige energetische Systembilanz bestimmen.
+          </MethodikP>
+          <MethodikAssumptionBox title="Eigene Implementierung">
+            <MethodikP>
+              Die erweiterten Energiebilanzgleichungen dieses Abschnitts und
+              die darauf aufbauenden Rechenbeispiele sind die eigene
+              Implementierung und die eigenen Rechnungen von SPEICHERGRENZE
+              (Batteriemodell {BATTERY_MODEL_VERSION}). Aus der Literatur
+              stammt das energetische Modellierungsprinzip.
+            </MethodikP>
+          </MethodikAssumptionBox>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="AC-äquivalente Energiebilanz">
+          <MethodikP>Für jedes Simulationsintervall gilt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}+E_{\mathrm{Bat,dis,AC},i}=E_{\mathrm{Last},i}+E_{\mathrm{Aux},i}+E_{\mathrm{Bat,ch},i}+E_{\mathrm{Netz,Ein},i}`}
+          />
+          <MethodikTable
+            columns={[
+              { key: "size", header: "Energiegröße" },
+              { key: "meaning", header: "Bedeutung" },
+            ]}
+            rows={[
+              [
+                <MethodikMath key="pv" math={String.raw`E_{\mathrm{PV}}`} />,
+                "Modellierte PV-Erzeugung",
+              ],
+              [
+                <MethodikMath key="netz" math={String.raw`E_{\mathrm{Netz,Bezug}}`} />,
+                "Gesamter Netzbezug",
+              ],
+              [
+                <MethodikMath key="dis" math={String.raw`E_{\mathrm{Bat,dis,AC}}`} />,
+                "AC-seitig abgegebene Batterieenergie",
+              ],
+              [
+                <MethodikMath key="last" math={String.raw`E_{\mathrm{Last}}`} />,
+                "Energiebedarf der betrachteten Verbraucher",
+              ],
+              [
+                <MethodikMath key="aux" math={String.raw`E_{\mathrm{Aux}}`} />,
+                "Elektrischer Hilfsenergiebedarf",
+              ],
+              [
+                <MethodikMath key="ch" math={String.raw`E_{\mathrm{Bat,ch}}`} />,
+                "Gesamte Energie am Eingang des Batterieladepfades",
+              ],
+              [
+                <MethodikMath key="ein" math={String.raw`E_{\mathrm{Netz,Ein}}`} />,
+                "Netzeinspeisung",
+              ],
+            ]}
+          />
+          <MethodikP>Sämtliche Energiegrößen werden in kWh angegeben.</MethodikP>
+          <MethodikP>
+            Die Energie am Eingang des Batterieladepfades umfasst sowohl die
+            reguläre PV-Batterieladung als auch die gegebenenfalls erforderliche
+            Reservenerhaltung aus PV-Überschüssen und Netzstrom.
+          </MethodikP>
+          <MethodikP>
+            Die AC-seitige Batterieentladung umfasst die Energie zur
+            Versorgung der betrachteten Verbraucher sowie den aus der Batterie
+            gedeckten Anteil des Hilfsenergiebedarfs.
+          </MethodikP>
+          <MethodikP>
+            Die internen Umwandlungsverluste werden innerhalb dieser
+            AC-bezogenen Bilanz nicht zusätzlich angesetzt. Sie sind bereits in
+            der Beziehung zwischen Ladeenergie, Entladeenergie und internem
+            Energieinhalt enthalten.
+          </MethodikP>
+          <MethodikP>
+            Bei der vollständigen Bilanz des Wohngebäudes wird auch die
+            modellierte Fahrzeugladung am Wohnort berücksichtigt. Erfolgt die
+            PV-Überschussladung des Elektroautos nach dem stationären
+            Speicherbetrieb, werden die entsprechenden Energieflüsse aus dem
+            verbleibenden PV-Überschuss und dem ergänzenden Netzbezug
+            bilanziert.
+          </MethodikP>
+          <MethodikP>
+            Die Fahrzeugladung darf dabei nicht mehrfach als Energiebedarf oder
+            PV-Verbrauch berücksichtigt werden.
+          </MethodikP>
+          <MethodikP>
+            Eine ausführliche Beschreibung der unterschiedlichen
+            Fahrzeugladestrategien findet sich im Dokument „
+            <DocLink href="/methodik/elektroauto-ladeprofil">
+              Elektroauto-Ladeprofil
+            </DocLink>
+            “.
+          </MethodikP>
+          <MethodikP>
+            Die Definition steht in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-03-1">
+              F-03.1 – Systemgrenze
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Aufteilung des Netzbezugs">
+          <MethodikP>
+            Der gesamte Netzbezug setzt sich aus drei getrennt bilanzierten
+            Energieanteilen zusammen:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Netz,gesamt}}=E_{\mathrm{Netz,Last}}+E_{\mathrm{Netz,Aux}}+E_{\mathrm{Netz,Res}}`}
+          />
+          <MethodikP>
+            Der Netzbezug der betrachteten Verbraucher umfasst den
+            Haushaltsstrombedarf sowie gegebenenfalls die Wärmepumpe und die
+            Fahrzeugladung am Wohnort.
+          </MethodikP>
+          <MethodikP>
+            Der Netzbezug zur Versorgung des Speichersystems und der Netzbezug
+            zur Erhaltung der Notstromreserve werden separat erfasst.
+          </MethodikP>
+          <MethodikP>
+            Diese Unterscheidung ist insbesondere für die Interpretation der
+            energetischen Kennzahlen und die wirtschaftliche Bewertung von
+            Bedeutung.
+          </MethodikP>
+          <MethodikP>
+            Der Netzbezug der betrachteten Verbraucher ist nicht zwangsläufig
+            mit dem gesamten Netzbezug am modellierten Netzanschlusspunkt
+            identisch.
+          </MethodikP>
+          <MethodikP>
+            SPEICHERWERT berücksichtigt den gesamten Netzbezug bei der
+            wirtschaftlichen Bewertung.
+          </MethodikP>
+          <MethodikP>
+            Die Definition steht in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-03-2">
+              F-03.2 – Aufteilung des Netzbezugs
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Interne Energiebilanz des Batteriespeichers">
+          <MethodikP>
+            Der Batteriespeicher wird durch seinen zeitabhängigen internen
+            Energieinhalt beschrieben.
+          </MethodikP>
+          <MethodikP>Für jedes Simulationsintervall ergibt sich:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{SOC},i+1}=E_{\mathrm{SOC},i}+E_{\mathrm{stored},i}-E_{\mathrm{entnommen},i}-E_{\mathrm{SD},i}`}
+          />
+          <MethodikP>Dabei bezeichnet:</MethodikP>
+          <SymbolList
+            items={[
+              {
+                key: "soc",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{SOC},i}`} /> den
+                    internen Energieinhalt zu Beginn des Zeitschritts;
+                  </>
+                ),
+              },
+              {
+                key: "soc1",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{SOC},i+1}`} /> den
+                    internen Energieinhalt am Ende des Zeitschritts;
+                  </>
+                ),
+              },
+              {
+                key: "stored",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{stored},i}`} /> die
+                    gesamte intern gespeicherte Ladeenergie einschließlich der
+                    Reservenerhaltung;
+                  </>
+                ),
+              },
+              {
+                key: "entn",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{entnommen},i}`} />{" "}
+                    die gesamte intern entnommene Energie;
+                  </>
+                ),
+              },
+              {
+                key: "sd",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{SD},i}`} /> den
+                    Selbstentladungsverlust.
+                  </>
+                ),
+              },
+            ]}
+          />
+          <MethodikP>
+            Die intern gespeicherte Energie ergibt sich aus der gesamten
+            zugeführten Ladeenergie unter Berücksichtigung des
+            Ladewirkungsgrads:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{stored},i}=E_{\mathrm{Bat,ch},i}\,\eta_{\mathrm{ch}}`}
+          />
+          <MethodikP>
+            Die intern entnommene Energie ergibt sich aus der abgegebenen
+            AC-seitigen Entladeenergie:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{entnommen},i}=\frac{E_{\mathrm{Bat,dis,AC},i}}{\eta_{\mathrm{dis}}}`}
+          />
+          <MethodikP>
+            Die Änderung des gespeicherten Energieinhalts kann sowohl positiv
+            als auch negativ sein.
+          </MethodikP>
+          <MethodikP>
+            Die gespeicherte Energie wird weder durch die Festlegung einer
+            Entladegrenze noch durch die Reservenerhaltung ohne entsprechende
+            Energiezufuhr erhöht.
+          </MethodikP>
+          <MethodikP>
+            Die Definitionen stehen in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-07-1">
+              F-07.1 – Fortschreibung des Ladezustands
+            </DocLink>{" "}
+            und{" "}
+            <DocLink href="/methodik/referenz#f-07-2">
+              F-07.2 – Selbstentladung
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Vollständige energetische Systembilanz">
+          <MethodikP>
+            Die gesamte Verlustenergie des Batteriespeichers ergibt sich aus
+            den Ladeverlusten, den Entladeverlusten und der Selbstentladung:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Verlust,Bat},i}=E_{\mathrm{loss,ch},i}+E_{\mathrm{loss,dis},i}+E_{\mathrm{SD},i}`}
+          />
+          <MethodikP>
+            Der elektrische Hilfsenergiebedarf wird getrennt von diesen
+            Verlustgrößen bilanziert.
+          </MethodikP>
+          <MethodikP>
+            Durch die Verknüpfung der AC-äquivalenten Energiebilanz mit der
+            internen Speicherenergiebilanz ergibt sich:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}=E_{\mathrm{Last},i}+E_{\mathrm{Aux},i}+E_{\mathrm{Netz,Ein},i}+E_{\mathrm{Verlust,Bat},i}+\Delta E_{\mathrm{SOC},i}`}
+          />
+          <MethodikP>mit</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\Delta E_{\mathrm{SOC},i}=E_{\mathrm{SOC},i+1}-E_{\mathrm{SOC},i}`}
+          />
+          <MethodikP>
+            Diese Gleichung umfasst die Energiezufuhr, die Versorgung
+            elektrischer Verbraucher, den Hilfsenergiebedarf, die
+            Netzeinspeisung, die Batterieverluste und die Änderung des
+            gespeicherten Energieinhalts.
+          </MethodikP>
+          <MethodikP>
+            Die Batterie erscheint innerhalb dieser vollständigen Systembilanz
+            nicht als zusätzliche Energiequelle. Sie verschiebt Energie
+            zeitlich und verursacht dabei modellierte Verluste.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Rechenbeispiel — Energiebilanz eines Ladeintervalls">
+          <MethodikP>
+            Betrachtet wird ein einzelnes 15-Minuten-Intervall mit folgenden
+            Ausgangsbedingungen:
+          </MethodikP>
+          <MethodikList
+            items={[
+              `Nutzbare Speicherkapazität: ${formatDeNumber(balanceExample.usableCapacityKwh, 0)} kWh`,
+              `Anfänglicher Energieinhalt: ${formatDeNumber(ENERGY_BALANCE_EXAMPLE_INPUT.initialSocKwh, 0)} kWh`,
+              "Notstromreserve: deaktiviert",
+              `PV-Erzeugung: ${formatDeNumber(balanceExample.pvKwh, 0)} kWh`,
+              `Elektrischer Energiebedarf der Verbraucher: ${formatDeNumber(balanceExample.loadKwh, 1)} kWh`,
+              `Hilfsenergiebedarf: ${formatDeNumber(balanceExample.auxKwh, 5)} kWh`,
+              `Maximale Ladeleistung: ${formatDeNumber(exampleChargePowerKw, 0)} kW`,
+              `Ladewirkungsgrad: ${formatDeNumber(eff.etaCh * 100, 2)} %`,
+            ]}
+          />
+          <MethodikP>
+            Der Batteriespeicher ist zu Beginn des Intervalls leer. Daher
+            entsteht in diesem Intervall vor der Ladung kein
+            Selbstentladungsverlust.
+          </MethodikP>
+          <MethodikP>
+            Das maximal verfügbare Ladeenergiebudget beträgt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Bat,ch,max}}=${texNumberDe(exampleChargePowerKw, 0)}\cdot${dt}=${texNumberDe(balanceExample.maxChargePathKwh, 2)}\,\mathrm{kWh}`}
+          />
+          <MethodikP>
+            Nach der Versorgung der Verbraucher und des Hilfsenergiebedarfs
+            verbleibt ein PV-Überschuss von:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{sur,Aux}}=${texNumberDe(balanceExample.pvKwh, 0)}-${texNumberDe(balanceExample.loadKwh, 1)}-${texNumberDe(balanceExample.auxKwh, 5)}=${texNumberDe(balanceExample.surplusAfterAuxKwh, 5)}\,\mathrm{kWh}`}
+          />
+          <MethodikP>
+            Die Batterieladung wird daher durch die verfügbare Ladeleistung
+            begrenzt.
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "size", header: "Energiegröße" },
+              { key: "result", header: "Ergebnis", numeric: true },
+            ]}
+            rows={[
+              ["PV-Erzeugung", kwh5(balanceExample.pvKwh)],
+              ["Versorgung der Verbraucher", kwh5(balanceExample.loadKwh)],
+              ["Hilfsenergiebedarf", kwh5(balanceExample.auxKwh)],
+              ["Energie am Ladepfad", kwh5(balanceExample.chargePathKwh)],
+              ["Intern gespeicherte Energie", kwh5(balanceExample.storedKwh)],
+              ["Ladeverluste", kwh5(balanceExample.chargeLossKwh)],
+              ["Netzeinspeisung", kwh5(balanceExample.exportKwh)],
+              ["Netzbezug", kwh5(balanceExample.importKwh)],
+            ]}
+          />
+          <MethodikP>Für die vollständige Systembilanz gilt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`${texNumberDe(balanceExample.pvKwh, 0)}=${texNumberDe(balanceExample.loadKwh, 1)}+${texNumberDe(balanceExample.auxKwh, 5)}+${texNumberDe(balanceExample.exportKwh, 5)}+${texNumberDe(balanceExample.chargeLossKwh, 5)}+${texNumberDe(balanceExample.storedKwh, 5)}`}
+          />
+          <MethodikP>
+            Sämtliche Energiemengen sind damit innerhalb der definierten
+            Systemgrenze vollständig bilanziert.
+          </MethodikP>
+
+          <MethodikEnergyBalanceSankey
+            label="Abbildung 9 – Vollständige Energiebilanz eines Ladeintervalls"
+            caption="Vollständige energetische Bilanz eines beispielhaften 15-Minuten-Intervalls. Eigene Modellrechnung nach Batteriemodell 1.3.1."
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Bilanzierung eines vollständigen Modelljahres">
+          <MethodikP>
+            Für ein Modelljahr werden die Energieflüsse sämtlicher Zeitschritte
+            aufsummiert.
+          </MethodikP>
+          <MethodikP>
+            Dabei ergibt sich die gesamte Änderung des internen Energieinhalts
+            aus der Differenz zwischen dem Endenergieinhalt und dem
+            Anfangsenergieinhalt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\Delta E_{\mathrm{SOC},y}=E_{\mathrm{SOC,Ende},y}-E_{\mathrm{SOC,Anfang},y}`}
+          />
+          <MethodikP>Die jährliche Systembilanz lautet:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{PV},y}+E_{\mathrm{Netz,Bezug},y}=E_{\mathrm{Last},y}+E_{\mathrm{Aux},y}+E_{\mathrm{Netz,Ein},y}+E_{\mathrm{Verlust,Bat},y}+\Delta E_{\mathrm{SOC},y}`}
+          />
+          <MethodikP>
+            Der Energieinhalt des Batteriespeichers am Anfang und am Ende eines
+            Modelljahres muss nicht identisch sein.
+          </MethodikP>
+          <MethodikP>
+            Die Differenz wird deshalb ausdrücklich berücksichtigt und nicht
+            als zusätzlicher Energieverlust interpretiert.
+          </MethodikP>
+          <MethodikP>
+            Bei aktivierter Notstromreserve ist die anfänglich bereits gefüllte
+            Reserve eine definierte Simulationsrandbedingung. Die zur
+            Herstellung dieses Anfangszustands erforderliche Ladeenergie wird
+            nicht als Netzbezug des Modelljahres erfasst.
+          </MethodikP>
+          <MethodikP>
+            Die einzelnen historischen Wetterjahre werden unabhängig
+            voneinander bilanziert.
+          </MethodikP>
+          <MethodikP>
+            Die arithmetischen Mittelwerte jährlicher Energiegrößen werden aus
+            den {scope.weatherYears} Wetterjahressimulationen bestimmt.
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\overline{E}=\frac{1}{${scope.weatherYears}}\sum_{y=${scope.firstWeatherYear}}^{${scope.lastWeatherYear}}E_y`}
+          />
+          <MethodikP>
+            Da die Energiebilanz linear ist, bleibt sie auch bei der
+            Mittelwertbildung über die Wetterjahre erhalten.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung energetischer Kennzahlen">
+          <MethodikP>
+            Eine vollständige Energiebilanz ist nicht mit der Berechnung des
+            nutzbaren Eigenverbrauchs gleichzusetzen.
+          </MethodikP>
+          <MethodikP>
+            SPEICHERGRENZE berücksichtigt als nutzbaren Eigenverbrauch die
+            PV-Energie, die den betrachteten elektrischen Verbrauchern
+            unmittelbar oder nach Zwischenspeicherung zur Verfügung gestellt
+            wird.
+          </MethodikP>
+          <MethodikP>
+            Die bloße Zuführung von PV-Energie zum Ladepfad entspricht deshalb
+            nicht automatisch nutzbarem Eigenverbrauch in gleicher Höhe.
+          </MethodikP>
+          <MethodikP>
+            Weniger verwendet für den Eigenverbrauchsanteil eine Definition auf
+            Basis der direkt genutzten PV-Energie und der Energie zur
+            Batterieladung.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerEigenverbrauchsanteil}
+              note="S. 30, Gl. 4.2"
+            />
+          </MethodikP>
+          <MethodikP>
+            SPEICHERGRENZE verwendet dagegen eine verbraucherbezogene
+            Definition.
+          </MethodikP>
+          <MethodikP>
+            Umwandlungsverluste, Selbstentladungsverluste und
+            Hilfsenergiebedarf werden dem nutzbaren Eigenverbrauch der
+            betrachteten Verbraucher nicht zugerechnet.
+          </MethodikP>
+          <MethodikP>
+            Auch der zur Reservenerhaltung bezogene Netzstrom wird nicht als
+            PV-Eigenverbrauch bilanziert.
+          </MethodikP>
+          <MethodikP>
+            Bei der Interpretation und beim Vergleich energetischer Kennzahlen
+            sind daher die jeweils verwendeten Bilanzierungsgrenzen zu
+            berücksichtigen.
+          </MethodikP>
+          <MethodikP>
+            Die Definitionen stehen in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#eigenverbrauch-mit-speicher">
+              Eigenverbrauch mit Speicher
+            </DocLink>
+            ,{" "}
+            <DocLink href="/methodik/referenz#eigenverbrauchsquote">
+              Eigenverbrauchsquote
+            </DocLink>{" "}
+            und{" "}
+            <DocLink href="/methodik/referenz#autarkiegrad">
+              Autarkiegrad
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Numerische Überprüfung der Energiebilanz">
+          <MethodikP>
+            Die vollständige Energiebilanz bildet eine zentrale
+            Prüfmöglichkeit für die mathematische Konsistenz des
+            Simulationsmodells.
+          </MethodikP>
+          <MethodikP>
+            Dazu werden die zugeführten und bilanzierten Energiemengen auf
+            Ebene einzelner Zeitschritte und vollständiger Modelljahre
+            miteinander verglichen.
+          </MethodikP>
+          <MethodikP>
+            Bei mathematisch konsistenter Bilanzierung muss die Differenz bis
+            auf numerische Rundungsabweichungen null ergeben.
+          </MethodikP>
+          <MethodikP>
+            Eine geschlossene Energiebilanz weist die rechnerische Konsistenz
+            der modellierten Energieflüsse nach. Sie stellt für sich allein
+            jedoch keinen Nachweis der Übereinstimmung mit dem Betriebsverhalten
+            eines realen Batteriesystems dar.
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse der eigenen numerischen Untersuchungen werden in
+            Abschnitt 13 dargestellt.
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 12 ——— */}
+      <MethodikSection kicker="12" title="Äquivalente DC-Vollzyklen">
+        <MethodikSubSection title="Energetische Beschreibung der Speicherauslastung">
+          <MethodikP>
+            Die Anzahl einzelner Lade- und Entladevorgänge ist für die
+            energetische Bewertung eines Batteriespeichers nur eingeschränkt
+            aussagekräftig.
+          </MethodikP>
+          <MethodikP>
+            Ein Speicher kann innerhalb eines Tages mehrfach teilweise geladen
+            und entladen werden, ohne dabei seine gesamte nutzbare Kapazität zu
+            durchlaufen.
+          </MethodikP>
+          <MethodikP>
+            Zur Beschreibung der energetischen Auslastung wird deshalb die
+            abgegebene Batterieenergie auf eine definierte Speicherkapazität
+            bezogen.
+          </MethodikP>
+          <MethodikP>
+            Mehrere Teilentladungen können zusammen einem äquivalenten
+            Vollzyklus entsprechen.
+          </MethodikP>
+          <MethodikP>
+            Die in SPEICHERGRENZE verwendete Definition basiert auf dem Ansatz
+            von Weniger, bei dem die jährlich DC-seitig abgegebene
+            Batterieenergie durch die nutzbare Speicherkapazität dividiert
+            wird.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerZyklenAuslastung}
+              note="S. 31, Gl. 4.9"
+            />
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Wissenschaftliche Definition nach Weniger">
+          <MethodikP>
+            Weniger beschreibt die jährliche Zyklenzahl durch folgende
+            Beziehung:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_a=\frac{E_{\mathrm{BE,DC}}}{E_{\mathrm{NB}}}=\frac{E_{\mathrm{BE}}}{E_{\mathrm{NB}}\,\eta_{\mathrm{BWR}}}`}
+          />
+          <MethodikP>
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerZyklenDefinition}
+              note="S. 31, Gl. 4.9"
+            />
+          </MethodikP>
+          <MethodikP>Dabei bezeichnet:</MethodikP>
+          <SymbolList
+            items={[
+              {
+                key: "bedc",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{BE,DC}}`} /> die
+                    jährlich DC-seitig abgegebene Batterieenergie;
+                  </>
+                ),
+              },
+              {
+                key: "nb",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{NB}}`} /> die
+                    nutzbare Speicherkapazität;
+                  </>
+                ),
+              },
+              {
+                key: "be",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{BE}}`} /> die
+                    jährlich AC-seitig abgegebene Batterieenergie;
+                  </>
+                ),
+              },
+              {
+                key: "bwr",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`\eta_{\mathrm{BWR}}`} /> den
+                    Wirkungsgrad des Batterie-Wechselrichters;
+                  </>
+                ),
+              },
+              {
+                key: "na",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`n_a`} /> die jährliche
+                    äquivalente Zyklenzahl.
+                  </>
+                ),
+              },
+            ]}
+          />
+          <MethodikP>
+            Die Berechnung basiert somit auf der energetischen Entladung des
+            Batteriespeichers und nicht auf dem Zählen einzelner Ladevorgänge.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Umsetzung in SPEICHERGRENZE">
+          <MethodikP>
+            Innerhalb des Batteriemodells werden drei unterschiedliche
+            Energiegrößen des Entladepfades unterschieden:
+          </MethodikP>
+          <OrderedList
+            items={[
+              "Der intern aus dem Speicher entnommene Energieinhalt.",
+              "Die DC-seitig abgegebene Batterieenergie nach Berücksichtigung der internen Entladeverluste.",
+              "Die AC-seitig verfügbare Energie nach Berücksichtigung der Umwandlungsverluste.",
+            ]}
+          />
+          <MethodikP>Für den DC-seitigen Energieanteil gilt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,DC},i}=E_{\mathrm{entnommen},i}\,\eta_{\mathrm{chem,dis}}`}
+          />
+          <MethodikP>Die AC-seitige Entladeenergie ergibt sich aus:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,AC},i}=E_{\mathrm{dis,DC},i}\,\eta_{\mathrm{Bat\rightarrow AC}}`}
+          />
+          <MethodikP>Daraus folgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,DC},i}=E_{\mathrm{dis,AC},i}+E_{\mathrm{loss,Bat\rightarrow AC},i}`}
+          />
+          <MethodikP>
+            Bei einem konstanten Umwandlungswirkungsgrad von{" "}
+            {effPct(eff.etaBatToAc)} gilt entsprechend:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,DC},i}=\frac{E_{\mathrm{dis,AC},i}}{${texNumberDe(eff.etaBatToAc, 2)}}`}
+          />
+          <MethodikP>
+            Der interne Entladewirkungsgrad von {effPct(eff.etaChemDis)}{" "}
+            beeinflusst die Fortschreibung des gespeicherten Energieinhalts. Er
+            wird jedoch nicht zusätzlich zur Umrechnung der AC-seitigen in die
+            DC-seitige Entladeenergie verwendet.
+          </MethodikP>
+          <MethodikAssumptionBox title="Eigene Implementierung">
+            <MethodikP>
+              Die Aufteilung des Entladepfades in interne Entnahme, DC-seitige
+              und AC-seitige Energie sowie die Rechenbeispiele dieses Abschnitts
+              sind die eigene Implementierung und die eigenen Rechnungen von
+              SPEICHERGRENZE. Aus der Literatur stammt das Definitionsprinzip
+              der jährlichen Zyklenzahl.
+            </MethodikP>
+          </MethodikAssumptionBox>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Jährliche äquivalente DC-Vollzyklen">
+          <MethodikP>
+            Für ein vollständiges Modelljahr wird die gesamte DC-seitige
+            Entladeenergie aufsummiert:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,DC},y}=\sum_{i=1}^{${scope.stepsPerYear}}E_{\mathrm{dis,DC},i,y}`}
+          />
+          <MethodikP>
+            Die jährliche äquivalente DC-Zyklenzahl einer Speicherkapazität C
+            ergibt sich aus:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_{\mathrm{DC},y}(C)=\frac{E_{\mathrm{dis,DC},y}(C)}{C}`}
+          />
+          <MethodikP>
+            Dabei bezeichnet C die gesamte modellierte nutzbare
+            Speicherkapazität.
+          </MethodikP>
+          <MethodikP>
+            Die Kennzahl berücksichtigt die gesamte reguläre Batterieentladung,
+            einschließlich der aus dem Batteriespeicher bereitgestellten
+            Hilfsenergie.
+          </MethodikP>
+          <MethodikP>
+            Die zur Reservenerhaltung aufgenommene Ladeenergie stellt für sich
+            allein keine Batterieentladung dar und erzeugt deshalb keine
+            äquivalenten DC-Vollzyklen.
+          </MethodikP>
+          <MethodikP>
+            Auch die Selbstentladung wird nicht als DC-seitig abgegebene
+            Batterieenergie gezählt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Mittelwert über die historischen Wetterjahre">
+          <MethodikP>
+            Für die energetische Bewertung einer Speicherkapazität wird die
+            mittlere jährliche DC-seitige Entladeenergie aus den{" "}
+            {scope.weatherYears} Wetterjahressimulationen bestimmt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\overline{E_{\mathrm{dis,DC}}}(C)=\frac{1}{${scope.weatherYears}}\sum_{y=${scope.firstWeatherYear}}^{${scope.lastWeatherYear}}E_{\mathrm{dis,DC},y}(C)`}
+          />
+          <MethodikP>
+            Daraus ergibt sich die mittlere jährliche äquivalente
+            DC-Zyklenzahl:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_{\mathrm{DC}}(C)=\frac{\overline{E_{\mathrm{dis,DC}}}(C)}{C}`}
+          />
+          <MethodikP>
+            Da dieselbe nutzbare Speicherkapazität C innerhalb aller
+            betrachteten Wetterjahre einer Kapazitätsvariante verwendet wird,
+            gilt ebenfalls:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_{\mathrm{DC}}(C)=\frac{1}{${scope.weatherYears}}\sum_{y=${scope.firstWeatherYear}}^{${scope.lastWeatherYear}}n_{\mathrm{DC},y}(C)`}
+          />
+          <MethodikP>
+            Die Kennzahl beschreibt somit die mittlere jährliche energetische
+            Auslastung und nicht die Summe der Zyklen über {scope.weatherYears}{" "}
+            aufeinanderfolgende Betriebsjahre.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Rechenbeispiel — Berechnung der DC-Vollzyklen">
+          <MethodikP>
+            Für einen Batteriespeicher mit einer nutzbaren Kapazität von{" "}
+            {formatDeNumber(dcExample.usableCapacityKwh, 0)}&nbsp;kWh wird
+            beispielhaft eine mittlere jährliche AC-seitige Entladeenergie von{" "}
+            {formatDeNumber(dcExample.acKwh, 0)}&nbsp;kWh angenommen.
+          </MethodikP>
+          <MethodikP>
+            Die zugehörige DC-seitige Entladeenergie beträgt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\overline{E_{\mathrm{dis,DC}}}=\frac{${texNumberDe(dcExample.acKwh, 0)}}{${texNumberDe(eff.etaBatToAc, 2)}}=${texNumberDe(dcExample.dcKwh, 0)}\,\mathrm{kWh/a}`}
+          />
+          <MethodikP>Daraus ergibt sich:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_{\mathrm{DC}}=\frac{${texNumberDe(dcExample.dcKwh, 0)}}{${texNumberDe(dcExample.usableCapacityKwh, 0)}}=${texNumberDe(dcExample.dcCycles, 0)}\,\mathrm{a^{-1}}`}
+          />
+          <MethodikTable
+            columns={[
+              { key: "size", header: "Energie- bzw. Bewertungsgröße" },
+              { key: "result", header: "Ergebnis", numeric: true },
+            ]}
+            rows={[
+              ["Nutzbare Speicherkapazität", `${formatDeNumber(dcExample.usableCapacityKwh, 0)} kWh`],
+              ["Intern entnommene Energie", `${formatDeNumber(dcExample.internalKwh, 2)} kWh/a`],
+              ["DC-seitige Entladeenergie", `${formatDeNumber(dcExample.dcKwh, 2)} kWh/a`],
+              ["AC-seitige Entladeenergie", `${formatDeNumber(dcExample.acKwh, 2)} kWh/a`],
+              ["Äquivalente DC-Vollzyklen", `${formatDeNumber(dcExample.dcCycles, 0)} pro Jahr`],
+            ]}
+          />
+          <MethodikP>
+            Das Beispiel stellt keine Prognose für einen konkreten Haushalt
+            dar. Die angenommene jährliche Entladeenergie dient ausschließlich
+            der Erläuterung der Berechnungsbeziehung.
+          </MethodikP>
+
+          <MethodikDcCycleDemo
+            label="Abbildung 10 – Berechnung der äquivalenten DC-Vollzyklen"
+            caption={
+              <>
+                Zusammenhang zwischen interner Energieentnahme, DC-seitiger
+                Entladeenergie und AC-seitiger Energieabgabe. Eigene
+                Modellrechnung nach dem Definitionsprinzip von Weniger (2013),
+                Gl. 4.9.{" "}
+                <MethodikCite n={2} citeId={CITE.wenigerAbbildung10} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung gegenüber vollständigen Ladezustandsänderungen">
+          <MethodikP>
+            Ein vollständiger Durchlauf des internen nutzbaren Energieinhalts
+            entspricht innerhalb des Modells nicht zwangsläufig exakt einem
+            äquivalenten DC-Vollzyklus.
+          </MethodikP>
+          <MethodikP>
+            Wird beispielsweise ein interner Energieinhalt von{" "}
+            {formatDeNumber(dcFullWithdrawal.internalKwh, 0)}&nbsp;kWh
+            vollständig entnommen, ergeben sich unter ausschließlicher
+            Berücksichtigung der Entladewirkungsgrade:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,DC}}=${texNumberDe(dcFullWithdrawal.internalKwh, 0)}\cdot${texNumberDe(eff.etaChemDis, 2)}=${texNumberDe(dcFullWithdrawal.dcKwh, 1)}\,\mathrm{kWh}`}
+          />
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{dis,AC}}=${texNumberDe(dcFullWithdrawal.dcKwh, 1)}\cdot${texNumberDe(eff.etaBatToAc, 2)}=${texNumberDe(dcFullWithdrawal.acKwh, 3)}\,\mathrm{kWh}`}
+          />
+          <MethodikP>Die daraus resultierende DC-Zyklenzahl beträgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`n_{\mathrm{DC}}=\frac{${texNumberDe(dcFullWithdrawal.dcKwh, 1)}}{${texNumberDe(dcFullWithdrawal.usableCapacityKwh, 0)}}=${texNumberDe(dcFullWithdrawal.dcCycles, 2)}`}
+          />
+          <MethodikP>
+            Diese Abweichung ergibt sich aus der ausdrücklich gewählten
+            energetischen Bilanzierungsgrenze.
+          </MethodikP>
+          <MethodikP>
+            Das Beispiel betrachtet die kumulierte vollständige Entnahme des
+            internen Energieinhalts ohne weitere Ladung, Selbstentladung oder
+            geschützte Reserve. Es beschreibt keinen einzelnen
+            15-Minuten-Zeitschritt.
+          </MethodikP>
+          <MethodikP>
+            Eine auf interner Energieentnahme basierende Zyklenkennzahl würde
+            für denselben Vorgang den Wert{" "}
+            {formatDeNumber(dcFullWithdrawal.internalKwh / dcFullWithdrawal.usableCapacityKwh, 1)}{" "}
+            ergeben.
+          </MethodikP>
+          <MethodikP>
+            Unterschiedliche Definitionen äquivalenter Vollzyklen sind daher
+            nicht ohne Berücksichtigung ihrer jeweiligen energetischen
+            Bezugsgrößen unmittelbar vergleichbar.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss einer Notstromreserve auf die Zyklenkennzahl">
+          <MethodikP>
+            Die äquivalenten DC-Vollzyklen werden auch bei aktivierter
+            Notstromreserve auf die gesamte nutzbare Speicherkapazität C
+            bezogen.
+          </MethodikP>
+          <MethodikP>
+            Die Reserve wird für diese Kennzahl nicht vom Nenner abgezogen.
+          </MethodikP>
+          <MethodikP>
+            Die durch die Reserve eingeschränkte reguläre Batterieentladung
+            kann daher zu einer geringeren äquivalenten Zyklenzahl führen.
+          </MethodikP>
+          <MethodikP>
+            Für die Bestimmung der technischen Speichergrenze verwendet
+            SPEICHERGRENZE einen gesonderten Simulationsdurchlauf ohne
+            Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Die energetischen Kennzahlen eines empfohlenen Speichers werden
+            dagegen mit der tatsächlich gewählten Notstromreserve berechnet,
+            sofern die empfohlene Kapazität innerhalb des simulierten Bereichs
+            liegt.
+          </MethodikP>
+          <MethodikP>
+            Die vollständige Herleitung des technischen Auslastungskriteriums
+            und der empfohlenen Anfangskapazität erfolgt im gesonderten
+            Dokument „Technische Speicherdimensionierung“.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Aussagekraft und Grenzen der Zyklenkennzahl">
+          <MethodikP>
+            Die äquivalente DC-Zyklenzahl beschreibt die energetische
+            Auslastung eines Batteriespeichers unter den jeweiligen
+            Modellbedingungen.
+          </MethodikP>
+          <MethodikP>
+            Sie ist weder eine direkte Zählung physisch vollständiger Lade- und
+            Entladevorgänge noch eine eigenständige Prognose der
+            Batterielebensdauer.
+          </MethodikP>
+          <MethodikP>
+            Bei einer Lebensdauerbetrachtung ist insbesondere zwischen
+            zyklischen und kalendarischen Alterungseinflüssen zu
+            unterscheiden.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerLebensdauer}
+              note="S. 31, Gl. 4.7–4.8"
+            />
+          </MethodikP>
+          <MethodikP>
+            Unterschiedliche Entladetiefen, Temperaturen, Ladeleistungen und
+            Ladezustandsverläufe können bei gleicher energetischer Zyklenzahl zu
+            unterschiedlicher Batteriealterung führen.
+          </MethodikP>
+          <MethodikP>
+            Das physikalische Speichermodell von SPEICHERGRENZE bildet keine
+            detaillierte elektrochemische Alterung auf Grundlage einzelner
+            Lade- und Entladevorgänge ab.
+          </MethodikP>
+          <MethodikP>
+            Die Zyklenkennzahl dient als Grundlage des eigenen technischen
+            Dimensionierungskriteriums von SPEICHERGRENZE.
+          </MethodikP>
+          <MethodikP>
+            Die Definitionen stehen in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-09-1">
+              F-09.1 – Äquivalente DC-Vollzyklen
+            </DocLink>{" "}
+            und{" "}
+            <DocLink href="/methodik/referenz#f-09-2">
+              F-09.2 – Technische Speichergrenze
             </DocLink>
             .
           </MethodikP>

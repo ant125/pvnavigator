@@ -91,7 +91,7 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
   it("publishes exactly the roadmap sections marked as published, in order", () => {
     const published = SPEICHERMODELL_ROADMAP.filter((s) => s.status === "veröffentlicht");
     expect(published.map((s) => s.number)).toEqual([
-      "01", "02", "03", "04", "05", "06", "07", "08", "09", "10",
+      "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
     ]);
     const h2 = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);
     expect(h2).toEqual([
@@ -137,16 +137,36 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
       "[14, S. 17–18, Kap. 2.6]",
       "[14, S. 17–18, Abb. 16]",
       "[13, S. 17]",
+      // Part 4: sections 09, 11 and 12
+      "[2, S. 29]",
+      "[2, S. 29–31, Gl. 3.10–3.11 und 4.1–4.6]",
+      "[2, S. 30, Gl. 4.2]",
+      "[2, S. 31, Gl. 4.9]",
+      "[2, S. 31, Gl. 4.7–4.8]",
     ];
     for (const cite of expected) expect(text, cite).toContain(cite);
     const cites = [...html.matchAll(/<sup id="cite-([^"]+)"/g)];
-    // the caption of Abbildung 6 carries one more, unlocated citation: [14]
-    expect(cites).toHaveLength(expected.length + 1);
+    // Repeated or unlocated places: the caption of Abbildung 6 ([14]), the second
+    // [13, S. 17] (section 10), the second [2, S. 31, Gl. 4.9] (definition after Weniger)
+    // and the caption of Abbildung 10 ([2]).
+    expect(text.split("[13, S. 17]").length - 1).toBe(2);
+    expect(text.split("[2, S. 31, Gl. 4.9]").length - 1).toBe(2);
+    expect(cites).toHaveLength(expected.length + 4);
     expect(text).not.toContain("[13, S. 2]");
     for (const n of [1, 2, 13, 14]) {
       expect(html).toContain(`href="#quelle-${n}"`);
       expect(ids(html)).toContain(`quelle-${n}`);
     }
+  });
+
+  it("lists the bibliography backlinks in reading order, each with the cited source number", () => {
+    const inText = [...html.matchAll(/<sup id="cite-([^"]+)"[^>]*>(.*?)<\/sup>/g)].map((m) => ({
+      id: m[1],
+      number: Number(/href="#quelle-(\d+)"/.exec(m[2])?.[1]),
+    }));
+    // every cite site of the text has exactly one backlink, in the same order, with the same source
+    expect(SPEICHERMODELL_BACKLINKS.map((b) => b.citeId)).toEqual(inText.map((c) => c.id));
+    expect(SPEICHERMODELL_BACKLINKS.map((b) => b.sourceNumber)).toEqual(inText.map((c) => c.number));
   });
 
   it("cites every listed source and lists every cited source", () => {
@@ -375,6 +395,9 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
       "f-05-3", "f-06-2", "f-08", "f-05-4",
       // sections 08–10
       "f-08-1", "systemverbrauch-standby", "f-07-2", "f-07-3", "f-03-2", "f-09-3",
+      // sections 11–12
+      "f-03-1", "f-07-1", "f-09-1", "f-09-2",
+      "eigenverbrauch-mit-speicher", "eigenverbrauchsquote", "autarkiegrad",
     ]) {
       expect(targets, anchor).toContain(anchor);
     }
@@ -473,8 +496,14 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     expect(text).toContain("Speicherdauer [Monate]");
     expect(text).toContain("Verbleibender Energieanteil [%]");
     expect(text).toContain("Die gewählte monatliche Selbstentladungsrate ist eine eigene Modellannahme von SPEICHERGRENZE.");
-    // no external citation for the 1 % parameter
-    expect(sectionHtml("selbstentladung")).not.toContain('<sup id="cite-');
+    // no external citation for the 1 % parameter itself: the only citation of the section is
+    // the scientific context paragraph after the assumption box (Weniger, S. 29)
+    const s09 = sectionHtml("selbstentladung");
+    expect([...s09.matchAll(/<sup id="cite-([^"]+)"/g)].map((m) => m[1])).toEqual(["sm-weniger-selbstentladung"]);
+    expect(s09.indexOf("Die gewählte monatliche Selbstentladungsrate")).toBeLessThan(s09.indexOf("sm-weniger-selbstentladung"));
+    expect(text).toContain(
+      "Weniger nennt für Lithium-Ionen-Batterien unter Verweis auf eine frühere Veröffentlichung eine Selbstentladung in der Größenordnung von 1 % pro Monat. In seinem Simulationsmodell wird sie jedoch vernachlässigt. [2, S. 29] SPEICHERGRENZE berücksichtigt die Selbstentladung dagegen ausdrücklich als zeitabhängigen Verlust des gespeicherten Energieinhalts."
+    );
     expect(html).toContain('href="/methodik/referenz#f-07-2"');
   });
 
@@ -517,7 +546,7 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     const figure8 = html.slice(html.indexOf('id="abbildung-8"'));
     expect(figure8.slice(0, figure8.indexOf("</figure>"))).not.toMatch(/Netzausfall|Stromausfall/);
     expect(text).toContain("Die konfigurierte Reservegröße und der implementierte Algorithmus zur Reservenerhaltung sind eigene methodische Festlegungen von SPEICHERGRENZE.");
-    expect(text).toContain("jedoch keine unmittelbare wissenschaftliche Herleitung unseres konkreten Ladealgorithmus");
+    expect(text).toContain("jedoch keine unmittelbare wissenschaftliche Herleitung unseres konkreten Ladealgorithmus oder der angebotenen Reservegrößen. [13, S. 17]");
     // the sizing derivation is not part of this article
     expect(text).not.toMatch(/C250|C_tech|⌈/);
     for (const href of ["#abbildung-3", "/methodik/referenz#f-07-3", "/methodik/referenz#f-03-2", "/methodik/referenz#f-09-3"]) {
@@ -534,6 +563,171 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     // the heading of section 08 has its own anchor: the one of section 06 stays unchanged
     expect(ids(html)).toContain("einordnung-anhand-veroeffentlichter-messdaten");
     expect(ids(html)).toContain("einordnung-standby-messdaten");
+  });
+
+  it("section 11: balance equations, notation of the Technische Referenz and links", () => {
+    const html2 = decode(html);
+    const s11 = sectionHtml("energiebilanz");
+    for (const tex of [
+      String.raw`E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}+E_{\mathrm{Bat,dis,AC},i}=E_{\mathrm{Last},i}+E_{\mathrm{Aux},i}+E_{\mathrm{Bat,ch},i}+E_{\mathrm{Netz,Ein},i}`,
+      String.raw`E_{\mathrm{Netz,gesamt}}=E_{\mathrm{Netz,Last}}+E_{\mathrm{Netz,Aux}}+E_{\mathrm{Netz,Res}}`,
+      String.raw`E_{\mathrm{SOC},i+1}=E_{\mathrm{SOC},i}+E_{\mathrm{stored},i}-E_{\mathrm{entnommen},i}-E_{\mathrm{SD},i}`,
+      String.raw`E_{\mathrm{stored},i}=E_{\mathrm{Bat,ch},i}\,\eta_{\mathrm{ch}}`,
+      String.raw`E_{\mathrm{entnommen},i}=\frac{E_{\mathrm{Bat,dis,AC},i}}{\eta_{\mathrm{dis}}}`,
+      String.raw`E_{\mathrm{Verlust,Bat},i}=E_{\mathrm{loss,ch},i}+E_{\mathrm{loss,dis},i}+E_{\mathrm{SD},i}`,
+      String.raw`E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}=E_{\mathrm{Last},i}+E_{\mathrm{Aux},i}+E_{\mathrm{Netz,Ein},i}+E_{\mathrm{Verlust,Bat},i}+\Delta E_{\mathrm{SOC},i}`,
+      String.raw`\Delta E_{\mathrm{SOC},i}=E_{\mathrm{SOC},i+1}-E_{\mathrm{SOC},i}`,
+      String.raw`\Delta E_{\mathrm{SOC},y}=E_{\mathrm{SOC,Ende},y}-E_{\mathrm{SOC,Anfang},y}`,
+      String.raw`E_{\mathrm{PV},y}+E_{\mathrm{Netz,Bezug},y}=E_{\mathrm{Last},y}+E_{\mathrm{Aux},y}+E_{\mathrm{Netz,Ein},y}+E_{\mathrm{Verlust,Bat},y}+\Delta E_{\mathrm{SOC},y}`,
+      String.raw`\overline{E}=\frac{1}{15}\sum_{y=2006}^{2020}E_y`,
+    ]) {
+      expect(html2, tex).toContain(tex);
+    }
+    // the seven-row symbol table
+    expect(spaced).toMatch(/Energiegröße\s+Bedeutung\s+.*Modellierte PV-Erzeugung\s+.*Gesamter Netzbezug\s+.*AC-seitig abgegebene Batterieenergie\s+.*Energiebedarf der betrachteten Verbraucher\s+.*Elektrischer Hilfsenergiebedarf\s+.*Gesamte Energie am Eingang des Batterieladepfades\s+.*Netzeinspeisung/);
+    for (const sentence of [
+      "Die Fahrzeugladung darf dabei nicht mehrfach als Energiebedarf oder PV-Verbrauch berücksichtigt werden.",
+      "Die Batterie erscheint innerhalb dieser vollständigen Systembilanz nicht als zusätzliche Energiequelle.",
+      "Die zur Herstellung dieses Anfangszustands erforderliche Ladeenergie wird nicht als Netzbezug des Modelljahres erfasst.",
+      "Da die Energiebilanz linear ist, bleibt sie auch bei der Mittelwertbildung über die Wetterjahre erhalten.",
+      "Die Ergebnisse der eigenen numerischen Untersuchungen werden in Abschnitt 13 dargestellt.",
+      "Eigene Implementierung",
+    ]) {
+      expect(text, sentence).toContain(sentence);
+    }
+    // section 13 is not published: no link to it
+    expect(html).not.toContain("numerische-validierung");
+    for (const href of [
+      "/methodik/elektroauto-ladeprofil",
+      "/methodik/referenz#f-03-1",
+      "/methodik/referenz#f-03-2",
+      "/methodik/referenz#f-07-1",
+      "/methodik/referenz#f-07-2",
+      "/methodik/referenz#eigenverbrauch-mit-speicher",
+      "/methodik/referenz#eigenverbrauchsquote",
+      "/methodik/referenz#autarkiegrad",
+    ]) {
+      expect(s11, href).toContain(`href="${href}"`);
+    }
+    // the cite of the Weniger definition and its scope
+    expect(text).toContain("nach Weniger. [2, S. 29–31, Gl. 3.10–3.11 und 4.1–4.6]");
+    expect(text).toContain("Batterieladung. [2, S. 30, Gl. 4.2]");
+  });
+
+  it("section 11: worked example with the values of the production kernel and Abbildung 9", () => {
+    const html2 = decode(html);
+    for (const tex of [
+      String.raw`E_{\mathrm{Bat,ch,max}}=5\cdot0{,}25=1{,}25\,\mathrm{kWh}`,
+      String.raw`E_{\mathrm{sur,Aux}}=2-0{,}5-0{,}00375=1{,}49625\,\mathrm{kWh}`,
+      String.raw`2=0{,}5+0{,}00375+0{,}24625+0{,}03725+1{,}21275`,
+    ]) {
+      expect(html2, tex).toContain(tex);
+    }
+    for (const bullet of [
+      "Nutzbare Speicherkapazität: 10 kWh",
+      "Anfänglicher Energieinhalt: 0 kWh",
+      "Notstromreserve: deaktiviert",
+      "PV-Erzeugung: 2 kWh",
+      "Elektrischer Energiebedarf der Verbraucher: 0,5 kWh",
+      "Hilfsenergiebedarf: 0,00375 kWh",
+      "Maximale Ladeleistung: 5 kW",
+      "Ladewirkungsgrad: 97,02 %",
+    ]) {
+      expect(text, bullet).toContain(bullet);
+    }
+    expect(spaced).toMatch(
+      /PV-Erzeugung\s+2,00000 kWh\s+Versorgung der Verbraucher\s+0,50000 kWh\s+Hilfsenergiebedarf\s+0,00375 kWh\s+Energie am Ladepfad\s+1,25000 kWh\s+Intern gespeicherte Energie\s+1,21275 kWh\s+Ladeverluste\s+0,03725 kWh\s+Netzeinspeisung\s+0,24625 kWh\s+Netzbezug\s+0,00000 kWh/
+    );
+    // Abbildung 9
+    const figure = html.slice(html.indexOf('id="abbildung-9"'));
+    const fig9 = figure.slice(0, figure.indexOf("</figure>"));
+    expect(html).toContain('id="abbildung-9"');
+    expect(text).toContain("Abbildung 9 – Vollständige Energiebilanz eines Ladeintervalls");
+    expect(text).toContain("Vollständige energetische Bilanz eines beispielhaften 15-Minuten-Intervalls. Eigene Modellrechnung nach Batteriemodell 1.3.1.");
+    expect(fig9).toContain('role="img"');
+    for (const entry of [
+      "PV-Erzeugung 2,00000 kWh",
+      "Verbraucher 0,50000 kWh",
+      "Hilfsenergie 0,00375 kWh",
+      "Batterieladepfad 1,25000 kWh",
+      "Netzeinspeisung 0,24625 kWh",
+      "davon intern gespeichert 1,21275 kWh",
+      "davon Ladeverluste 0,03725 kWh",
+    ]) {
+      expect(decode(fig9), entry).toContain(entry);
+    }
+    expect(decode(fig9)).toContain("Der Batterieladepfad ist kein Endziel");
+    // the visible labels carry the values as well
+    expect(spacedTextOf(fig9)).toMatch(/Intern gespeichert\s+1,21275 kWh/);
+    expect(spacedTextOf(fig9)).toMatch(/Ladeverluste\s+0,03725 kWh/);
+  });
+
+  it("section 12: definition after Weniger, implementation, annual and mean cycles", () => {
+    const html2 = decode(html);
+    const s12 = sectionHtml("aequivalente-dc-vollzyklen");
+    for (const tex of [
+      String.raw`n_a=\frac{E_{\mathrm{BE,DC}}}{E_{\mathrm{NB}}}=\frac{E_{\mathrm{BE}}}{E_{\mathrm{NB}}\,\eta_{\mathrm{BWR}}}`,
+      String.raw`E_{\mathrm{dis,DC},i}=E_{\mathrm{entnommen},i}\,\eta_{\mathrm{chem,dis}}`,
+      String.raw`E_{\mathrm{dis,AC},i}=E_{\mathrm{dis,DC},i}\,\eta_{\mathrm{Bat\rightarrow AC}}`,
+      String.raw`E_{\mathrm{dis,DC},i}=E_{\mathrm{dis,AC},i}+E_{\mathrm{loss,Bat\rightarrow AC},i}`,
+      String.raw`E_{\mathrm{dis,DC},i}=\frac{E_{\mathrm{dis,AC},i}}{0{,}98}`,
+      String.raw`E_{\mathrm{dis,DC},y}=\sum_{i=1}^{35040}E_{\mathrm{dis,DC},i,y}`,
+      String.raw`n_{\mathrm{DC},y}(C)=\frac{E_{\mathrm{dis,DC},y}(C)}{C}`,
+      String.raw`\overline{E_{\mathrm{dis,DC}}}(C)=\frac{1}{15}\sum_{y=2006}^{2020}E_{\mathrm{dis,DC},y}(C)`,
+      String.raw`n_{\mathrm{DC}}(C)=\frac{\overline{E_{\mathrm{dis,DC}}}(C)}{C}`,
+      String.raw`n_{\mathrm{DC}}(C)=\frac{1}{15}\sum_{y=2006}^{2020}n_{\mathrm{DC},y}(C)`,
+      // worked example
+      String.raw`\overline{E_{\mathrm{dis,DC}}}=\frac{2450}{0{,}98}=2500\,\mathrm{kWh/a}`,
+      String.raw`n_{\mathrm{DC}}=\frac{2500}{10}=250\,\mathrm{a^{-1}}`,
+      // full internal withdrawal
+      String.raw`E_{\mathrm{dis,DC}}=10\cdot0{,}99=9{,}9\,\mathrm{kWh}`,
+      String.raw`E_{\mathrm{dis,AC}}=9{,}9\cdot0{,}98=9{,}702\,\mathrm{kWh}`,
+      String.raw`n_{\mathrm{DC}}=\frac{9{,}9}{10}=0{,}99`,
+    ]) {
+      expect(html2, tex).toContain(tex);
+    }
+    expect(spaced).toMatch(/Nutzbare Speicherkapazität\s+10 kWh\s+Intern entnommene Energie\s+2\.525,25 kWh\/a\s+DC-seitige Entladeenergie\s+2\.500,00 kWh\/a\s+AC-seitige Entladeenergie\s+2\.450,00 kWh\/a\s+Äquivalente DC-Vollzyklen\s+250 pro Jahr/);
+    for (const sentence of [
+      "Der interne Entladewirkungsgrad von 99 % beeinflusst die Fortschreibung des gespeicherten Energieinhalts. Er wird jedoch nicht zusätzlich zur Umrechnung der AC-seitigen in die DC-seitige Entladeenergie verwendet.",
+      "Die Zyklenkennzahl dient als Grundlage des eigenen technischen Dimensionierungskriteriums von SPEICHERGRENZE.",
+      "Die Reserve wird für diese Kennzahl nicht vom Nenner abgezogen.",
+      "sofern die empfohlene Kapazität innerhalb des simulierten Bereichs liegt",
+      "Die vollständige Herleitung des technischen Auslastungskriteriums und der empfohlenen Anfangskapazität erfolgt im gesonderten Dokument „Technische Speicherdimensionierung“.",
+      "nicht die Summe der Zyklen über 15 aufeinanderfolgende Betriebsjahre",
+      "Das Beispiel stellt keine Prognose für einen konkreten Haushalt dar.",
+      "Eine auf interner Energieentnahme basierende Zyklenkennzahl würde für denselben Vorgang den Wert 1,0 ergeben.",
+      "Das Beispiel betrachtet die kumulierte vollständige Entnahme des internen Energieinhalts ohne weitere Ladung, Selbstentladung oder geschützte Reserve. Es beschreibt keinen einzelnen 15-Minuten-Zeitschritt.",
+      "Sie ist weder eine direkte Zählung physisch vollständiger Lade- und Entladevorgänge noch eine eigenständige Prognose der Batterielebensdauer.",
+    ]) {
+      expect(text, sentence).toContain(sentence);
+    }
+    expect(s12).toContain('href="/methodik/referenz#f-09-1"');
+    expect(s12).toContain('href="/methodik/referenz#f-09-2"');
+    // the sizing derivation stays in the separate document (not linked, not derived here)
+    expect(text).not.toMatch(/C250|C_tech|⌈/);
+  });
+
+  it("section 12: interactive Abbildung 10 with production defaults and no sizing statement", () => {
+    const figure = html.slice(html.indexOf('id="abbildung-10"'));
+    const fig10 = figure.slice(0, figure.indexOf("</figure>"));
+    const t10 = textOf(fig10);
+    expect(html).toContain('id="abbildung-10"');
+    expect(text).toContain("Abbildung 10 – Berechnung der äquivalenten DC-Vollzyklen");
+    expect(text).toContain("Zusammenhang zwischen interner Energieentnahme, DC-seitiger Entladeenergie und AC-seitiger Energieabgabe. Eigene Modellrechnung nach dem Definitionsprinzip von Weniger (2013), Gl. 4.9. [2]");
+    // controls: 3–30 kWh step 1 (default 10); 0–6000 kWh step 50 (default 2450)
+    expect(fig10).toMatch(/type="range"[^>]*min="3"[^>]*max="30"[^>]*step="1"[^>]*value="10"/);
+    expect(fig10).toMatch(/type="range"[^>]*min="0"[^>]*max="6000"[^>]*step="50"[^>]*value="2450"/);
+    // default state: 2525,25 / 2500 / 2450 kWh/a and 250 per year
+    expect(t10).toContain("Intern entnommen");
+    expect(t10).toMatch(/Intern entnommen\s*2\.525,25 kWh\/a/);
+    expect(t10).toMatch(/DC-seitig entladen \(Zähler der Kennzahl\)\s*2\.500,00 kWh\/a/);
+    expect(t10).toMatch(/AC-seitig abgegeben\s*2\.450,00 kWh\/a/);
+    expect(t10).toContain("250,0 a−1");
+    expect(t10).toContain("nDC = Edis,DC / C = 2.500,00 kWh / 10 kWh = 250,0 a−1");
+    expect(t10).toContain("Frei gewählte Eingaben, keine simulierten Jahresergebnisse und keine Dimensionierungsempfehlung.");
+    expect(t10).toContain("ηchem,dis = 99 %");
+    expect(t10).toContain("ηBat→AC = 98 %");
+    expect(fig10).not.toMatch(/empfohlen|Empfehlung für/);
   });
 
   it("keeps sections 01–03 intact", () => {

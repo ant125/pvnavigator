@@ -60,7 +60,7 @@ describe("speichermodellSources", () => {
     }
   });
 
-  it("links the six verified Weniger places to PDF pages", () => {
+  it("links the eight verified Weniger places to PDF pages", () => {
     const weniger = SPEICHERMODELL_SOURCES[1];
     const links = resolveReferenzSourceLinks(weniger.registryId, weniger.pageRefIds);
     const pages = links.filter((l) => l.kind === "relevantPage");
@@ -68,6 +68,8 @@ describe("speichermodellSources", () => {
       "Relevante Seite (Kap. 2.1)",
       "Relevante Seite (S. 28)",
       "Relevante Seite (S. 29)",
+      "Relevante Seite (S. 30)",
+      "Relevante Seite (S. 31)",
       "Relevante Seite (S. 40)",
       "Relevante Seite (S. 41)",
       "Relevante Seite (S. 53)",
@@ -76,11 +78,31 @@ describe("speichermodellSources", () => {
       "#page=9",
       "#page=28",
       "#page=29",
+      "#page=30",
+      "#page=31",
       "#page=40",
       "#page=41",
       "#page=53",
     ]);
     expect(links.some((l) => l.kind === "pdf")).toBe(true);
+  });
+
+  it("describes the Weniger pages 29 to 31 and keeps the own-implementation boundary", () => {
+    const weniger = SPEICHERMODELL_SOURCES[1];
+    const lines = weniger.bibliographic.lines.join(" ");
+    expect(lines).toMatch(/Seiten 30–31 \(Kapitel 4\.1/);
+    expect(lines).toMatch(/Größenordnung von 1 % im Monat und vernachlässigt sie/);
+    expect(lines).toMatch(/Gleichung 4\.2/);
+    expect(lines).toMatch(/Gleichungen 4\.7 und 4\.8/);
+    expect(lines).toMatch(/Gleichung 4\.9/);
+    expect(weniger.bibliographic.classification).toMatch(/eigene Implementierungen und eigene Rechnungen/);
+    expect(weniger.bibliographic.usage).toMatch(/keine Messung und keine Validierung der eigenen Umsetzung/);
+    // the Technische Referenz entry of Weniger keeps its own, unchanged description
+    const registryNotes = resolveReferenzSourceLinks(weniger.registryId, ["s-29-batteriemodell-gleichungen"])
+      .filter((l) => l.kind === "relevantPage")
+      .map((l) => l.detail ?? "")
+      .join(" ");
+    expect(registryNotes).toMatch(/vernachlässigt sie in seinem Simulationsmodell/);
   });
 
   it("links the six verified Orth et al. pages, the PDF, the DOI and the original", () => {

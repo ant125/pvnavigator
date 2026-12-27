@@ -37,7 +37,15 @@ export const SPEICHERMODELL_CITE_IDS = {
   orthSystemverbrauch: "sm-orth-systemverbrauch",
   orthStandbyMesswerte: "sm-orth-standby-messwerte",
   orthStandbyAbbildung: "sm-orth-standby-abbildung",
+  wenigerSelbstentladung: "sm-weniger-selbstentladung",
   orthReserveKontext: "sm-orth-reserve-kontext",
+  orthReserveAbgrenzung: "sm-orth-reserve-abgrenzung",
+  wenigerBilanzierung: "sm-weniger-bilanzierung",
+  wenigerEigenverbrauchsanteil: "sm-weniger-eigenverbrauchsanteil",
+  wenigerZyklenAuslastung: "sm-weniger-zyklen-auslastung",
+  wenigerZyklenDefinition: "sm-weniger-zyklen-definition",
+  wenigerAbbildung10: "sm-weniger-abbildung-10",
+  wenigerLebensdauer: "sm-weniger-lebensdauer",
 } as const;
 
 function referenzEntry(number: number): ReferenzSource {
@@ -67,18 +75,21 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
     bibliographic: {
       heading: referenzEntry(2).bibliographic.heading,
       lines: [
-        "Relevante Stellen in diesem Dokument: Kapitel 2.1 (Systemtopologie, Seiten 9–11), Seiten 28–29 (Abschnitt 3.3.2, Batteriespeicher, Gleichungen 3.10–3.13), Seiten 40–41 (Kapitel 4.2.3, Speicherleistung) und Seite 53 (Abschnitt 4.2, Sensitivitätsanalyse).",
+        "Relevante Stellen in diesem Dokument: Kapitel 2.1 (Systemtopologie, Seiten 9–11), Seiten 28–29 (Abschnitt 3.3.2, Batteriespeicher, Gleichungen 3.10–3.13), Seiten 30–31 (Kapitel 4.1, energetische Bewertungsgrößen, Gleichungen 4.1–4.9), Seiten 40–41 (Kapitel 4.2.3, Speicherleistung) und Seite 53 (Abschnitt 4.2, Sensitivitätsanalyse).",
         "Weniger bezieht den Ladezustand auf die Nennkapazität (SOC_MIN = 20 %, SOC_MAX = 80 %), begrenzt die Lade- und Entladeleistung auf 1 kW je kWh und setzt Wirkungsgrade von 94 % und 95 % an. SPEICHERGRENZE bezieht den Ladezustand auf die nutzbare Kapazität und verwendet eigene Wirkungsgrade und Leistungsgrenzen.",
+        "Weniger nennt auf Seite 29 für Lithium-Ionen-Batterien unter Verweis auf eine frühere Veröffentlichung eine Selbstentladung in der Größenordnung von 1 % im Monat und vernachlässigt sie in seinem Simulationsmodell. Die Seiten 30 und 31 beschreiben die Energieflüsse und Bewertungsgrößen (Gleichungen 4.1–4.6), definieren den Eigenverbrauchsanteil aus der direkt verbrauchten PV-Energie und der Energie zur Batterieladung (Gleichung 4.2), unterscheiden zyklische und kalendarische Lebensdauer (Gleichungen 4.7 und 4.8) und bestimmen die jährliche Zyklenanzahl aus der DC-seitig entladenen Energie (Gleichung 4.9).",
       ],
       classification:
-        "Wissenschaftliche Grundlage. Die Zeitschrittweite von 15 Minuten, das Modelljahr von 365 Tagen, die Kapazitätsreihe und die Simulationsarchitektur sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
+        "Wissenschaftliche Grundlage. Die Zeitschrittweite von 15 Minuten, das Modelljahr von 365 Tagen, die Kapazitätsreihe und die Simulationsarchitektur sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt. Die erweiterten Energiebilanzgleichungen von SPEICHERGRENZE (Abschnitt 11: Hilfsenergie, Selbstentladung, Reservenerhaltung, Netzbezugsaufteilung), die Beispielrechnungen sowie die Umsetzung der DC-Zyklenzahl im Batteriemodell (Abschnitt 12) sind eigene Implementierungen und eigene Rechnungen. Aus der Quelle stammen das energetische Modellierungsprinzip und das Definitionsprinzip der Zyklenzahl.",
       usage:
-        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien, bilanzielle Fortschreibung des Energieinhalts und Ladezustand, Einfluss der Speicherleistung und Einfluss der Simulationszeitschrittweite. Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
+        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien, bilanzielle Fortschreibung des Energieinhalts und Ladezustand, Einfluss der Speicherleistung und Einfluss der Simulationszeitschrittweite, Hinweis auf die im Simulationsmodell vernachlässigte Selbstentladung (Abschnitt 09, Sekundärliteratur-Kontext, keine Messung und keine Validierung der eigenen Umsetzung), energetische Bilanzierung und Bewertungsgrößen (Abschnitt 11) sowie Definitionsprinzip der äquivalenten DC-Vollzyklen und Unterscheidung von Zyklen- und kalendarischer Lebensdauer (Abschnitt 12). Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
     },
     pageRefIds: [
       "kap-2-1-systemtopologie",
       "s-28-batteriemodelle",
       "s-29-batteriemodell-gleichungen",
+      "s-30-bewertungsgroessen",
+      "s-31-zyklen",
       "s-40-speicherleistung",
       "s-41-speicherleistung",
       "s-53-simulationszeitschrittweite",
@@ -200,8 +211,48 @@ export const SPEICHERMODELL_BACKLINKS: readonly MethodikBacklink[] = [
     label: "08 Abbildung 6",
   },
   {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerSelbstentladung,
+    label: "09 Modellannahme zur monatlichen Selbstentladung",
+  },
+  {
     sourceNumber: 13,
     citeId: SPEICHERMODELL_CITE_IDS.orthReserveKontext,
     label: "10 Zweck einer zusätzlichen Notstromreserve",
+  },
+  {
+    sourceNumber: 13,
+    citeId: SPEICHERMODELL_CITE_IDS.orthReserveAbgrenzung,
+    label: "10 Abgrenzung gegenüber tatsächlicher Notstromfähigkeit",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerBilanzierung,
+    label: "11 Grundlagen der energetischen Bilanzierung",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerEigenverbrauchsanteil,
+    label: "11 Abgrenzung energetischer Kennzahlen",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerZyklenAuslastung,
+    label: "12 Energetische Beschreibung der Speicherauslastung",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerZyklenDefinition,
+    label: "12 Wissenschaftliche Definition nach Weniger",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerAbbildung10,
+    label: "12 Abbildung 10",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerLebensdauer,
+    label: "12 Aussagekraft und Grenzen der Zyklenkennzahl",
   },
 ] as const;

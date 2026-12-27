@@ -758,7 +758,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "Dimensionierung und Netzintegration von PV-Speichersystemen",
     organization: "Johannes Weniger, HTW Berlin",
     description:
-      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand. Weitere verwendete Stellen: Kapitel 2.1 (Systemtopologie, Druckseiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriemodelle), Seite 29 (Gleichungen 3.10–3.13: bilanzielle Fortschreibung des Energieinhalts und Ladezustand), Seiten 40–41 (Kapitel 4.2.3, Einfluss der Speicherleistung) und Seite 53 (Abschnitt 4.2, Einfluss der Simulationszeitschrittweite). Weniger bezieht den Ladezustand auf die Nennkapazität (SOC_MIN = 20 %, SOC_MAX = 80 %, nutzbarer Anteil 60 %), begrenzt die Lade- und Entladeleistung auf 1 kW je kWh und setzt Wirkungsgrade von 94 % (Batteriewechselrichter) und 95 % (Energiewirkungsgrad) an. SPEICHERGRENZE bezieht den Ladezustand auf die nutzbare Kapazität und verwendet eigene Wirkungsgrade und Leistungsgrenzen. Die Arbeit dient als wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen. Sie belegt weder das Modell von SPEICHERGRENZE noch die Zeitschrittweite von 15 Minuten, die eigene methodische Festlegungen sind.",
+      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand. Weitere verwendete Stellen: Kapitel 2.1 (Systemtopologie, Druckseiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriemodelle), Seite 29 (Gleichungen 3.10–3.13: bilanzielle Fortschreibung des Energieinhalts und Ladezustand; Hinweis auf eine Selbstentladung in der Größenordnung von 1 % im Monat, die im Modell vernachlässigt wird), Seiten 30–31 (Kapitel 4.1, Gleichungen 4.1–4.6: Energieflüsse und Bewertungsgrößen; Gleichungen 4.7–4.8: Zyklen- und kalendarische Lebensdauer), Seiten 40–41 (Kapitel 4.2.3, Einfluss der Speicherleistung) und Seite 53 (Abschnitt 4.2, Einfluss der Simulationszeitschrittweite). Weniger bezieht den Ladezustand auf die Nennkapazität (SOC_MIN = 20 %, SOC_MAX = 80 %, nutzbarer Anteil 60 %), begrenzt die Lade- und Entladeleistung auf 1 kW je kWh und setzt Wirkungsgrade von 94 % (Batteriewechselrichter) und 95 % (Energiewirkungsgrad) an. SPEICHERGRENZE bezieht den Ladezustand auf die nutzbare Kapazität und verwendet eigene Wirkungsgrade und Leistungsgrenzen. Die Arbeit dient als wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen. Sie belegt weder das Modell von SPEICHERGRENZE noch die Zeitschrittweite von 15 Minuten, die eigene methodische Festlegungen sind.",
     url: "https://solar.htw-berlin.de/publikationen/dimensionierung-und-netzintegration-von-pv-speichersystemen/",
     official: true,
     sourceType: "research",
@@ -798,7 +798,25 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
           printPage: "29",
           pdfPage: 29,
           pageNote:
-            "Abschnitt 3.3.2 Batteriespeicher: Gleichungen 3.10 (Energieinhalt beim Laden), 3.11 (Energieinhalt beim Entladen), 3.12 (Ladezustand bezogen auf die Nennkapazität) und 3.13 (zulässiger Ladezustandsbereich). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+            "Abschnitt 3.3.2 Batteriespeicher: Gleichungen 3.10 (Energieinhalt beim Laden), 3.11 (Energieinhalt beim Entladen), 3.12 (Ladezustand bezogen auf die Nennkapazität) und 3.13 (zulässiger Ladezustandsbereich). Weniger nennt dort für Lithium-Ionen-Batterien unter Verweis auf eine frühere Veröffentlichung eine Selbstentladung in der Größenordnung von 1 % im Monat und vernachlässigt sie in seinem Simulationsmodell (Sekundärliteratur-Kontext, keine eigene Messung). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-30-bewertungsgroessen",
+          label: "S. 30",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=30",
+          printPage: "30",
+          pdfPage: 30,
+          pageNote:
+            "Kapitel 4.1 Energetische Bewertungsgrößen: Gleichungen 4.1 (direkt verbrauchte PV-Leistung), 4.2 (Eigenverbrauchsanteil aus direkt verbrauchter PV-Energie, Energie zur Batterieladung und erzeugter PV-Energie), 4.3 (Autarkiegrad), 4.4 (Netzeinspeiseleistung) und 4.5 (Abregelungsverluste). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-31-zyklen",
+          label: "S. 31",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=31",
+          printPage: "31",
+          pdfPage: 31,
+          pageNote:
+            "Kapitel 4.1 Energetische Bewertungsgrößen, Fortsetzung: Gleichung 4.6 (Netzbezugsleistung), Gleichungen 4.7 und 4.8 (Zyklenlebensdauer aus maximaler und jährlicher Zyklenanzahl; Nutzungsdauer entweder durch Zyklen- oder durch kalendarische Lebensdauer begrenzt) und Gleichung 4.9 (jährliche Zyklenanzahl aus der DC-seitig entladenen Energie und der nutzbaren Speicherkapazität, bzw. aus der AC-seitig entladenen Energie über den Wirkungsgrad des Batteriewechselrichters). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
         },
         {
           id: "s-40-speicherleistung",
