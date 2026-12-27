@@ -81,7 +81,7 @@ merged to `main`.
 | Install / Build Command | leave to Vercel auto-detection — no custom workspace command |
 | Output Directory | do not set manually — auto-detected |
 | Static assets | `apps/speicherwert/public` (none yet) |
-| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-22 both branches point to `c318b58` (before: `24c04b1`, then `0bb5174`); the setting itself is unchanged |
+| Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-27 both branches point to `7757aec` (before: `24c04b1`, `0bb5174`, `c318b58`, `b149a40`); the setting itself is unchanged |
 | Custom domain | `speicherwert.pvnavigator.de` only (Production) |
 
 Local equivalents: `npm run dev:speicherwert` (port 3002),
@@ -212,19 +212,48 @@ readiness route.
 
 ### Battery model 1.3.1 (reserve maintenance, corrected charging boundary): migration and release order
 
-**Status: not released.** Nothing below has been applied to production. The
-release takes production from battery model 1.2.0 directly to 1.3.1: 1.3.0
+**Status: released to production on 2026-12-27 (commit `7757aec`).** The
+release took production from battery model 1.2.0 directly to 1.3.1: 1.3.0
 (automatic reserve maintenance) was never released, and 1.3.1 adds the
 corrected normal charging boundary (`speicher-physics-model.md`, „Ladegrenze
 der Normalladung (Modell 1.3.1)“). Migration
 `20261226120000_speicherwert_source_battery_model_1_3_1.sql` was written for
 1.3.0 (as `…_battery_model_1_3_0.sql`) and corrected to 1.3.1 and renamed
 (2026-12-27) before it reached any shared or production database. Its version
-`20261226120000` is unchanged, and there is no intermediate 1.3.0 step. It is
-applied to the local stack only (recorded in the local
-`supabase_migrations.schema_migrations`; the readiness part and the 1.3.1
-literal were re-applied locally with `psql`, the version row is unchanged). Every step needs its own approval. No temporary
-dual-version source policy exists or is planned: the source policy stays strict.
+`20261226120000` is unchanged, and there is no intermediate 1.3.0 step. No
+temporary dual-version source policy exists or is planned: the source policy
+stays strict.
+
+**Production release record (2026-12-27, owner-approved, sequence below).**
+All times UTC; the SPEICHERWERT calculation flow was unavailable for about six
+minutes (10:36:45 push of `main` → 10:42:58 first `ready:true`). No rollback
+was needed; the prepared rollback SQL was not executed.
+
+| Step | Result |
+|---|---|
+| 0 Pre-flight | `main` and `feat/speicherwert` at `b149a40`, fast-forward to `7757aec`; linked project `pvnavigator` (`ftxgcpebzrhvifjnjivm`) = the Supabase project of all three apps' Production `NEXT_PUBLIC_SUPABASE_URL`; `supabase migration list --linked` ended at `20261217120000`; `db push --linked --dry-run` listed only `20261226120000_speicherwert_source_battery_model_1_3_1.sql` |
+| 1 `main` → `7757aec` | Production READY: `speicher-physik` `dpl_EuZGCtUF7nNpg5NqDwe5C2Fcgv5Y`, `pvnavigator-web` `dpl_BprfXmGnmCFD5Tu1E3tiRMDgiT9n`, `pvshadow` `dpl_DzzQNG8DUWcwyLGPRsskm1a5qAxZ`, `speicher-wirtschaft` `dpl_9B1BrXeRMrcWt2USZANwVfiaNJip`; `speichergrenze.`/`speicher.pvnavigator.de` and `pvnavigator.de`/`www.` serve them |
+| 2 `feat/speicherwert` → `7757aec` | Production READY: `speicherwert` `dpl_DTysJoNZgJvvft8U2PbChsXpicsB` (`speicherwert.pvnavigator.de`); log `readiness {"ready":false,"problems":["database-schema-outdated"],"buildIdSource":"vercel"}`, `POST /api/jobs` 503 (intended fail-closed state) |
+| 3 `supabase db push --linked` | `20261226120000` applied; migration list 32/32 local = remote; `private.speicherwert_assess_source` accepts `'1.3.1'` (no longer `'1.2.0'`); `speicherwert_server_readiness()` marker `speicherwert-server/3`, `sourceBatteryModelVersion` `1.3.1`, execute for `service_role` only (not `anon`/`authenticated`); row counts of all 22 tables in `public`/`private` unchanged |
+| 4 Readiness | log `readiness {"ready":true,"problems":[],"buildIdSource":"vercel"}`; anonymous `POST /api/jobs` now 401 (passes the readiness gate, stops at the session) |
+
+Production smoke tests (anonymous HTTP, 2026-12-27): SPEICHERGRENZE `/`,
+`/calculate` (PVGIS maintenance notice), `/methodik`, its three articles and
+`/methodik/referenz` (stamp „Batteriemodell 1.3.1“) 200; `speicher.` → 308 to
+`speichergrenze.`; a stored 1.2.0 report `/result/<id>` → 307 to Hub sign-in;
+Hub `/`, `/anmelden`, `/konto-erstellen`, `/auth/bestaetigt` 200, `/konto*` →
+sign-in, `/auth/callback` without code → 303 error page; SPEICHERWERT `/` and
+`/berechnung` 200, `/beispiel` 404 (intended). Runtime logs of all five
+projects: no errors besides the expected readiness lines; three Recharts
+container-size warnings while rendering Methodik articles this release did not
+change.
+
+**Still open (not verified in production):** signed-in browser checks (opening
+an old report and its PDF, Hub „Meine Berechnungen“, reopening one of the two
+saved 1.2.0 evaluations); a new SPEICHERGRENZE report with
+`battery_model_version 1.3.1` and an end-to-end SPEICHERWERT job (step 5 below):
+both need PVGIS, unavailable until 4 January 2027. Until then every stored
+source is 1.2.0 or older and SPEICHERWERT shows „Neuberechnung nötig“ for it.
 
 **What the migration changes (one transaction).**
 1. `private.speicherwert_assess_source`: literal `'1.2.0'` → `'1.3.1'`; body
@@ -245,9 +274,9 @@ Otherwise the problem is `database-schema-outdated`. Consequences:
 | Database | SPEICHERWERT build | Readiness | Calculation flow (`/berechnung*`, `/api/jobs*`) | Saved evaluations |
 |---|---|---|---|---|
 | without migration (`/2`) | 1.3.1 | not ready: `database-schema-outdated` | unavailable (503 / „nicht verfügbar“, retry button) | open (served before the gate) |
-| with migration (`/3`) | 1.2.0 (deployed today, expects `/2`) | not ready: `database-schema-outdated` | unavailable | open |
+| with migration (`/3`) | 1.2.0 (before the release, expects `/2`) | not ready: `database-schema-outdated` | unavailable | open |
 | with migration (`/3`) | 1.3.1 | ready | normal | open |
-| without migration (`/2`) | 1.2.0 | ready (today) | normal | open |
+| without migration (`/2`) | 1.2.0 | ready (before the release) | normal | open |
 
 The previous probe (`/2` only) reported `ready` for a 1.3.1 build on a database
 without the migration; that gap is closed. A failing result is cached 10 s, a
