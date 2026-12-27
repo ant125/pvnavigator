@@ -184,6 +184,27 @@ export const REFERENZ_SOURCES: readonly ReferenzSource[] = [
         "begriffliche Unterscheidung zwischen täglicher Betriebskapazität und zusätzlicher Notstromreserve. Reservegröße, 250-Zyklen-Kriterium und Formel F-09.3 stammen nicht aus dieser Quelle.",
     },
   },
+  {
+    number: 14,
+    registryId: "orth-et-al-2023-efficiency-characterization-26-storage-systems",
+    bibliographic: {
+      heading:
+        "Orth, N.; Munzke, N.; Weniger, J.; Messner, C.; Schreier, R.; Mast, M.; Meissner, L.; Quaschning, V. (2023): Efficiency characterization of 26 residential photovoltaic battery storage systems. Journal of Energy Storage, Volume 65, Article 107299.",
+      lines: [
+        "Seite 1: Untersuchungsumfang und gemessene nutzbare Energiemenge; Seiten 9–10, Abb. 6: Batteriewirkungsgrad; Seite 14, Abb. 12 und Tabelle VI: Umwandlungspfade und Leistungsabhängigkeit.",
+      ],
+      classification:
+        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter.",
+      usage:
+        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität sowie der Batterie- und Umwandlungswirkungsgrade. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter und wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen.",
+    },
+    pageRefIds: [
+      "s-1-nutzbare-kapazitaet",
+      "s-9-batteriewirkungsgrad-abb-6",
+      "s-10-batteriewirkungsgrad-text",
+      "s-14-umwandlungspfade-abb-12-tab-vi",
+    ],
+  },
 ] as const;
 
 export function referenzSourceAnchor(number: number): string {

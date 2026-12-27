@@ -25,6 +25,14 @@ export const SPEICHERMODELL_CITE_IDS = {
   wenigerBilanzmodell: "sm-weniger-bilanzmodell",
   wenigerTopologie: "sm-weniger-topologie",
   wenigerZeitschritt: "sm-weniger-zeitschritt",
+  orthKapazitaet: "sm-orth-kapazitaet",
+  wenigerLadezustand: "sm-weniger-ladezustand",
+  wenigerEnergiebilanz: "sm-weniger-energiebilanz",
+  orthVerlustmechanismen: "sm-orth-verlustmechanismen",
+  orthBatteriewirkungsgrad: "sm-orth-batteriewirkungsgrad",
+  orthUmwandlungspfade: "sm-orth-umwandlungspfade",
+  orthTeillast: "sm-orth-teillast",
+  wenigerSpeicherleistung: "sm-weniger-speicherleistung",
 } as const;
 
 function referenzEntry(number: number): ReferenzSource {
@@ -54,31 +62,56 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
     bibliographic: {
       heading: referenzEntry(2).bibliographic.heading,
       lines: [
-        "Relevante Stellen in diesem Dokument: Kapitel 2.1 (Systemtopologie, Seiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriespeicher) und Seite 53 (Abschnitt 4.2, Sensitivitätsanalyse).",
+        "Relevante Stellen in diesem Dokument: Kapitel 2.1 (Systemtopologie, Seiten 9–11), Seiten 28–29 (Abschnitt 3.3.2, Batteriespeicher, Gleichungen 3.10–3.13), Seiten 40–41 (Kapitel 4.2.3, Speicherleistung) und Seite 53 (Abschnitt 4.2, Sensitivitätsanalyse).",
+        "Weniger bezieht den Ladezustand auf die Nennkapazität (SOC_MIN = 20 %, SOC_MAX = 80 %), begrenzt die Lade- und Entladeleistung auf 1 kW je kWh und setzt Wirkungsgrade von 94 % und 95 % an. SPEICHERGRENZE bezieht den Ladezustand auf die nutzbare Kapazität und verwendet eigene Wirkungsgrade und Leistungsgrenzen.",
       ],
       classification:
         "Wissenschaftliche Grundlage. Die Zeitschrittweite von 15 Minuten, das Modelljahr von 365 Tagen, die Kapazitätsreihe und die Simulationsarchitektur sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
       usage:
-        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien und Einfluss der Simulationszeitschrittweite. Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
+        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien, bilanzielle Fortschreibung des Energieinhalts und Ladezustand, Einfluss der Speicherleistung und Einfluss der Simulationszeitschrittweite. Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
     },
     pageRefIds: [
       "kap-2-1-systemtopologie",
       "s-28-batteriemodelle",
+      "s-29-batteriemodell-gleichungen",
+      "s-40-speicherleistung",
+      "s-41-speicherleistung",
       "s-53-simulationszeitschrittweite",
+    ],
+  },
+  {
+    number: 14,
+    registryId: referenzEntry(14).registryId,
+    bibliographic: {
+      heading: referenzEntry(14).bibliographic.heading,
+      lines: [
+        "Relevante Stellen in diesem Dokument: Seite 1 (Untersuchungsumfang, gemessene nutzbare Energiemenge), Seiten 9–10 mit Abbildung 6 (Batteriewirkungsgrad) sowie Seite 14 mit Abbildung 12 und Tabelle VI (Umwandlungspfade, Leistungsabhängigkeit).",
+        "Die Veröffentlichung enthält Messdaten. Die Zahlen im Abschnitt „Einordnung anhand veröffentlichter Messdaten“ stammen daraus. Die Rechenbeispiele und die Abbildungen 3 bis 5 sind eigene Rechnungen beziehungsweise Darstellungen der Modellfunktionen, keine Messdaten.",
+      ],
+      classification:
+        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade und die Leistungsgrenzen von SPEICHERGRENZE sind eigene Modellannahmen und werden nicht auf diese Quelle zurückgeführt.",
+      usage:
+        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität sowie der Batterie- und Umwandlungswirkungsgrade. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter und wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen.",
+    },
+    pageRefIds: [
+      "s-1-nutzbare-kapazitaet",
+      "s-9-batteriewirkungsgrad-abb-6",
+      "s-10-batteriewirkungsgrad-text",
+      "s-14-umwandlungspfade-abb-12-tab-vi",
     ],
   },
 ] as const;
 
 export const SPEICHERMODELL_BACKLINKS: readonly MethodikBacklink[] = [
   {
-    sourceNumber: 1,
-    citeId: SPEICHERMODELL_CITE_IDS.pvgisErzeugungsdaten,
-    label: "02 Energetische Systemgrenze",
-  },
-  {
     sourceNumber: 2,
     citeId: SPEICHERMODELL_CITE_IDS.wenigerBilanzmodell,
     label: "01 Modellbeschreibung",
+  },
+  {
+    sourceNumber: 1,
+    citeId: SPEICHERMODELL_CITE_IDS.pvgisErzeugungsdaten,
+    label: "02 Energetische Systemgrenze",
   },
   {
     sourceNumber: 2,
@@ -89,5 +122,45 @@ export const SPEICHERMODELL_BACKLINKS: readonly MethodikBacklink[] = [
     sourceNumber: 2,
     citeId: SPEICHERMODELL_CITE_IDS.wenigerZeitschritt,
     label: "03 Zeitliche Modellgrenzen",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthKapazitaet,
+    label: "04 Definition der nutzbaren Speicherkapazität",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerLadezustand,
+    label: "04 Relativer Ladezustand",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerEnergiebilanz,
+    label: "05 Energetisches Grundprinzip",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthVerlustmechanismen,
+    label: "06 Abbildung energetischer Verlustmechanismen",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthBatteriewirkungsgrad,
+    label: "06 Einordnung anhand veröffentlichter Messdaten (Batteriewirkungsgrad)",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthUmwandlungspfade,
+    label: "06 Einordnung anhand veröffentlichter Messdaten (Tabelle VI)",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthTeillast,
+    label: "06 Grenzen der Wirkungsgradmodellierung",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerSpeicherleistung,
+    label: "07 Unterschied zwischen Speicherkapazität und Speicherleistung",
   },
 ] as const;

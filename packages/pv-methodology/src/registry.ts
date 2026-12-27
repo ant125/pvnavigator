@@ -758,7 +758,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "Dimensionierung und Netzintegration von PV-Speichersystemen",
     organization: "Johannes Weniger, HTW Berlin",
     description:
-      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand. Weitere verwendete Stellen: Kapitel 2.1 (Systemtopologie, Druckseiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriemodelle) und Seite 53 (Abschnitt 4.2, Einfluss der Simulationszeitschrittweite). Die Arbeit dient als wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen. Sie belegt weder das Modell von SPEICHERGRENZE noch die Zeitschrittweite von 15 Minuten, die eigene methodische Festlegungen sind.",
+      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand. Weitere verwendete Stellen: Kapitel 2.1 (Systemtopologie, Druckseiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriemodelle), Seite 29 (Gleichungen 3.10–3.13: bilanzielle Fortschreibung des Energieinhalts und Ladezustand), Seiten 40–41 (Kapitel 4.2.3, Einfluss der Speicherleistung) und Seite 53 (Abschnitt 4.2, Einfluss der Simulationszeitschrittweite). Weniger bezieht den Ladezustand auf die Nennkapazität (SOC_MIN = 20 %, SOC_MAX = 80 %, nutzbarer Anteil 60 %), begrenzt die Lade- und Entladeleistung auf 1 kW je kWh und setzt Wirkungsgrade von 94 % (Batteriewechselrichter) und 95 % (Energiewirkungsgrad) an. SPEICHERGRENZE bezieht den Ladezustand auf die nutzbare Kapazität und verwendet eigene Wirkungsgrade und Leistungsgrenzen. Die Arbeit dient als wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen. Sie belegt weder das Modell von SPEICHERGRENZE noch die Zeitschrittweite von 15 Minuten, die eigene methodische Festlegungen sind.",
     url: "https://solar.htw-berlin.de/publikationen/dimensionierung-und-netzintegration-von-pv-speichersystemen/",
     official: true,
     sourceType: "research",
@@ -790,6 +790,33 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
           pdfPage: 28,
           pageNote:
             "Abschnitt 3.3.2 Batteriespeicher: bilanzielle (ideale), empirische, Ersatzschaltbild- und physikalisch-chemische Batteriemodelle. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-29-batteriemodell-gleichungen",
+          label: "S. 29",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=29",
+          printPage: "29",
+          pdfPage: 29,
+          pageNote:
+            "Abschnitt 3.3.2 Batteriespeicher: Gleichungen 3.10 (Energieinhalt beim Laden), 3.11 (Energieinhalt beim Entladen), 3.12 (Ladezustand bezogen auf die Nennkapazität) und 3.13 (zulässiger Ladezustandsbereich). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-40-speicherleistung",
+          label: "S. 40",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=40",
+          printPage: "40",
+          pdfPage: 40,
+          pageNote:
+            "Kapitel 4.2.3 Speicherleistung: Einfluss der Speicherleistung auf die Leistungsflüsse (Bild 4.12) und den Autarkiegrad (Bild 4.13). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-41-speicherleistung",
+          label: "S. 41",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=41",
+          printPage: "41",
+          pdfPage: 41,
+          pageNote:
+            "Kapitel 4.2.3 Speicherleistung, Fortsetzung: Einfluss von Speicher- und PV-Leistung auf den Autarkiegrad (Bild 4.13, 4.14) und Bedeutung des Lastprofils für die erforderliche Speicherleistung. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
         },
         {
           id: "s-53-simulationszeitschrittweite",
@@ -859,6 +886,70 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     version: "2022, S. 16–17",
     addedAt: "2026-11-23",
     updatedAt: "2026-12-26",
+  },
+  {
+    id: "orth-et-al-2023-efficiency-characterization-26-storage-systems",
+    category: "research",
+    title: "Efficiency characterization of 26 residential photovoltaic battery storage systems",
+    organization:
+      "Orth, N.; Munzke, N.; Weniger, J.; Messner, C.; Schreier, R.; Mast, M.; Meissner, L.; Quaschning, V.",
+    description:
+      "Journal of Energy Storage 65 (2023), Artikel 107299. Laboruntersuchung von 26 kommerziellen PV-Batteriesystemen (9 AC-gekoppelt, 17 DC-gekoppelt). Seite 1: gemessene nutzbare Energiemenge zwischen 5,8 und 16,7 kWh, in Einzelfällen mehr als 19 % unter der Datenblattangabe. Seiten 9–10 (Abb. 6): Batteriewirkungsgrad (DC-Entladung zu DC-Ladung) zwischen 87,9 % und 98,0 %, Mittelwert 96,0 %. Seite 14 (Abb. 12, Tabelle VI): mittlere Umwandlungswirkungsgrade je Pfad (unter anderem AC2BAT 94,9 %, BAT2AC 94,6 %) und Abhängigkeit der Wirkungsgrade von der Leistung. Die konstanten Teilwirkungsgrade von SPEICHERGRENZE (98 % und 99 %) sind eigene Modellparameter und wurden nicht als Mittelwerte aus dieser Untersuchung übernommen. Die Quelle dient als messtechnisches Vergleichsmaß und belegt das Modell nicht.",
+    url: "https://solar.htw-berlin.de/publikationen/efficiency-characterization-26-pv-storage-systems/",
+    official: true,
+    sourceType: "research",
+    version: "2023, Journal of Energy Storage 65, 107299",
+    links: {
+      pdf: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf",
+      doi: "10.1016/j.est.2023.107299",
+      relevantPage: {
+        url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=14",
+        printPage: "14",
+        pdfPage: 14,
+        pageNote:
+          "Abbildung 12 und Tabelle VI. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+      },
+      relevantPages: [
+        {
+          id: "s-1-nutzbare-kapazitaet",
+          label: "S. 1",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=1",
+          printPage: "1",
+          pdfPage: 1,
+          pageNote:
+            "Zusammenfassung: Untersuchungsumfang (26 Systeme) und gemessene nutzbare Energiemenge im Vergleich zu den Datenblattangaben. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-9-batteriewirkungsgrad-abb-6",
+          label: "S. 9",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=9",
+          printPage: "9",
+          pdfPage: 9,
+          pageNote:
+            "Abbildung 6: mittlerer Batteriewirkungsgrad der untersuchten Systeme. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-10-batteriewirkungsgrad-text",
+          label: "S. 10",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=10",
+          printPage: "10",
+          pdfPage: 10,
+          pageNote:
+            "Text zu Abbildung 6: Definition des Batteriewirkungsgrads (DC-Entladeenergie zu DC-Ladeenergie), Wertebereich 87,9 % bis 98,0 %, Mittelwert 96,0 %. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-14-umwandlungspfade-abb-12-tab-vi",
+          label: "S. 14",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=14",
+          printPage: "14",
+          pdfPage: 14,
+          pageNote:
+            "Abbildung 12 (mittlere Pfadwirkungsgrade und Leistungsabhängigkeit des BAT2AC-Wirkungsgrads) und Tabelle VI (Median und Mittelwert der Pfadwirkungsgrade). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+      ],
+    },
+    addedAt: "2026-12-27",
+    updatedAt: "2026-12-27",
   },
   {
     id: "htw-berlin-unabhaengigkeitsrechner",

@@ -10,9 +10,9 @@ import {
 } from "./referenzSources";
 
 describe("referenzSources", () => {
-  it("numbers 1–13 uniquely and maps every entry to a registry id with a URL", () => {
+  it("numbers 1–14 uniquely and maps every entry to a registry id with a URL", () => {
     expect(REFERENZ_SOURCES.map((source) => source.number)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
     ]);
     for (const source of REFERENZ_SOURCES) {
       const url = resolveReferenzSourceUrl(source.registryId);

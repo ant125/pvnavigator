@@ -45,6 +45,11 @@ export const REFERENZ_FORMELN_BACKLINKS: readonly MethodikBacklink[] = [
     citeId: "f-09-orth-reserve",
     label: "F-09 Notstromreserve",
   },
+  {
+    sourceNumber: 14,
+    citeId: "f-05-orth-wirkungsgrade",
+    label: "F-05 Wirkungsgrad des Ladepfades",
+  },
   { sourceNumber: 7, citeId: "f-10-bdew", label: "F-10 H25" },
   { sourceNumber: 8, citeId: "f-11-wallbox", label: "F-11 Elektromobilität" },
 ] as const;
@@ -757,6 +762,22 @@ export function ReferenzFormelnSections() {
             <MethodikP>
               Eine gerätespezifische Wirkungsgradkennlinie in Abhängigkeit von
               der momentanen Ladeleistung wird dadurch nicht abgebildet.
+            </MethodikP>
+            <MethodikP>
+              Messwerte von 26 kommerziellen PV-Batteriesystemen
+              (Batteriewirkungsgrad 87,9&nbsp;% bis 98,0&nbsp;%, Mittelwert
+              96,0&nbsp;%) veröffentlichen Orth et al.{" "}
+              <MethodikCite
+                n={14}
+                citeId="f-05-orth-wirkungsgrade"
+                note="S. 9–10 und 14"
+              />{" "}
+              Die Modellwirkungsgrade wurden nicht aus diesen Messwerten
+              abgeleitet. Die Einordnung steht im Dokument{" "}
+              <DocLink href="/methodik/physikalisches-speichermodell#wirkungsgrade-und-umwandlungsverluste">
+                Physikalisches Speichermodell
+              </DocLink>
+              , Abschnitt 06.
             </MethodikP>
           </MethodikAssumptionBox>
         </MethodikMetric>
