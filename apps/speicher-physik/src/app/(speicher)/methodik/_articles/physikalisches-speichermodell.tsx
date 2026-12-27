@@ -7,6 +7,7 @@ import {
   TIME_STEP_MINUTES_15,
 } from "../../../../../../../packages/pv-core";
 import { MethodikArticle } from "@/components/methodik/MethodikArticle";
+import { MethodikAuxLimitFigure } from "@/components/methodik/MethodikAuxLimitFigure";
 import { MethodikBibliography } from "@/components/methodik/MethodikBibliography";
 import { MethodikCapacityWindowFigure } from "@/components/methodik/MethodikCapacityWindowFigure";
 import {
@@ -22,6 +23,7 @@ import { MethodikMath } from "@/components/methodik/MethodikMath";
 import { MethodikMetricCards } from "@/components/methodik/MethodikMetricCards";
 import { MethodikModelMeta } from "@/components/methodik/MethodikModelMeta";
 import { MethodikPowerLimitFigure } from "@/components/methodik/MethodikPowerLimitFigure";
+import { MethodikReserveDimensioningFigure } from "@/components/methodik/MethodikReserveDimensioningFigure";
 import { MethodikReserveMaintenanceFlow } from "@/components/methodik/MethodikReserveMaintenanceFlow";
 import { MethodikSelfDischargeChart } from "@/components/methodik/MethodikSelfDischargeChart";
 import {
@@ -30,9 +32,14 @@ import {
   MethodikSection,
   MethodikSubSection,
 } from "@/components/methodik/MethodikSection";
+import { MethodikSensitivityRangeFigure } from "@/components/methodik/MethodikSensitivityRangeFigure";
 import { MethodikStandbyRangeFigure } from "@/components/methodik/MethodikStandbyRangeFigure";
+import { MethodikStudyCite } from "@/components/methodik/MethodikStudyCite";
+import { MethodikStudyList } from "@/components/methodik/MethodikStudyList";
 import { MethodikTable } from "@/components/methodik/MethodikTable";
 import { MethodikTimeStepEnergyDemo } from "@/components/methodik/MethodikTimeStepEnergyDemo";
+import { MethodikValidationScopeFigure } from "@/components/methodik/MethodikValidationScopeFigure";
+import { MethodikWeatherSpreadFigure } from "@/components/methodik/MethodikWeatherSpreadFigure";
 import type { MethodikArticleMeta } from "@/lib/methodik/catalog";
 import { slugifyHeading } from "@/lib/methodik/headings";
 import {
@@ -56,6 +63,18 @@ import {
   SPEICHERMODELL_CITE_IDS,
   SPEICHERMODELL_SOURCES,
 } from "@/lib/methodik/speichermodellSources";
+import { SPEICHERMODELL_ROADMAP } from "@/lib/methodik/speichermodellRoadmap";
+import {
+  AUX_SENSITIVITY,
+  AUX_SENSITIVITY_POWERS_W,
+  DIMENSIONING_STABILITY,
+  EFFICIENCY_SETS,
+  REFERENCE_SCENARIOS,
+  STUDY_REF_IDS,
+  chargeBoundaryRunCount,
+  efficiencySetRoundTrip,
+  stabilityConfigurationCount,
+} from "@/lib/methodik/speichermodellValidation";
 import {
   energyOfTimeStepKwh,
   formatDeNumber,
@@ -65,7 +84,7 @@ import {
 } from "@/lib/methodik/timeStepEnergy";
 
 /**
- * "Physikalisches Speichermodell" (Abschnitte 01–12 und Quellen).
+ * "Physikalisches Speichermodell" (Abschnitte 01–16, mit Quellen).
  * Die Abschnittsplanung steht in `lib/methodik/speichermodellRoadmap.ts`.
  * Der deutsche Text stammt vom Projekteigner; Zahlen in Formeln, Kennzahlen
  * und Modellstand kommen aus den Produktionskonstanten.
@@ -100,6 +119,14 @@ function SymbolList({ items }: { items: readonly { key: string; content: ReactNo
 }
 
 const CITE = SPEICHERMODELL_CITE_IDS;
+const REF = STUDY_REF_IDS;
+
+/** Anchor of an article section by its number (same slug rule as `MethodikSection`). */
+function sectionHref(number: string): string {
+  const section = SPEICHERMODELL_ROADMAP.find((entry) => entry.number === number);
+  if (!section) throw new Error(`physikalisches-speichermodell: no section ${number} in the roadmap`);
+  return `#${slugifyHeading(section.title)}`;
+}
 
 /** Anchors of the section headings (same slug rule as `MethodikSection`). */
 const CAPACITY_SECTION_ID = slugifyHeading("Ladezustand und nutzbare Speicherkapazität");
@@ -146,6 +173,35 @@ export function PhysikalischesSpeichermodellArticle({
   const kwh5 = (value: number) => `${formatDeNumber(value, 5)} kWh`;
   const dcExample = dcCycleEnergiesFromAc(DC_CYCLE_DEMO.capacityDefaultKwh, DC_CYCLE_DEMO.acDefaultKwh);
   const dcFullWithdrawal = dcCycleEnergiesFromInternal(10, 10);
+  // Sections 13 to 15: step of the capacity series and the parameter summary (production constants).
+  const capacityStepKwh = sizes[1] - sizes[0];
+  const [lowPowerSegment, highPowerSegment] = powerSegments;
+  const sectionLink = (number: string) => (
+    <DocLink href={sectionHref(number)}>Abschnitt {number}</DocLink>
+  );
+  const modelParameterRows: ReactNode[][] = [
+    ["Simulationszeitschritt", `${TIME_STEP_MINUTES_15}\u00a0min`, "Eigene methodische Festlegung", sectionLink("03")],
+    ["Modelljahresdauer", `${formatDeNumber(scope.hoursPerYear / 24, 0)} Tage`, "Eigene methodische Festlegung", sectionLink("03")],
+    [
+      "Historische Wetterjahre",
+      `${scope.firstWeatherYear}–${scope.lastWeatherYear}`,
+      <>
+        Datengrundlage PVGIS <MethodikCite n={1} citeId={CITE.pvgisParameterTabelle} />
+      </>,
+      sectionLink("03"),
+    ],
+    ["Kapazitätsbereich", `${sizes[0]}–${sizes[sizes.length - 1]}\u00a0kWh`, "Untersuchungsbereich", sectionLink("03")],
+    ["Kapazitätsschrittweite", `${formatDeNumber(capacityStepKwh, 0)}\u00a0kWh`, "Eigene methodische Festlegung", sectionLink("03")],
+    ["Umwandlungswirkungsgrade", `${effPct(eff.etaPvToBat)} je Richtung`, "Eigene Modellannahme", sectionLink("06")],
+    ["Interne Batteriewirkungsgrade", `${effPct(eff.etaChemCh)} je Richtung`, "Eigene Modellannahme", sectionLink("06")],
+    ["Hilfsleistung", `${formatDeNumber(aux.powerW, 0)}\u00a0W`, "Eigene Modellannahme", sectionLink("08")],
+    ["Selbstentladung", `${formatDeNumber(sd.monthlyRate * 100, 0, 1)} % je mittlerem Modellmonat`, "Eigene Modellannahme", sectionLink("09")],
+    [`Leistungsgrenze bis einschließlich ${formatDeNumber(lowPowerSegment.toKwh, 0)}\u00a0kWh`, `${formatDeNumber(lowPowerSegment.powerKw, 1)}\u00a0kW`, "Eigene Modellannahme", sectionLink("07")],
+    [`Leistungsgrenze oberhalb von ${formatDeNumber(highPowerSegment.fromKwh, 0)}\u00a0kWh`, `${formatDeNumber(highPowerSegment.powerKw, 0)}\u00a0kW`, "Eigene Modellannahme", sectionLink("07")],
+    ["Nutzbarer Ladezustandsbereich ohne Reserve", "0–100 %", "Energetische Modellgrenze", sectionLink("04")],
+    ["Notstromreserve", "Benutzerspezifische Vorgabe", "Eingabeparameter", sectionLink("10")],
+    ["Automatische Reservenerhaltung", "PV-vorrangig, ergänzend Netz", "Eigene Betriebsstrategie", sectionLink("10")],
+  ];
   const power = timeStepEnergyPowerOptionsKw();
   const equations = power.map((kw) => (
     <MethodikMath
@@ -3009,8 +3065,9 @@ export function PhysikalischesSpeichermodellArticle({
             eines realen Batteriesystems dar.
           </MethodikP>
           <MethodikP>
-            Die Ergebnisse der eigenen numerischen Untersuchungen werden in
-            Abschnitt 13 dargestellt.
+            Die Ergebnisse der eigenen numerischen Untersuchungen werden in{" "}
+            <DocLink href={sectionHref("13")}>Abschnitt 13</DocLink>{" "}
+            dargestellt.
           </MethodikP>
         </MethodikSubSection>
       </MethodikSection>
@@ -3425,11 +3482,1244 @@ export function PhysikalischesSpeichermodellArticle({
         </MethodikSubSection>
       </MethodikSection>
 
-      <MethodikSection title="Quellen und Literatur">
-        <MethodikBibliography
-          sources={SPEICHERMODELL_SOURCES}
-          backlinks={SPEICHERMODELL_BACKLINKS}
-        />
+      {/* ——— 13 ——— */}
+      <MethodikSection kicker="13" title="Numerische Validierung">
+        <MethodikSubSection title="Zielsetzung der numerischen Untersuchungen">
+          <MethodikP>
+            Die Entwicklung des physikalischen Speichermodells wurde durch
+            eigene numerische Untersuchungen begleitet.
+          </MethodikP>
+          <MethodikP>
+            Ziel dieser Untersuchungen war es, die mathematische Konsistenz der
+            implementierten Energieflüsse, die korrekte Anwendung der
+            Betriebsgrenzen und die Auswirkungen einzelner Modellannahmen auf
+            die Simulationsergebnisse zu überprüfen.
+          </MethodikP>
+          <MethodikP>
+            Hierzu wurden analytisch nachvollziehbare Einzelintervalle,
+            vollständige Wetterjahressimulationen, unabhängige
+            Referenzimplementierungen und systematische Parametervergleiche
+            verwendet. <MethodikStudyCite refId={REF.scopeIntro} />
+          </MethodikP>
+          <MethodikP>
+            Die Untersuchungen stellen eine numerische Verifikation des
+            Berechnungsmodells dar.
+          </MethodikP>
+          <MethodikP>
+            Eine empirische Validierung anhand zeitaufgelöster Messdaten
+            vollständiger realer PV-Batteriesysteme wurde im Rahmen dieser
+            Untersuchungen nicht durchgeführt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Datengrundlage der Untersuchungen">
+          <MethodikP>
+            Für die jährlichen Vergleichssimulationen wurden lokal vorliegende
+            historische PV-Erzeugungsdaten aus PVGIS-SARAH2 für die Jahre{" "}
+            {scope.firstWeatherYear} bis {scope.lastWeatherYear} verwendet.{" "}
+            <MethodikCite n={1} citeId={CITE.pvgisUntersuchungsdaten} />
+          </MethodikP>
+          <MethodikP>
+            Die untersuchten Erzeugungsprofile beziehen sich auf den Standort
+            München, eine Modulneigung von 35° sowie südlich beziehungsweise
+            östlich und westlich ausgerichtete PV-Generatoren.
+          </MethodikP>
+          <MethodikP>
+            Die ursprünglichen Erzeugungsprofile wurden für die untersuchten
+            PV-Anlagengrößen proportional skaliert.
+          </MethodikP>
+          <MethodikP>
+            Diese Skalierung stellt eine eigene Vereinfachung der
+            Untersuchungsmethodik dar.
+          </MethodikP>
+          <MethodikP>
+            Für die elektrischen Lasten wurden die innerhalb von SPEICHERGRENZE
+            verwendeten Haushalts-, Wärmepumpen- und Elektrofahrzeugmodelle
+            eingesetzt.
+          </MethodikP>
+          <MethodikP>
+            Die Wetterdaten stammen aus historischen meteorologischen
+            Datensätzen. Die betrachteten Haushaltskonfigurationen stellen
+            dagegen definierte Untersuchungsszenarien und keine vollständigen
+            Messreihen realer Haushalte dar.
+          </MethodikP>
+          <MethodikP>
+            Die numerischen Untersuchungen wurden unabhängig von laufenden
+            PVGIS-Abfragen anhand lokal gespeicherter Datensätze durchgeführt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Referenzszenarien">
+          <MethodikP>
+            Für die systematische Untersuchung wurden fünf zentrale
+            Referenzszenarien definiert. <MethodikStudyCite refId={REF.scenarios} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "scenario", header: "Szenario" },
+              { key: "pv", header: "PV-Leistung" },
+              { key: "orientation", header: "Ausrichtung" },
+              { key: "household", header: "Haushaltsstrom", numeric: true },
+              { key: "loads", header: "Zusätzliche Verbraucher" },
+            ]}
+            rows={REFERENCE_SCENARIOS.map((s) => [
+              s.id,
+              `${formatDeNumber(s.pvKwp, 0)} kWp`,
+              s.orientation,
+              `${formatDeNumber(s.householdKwhPerYear, 0)} kWh/a`,
+              s.loads,
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Für die Wärmepumpe wurde ein jährlicher elektrischer Energiebedarf
+            von 3.000 kWh angesetzt. <MethodikStudyCite refId={REF.scenarioEv} />
+          </MethodikP>
+          <MethodikP>
+            Das untersuchte Elektrofahrzeugmodell verwendet unter anderem:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "jährliche Fahrleistung: 15.000 km;",
+              "spezifischer Fahrzeugverbrauch: 18 kWh/100 km;",
+              "Fahrzeugbatteriekapazität: 60 kWh;",
+              "Wallbox-Leistung: 11 kW;",
+              "zusätzliche Lademöglichkeit am Arbeitsplatz: 80 kWh pro Monat.",
+            ]}
+          />
+          <MethodikP>
+            Die genannten Parameter dienen der Definition reproduzierbarer
+            Vergleichsszenarien. Sie sind nicht als allgemeingültige
+            Verbrauchswerte für Haushalte oder Elektrofahrzeuge zu verstehen.
+          </MethodikP>
+          <MethodikP>
+            Ergänzend wurden Varianten ohne Elektrofahrzeug beziehungsweise mit
+            abweichenden Fahrzeugladestrategien untersucht.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Prüfung der energetischen Konsistenz">
+          <MethodikP>
+            Im Rahmen der numerischen Untersuchungen wurden unter anderem
+            folgende Bilanzbeziehungen überprüft:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "Aufteilung der verfügbaren PV-Erzeugung;",
+              "vollständige Versorgung der modellierten elektrischen Last;",
+              "Versorgung des Hilfsenergiebedarfs;",
+              "Umwandlungsverluste während der Batterieladung und Batterieentladung;",
+              "zeitliche Fortschreibung des gespeicherten Energieinhalts;",
+              "Selbstentladungsverluste;",
+              "Reservenerhaltung aus PV-Überschüssen und Netzstrom;",
+              "gesamter Netzbezug und Netzeinspeisung;",
+              "vollständige Systembilanz einzelner Zeitschritte und Modelljahre.",
+            ]}
+          />
+          <MethodikP>
+            Die Überprüfung erfolgte sowohl anhand einzelner analytisch
+            nachvollziehbarer Zustände als auch anhand vollständiger
+            historischer Wetterjahressimulationen.
+          </MethodikP>
+          <MethodikP>
+            Für die vollständige energetische Systembilanz wurde der
+            verbleibende Bilanzfehler bestimmt:{" "}
+            <MethodikStudyCite refId={REF.balanceError} />
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\varepsilon_i=E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}-E_{\mathrm{Last},i}-E_{\mathrm{Aux},i}-E_{\mathrm{Netz,Ein},i}-E_{\mathrm{Verlust,Bat},i}-\Delta E_{\mathrm{SOC},i}`}
+          />
+          <MethodikP>
+            Bei vollständiger energetischer Bilanzierung muss diese Differenz
+            bis auf numerische Rundungsabweichungen null ergeben.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Entwicklung und Prüfung der Modellversionen">
+          <MethodikP>
+            Die Untersuchungen wurden in mehreren aufeinander aufbauenden
+            Entwicklungsphasen durchgeführt.{" "}
+            <MethodikStudyCite refId={REF.versionTable} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "version", header: "Modellversion" },
+              { key: "focus", header: "Untersuchungsschwerpunkt" },
+            ]}
+            rows={[
+              [
+                "1.2.0",
+                "Grundlegende energetische Konsistenz, Leistungsmodell, Wirkungsgrade, Selbstentladung, Hilfsenergie, Jahresrandbedingungen und ursprüngliche Reservebehandlung",
+              ],
+              [
+                "1.3.0",
+                "Automatische Reservenerhaltung und Erweiterung der Netzenergiebilanz",
+              ],
+              [
+                "1.3.1",
+                "Mathematische Korrektur der regulären Ladebegrenzung unter Berücksichtigung des Ladewirkungsgrads",
+              ],
+            ]}
+            rowHeaders
+          />
+          <MethodikP>
+            Die Ergebnisse früherer Untersuchungen werden im Folgenden
+            ausdrücklich der jeweils untersuchten Modellversion zugeordnet.
+          </MethodikP>
+          <MethodikP>
+            Sie dürfen nicht ohne weitere Prüfung als vollständige Untersuchung
+            der späteren Modellversion interpretiert werden.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Überprüfung der ursprünglichen Modellstruktur">
+          <MethodikP>
+            Im Rahmen der Untersuchungen des Batteriemodells 1.2.0 wurde die
+            energetische Konsistenz des Simulationskerns für unterschiedliche
+            Lade- und Entladezustände sowie vollständige Wetterjahre
+            überprüft.
+          </MethodikP>
+          <MethodikP>
+            Zusätzlich wurden 96 Systemkonfigurationen ohne Notstromreserve
+            untersucht.
+          </MethodikP>
+          <MethodikP>
+            Dabei wurden PV-Anlagengrößen zwischen 4 und 15 kWp,
+            Haushaltsstrombedarfe zwischen 2.000 und 6.000 kWh pro Jahr sowie
+            unterschiedliche Kombinationen mit Wärmepumpe und Elektrofahrzeug
+            betrachtet. <MethodikStudyCite refId={REF.grid96} />
+          </MethodikP>
+          <MethodikP>
+            In diesen 96 Konfigurationen wurde kein nichtmonotoner Verlauf der
+            äquivalenten DC-Zyklenzahl über den untersuchten Kapazitätsbereich
+            festgestellt.
+          </MethodikP>
+          <MethodikP>
+            Auch mehrfaches Kreuzen des technischen Schwellenwerts von 250
+            DC-Vollzyklen pro Jahr trat innerhalb dieser Untersuchung nicht
+            auf. <MethodikStudyCite refId={REF.grid96Result} />
+          </MethodikP>
+          <MethodikP>
+            Dieses Ergebnis beschreibt ausschließlich die untersuchten
+            Systemkonfigurationen.
+          </MethodikP>
+          <MethodikP>
+            Eine allgemeingültige mathematische Monotoniegarantie für beliebige
+            PV-Erzeugungs- und Lastprofile lässt sich daraus nicht ableiten.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Überprüfung der automatischen Reservenerhaltung">
+          <MethodikP>
+            Mit Batteriemodell 1.3.0 wurde die automatische Reservenerhaltung
+            eingeführt.
+          </MethodikP>
+          <MethodikP>
+            Eine separat implementierte numerische Referenzsimulation wurde
+            verwendet, um das Verhalten des Produktionsmodells zu überprüfen.
+          </MethodikP>
+          <MethodikP>
+            Die Untersuchung umfasste 242 Einzelprüfungen, unter anderem:{" "}
+            <MethodikStudyCite refId={REF.reserve242} />
+          </MethodikP>
+          <MethodikList
+            items={[
+              "isolierte Reservenerhaltung ohne PV-Erzeugung;",
+              "längere Zeiträume ohne PV-Überschuss;",
+              "kombinierte Reservenerhaltung aus PV- und Netzenergie;",
+              "begrenzte Ladeleistung;",
+              "verringerte wirksame Speicherkapazität;",
+              "nicht vollständig erreichbare Reservevorgaben;",
+              "deaktivierte Selbstentladung;",
+              "vollständige energetische Bilanzierung.",
+            ]}
+          />
+          <MethodikP>
+            Sämtliche 242 Prüfungen wurden erfolgreich abgeschlossen.{" "}
+            <MethodikStudyCite refId={REF.reserve242Result} />
+          </MethodikP>
+          <MethodikP>
+            Darüber hinaus wurden 420 Kombinationen aus Wetterjahr und
+            Speicherkapazität eines zusätzlichen Referenzfalls mit einer
+            Reserve von 1,5 kWh untersucht.{" "}
+            <MethodikStudyCite refId={REF.reserve420} />
+          </MethodikP>
+          <MethodikP>
+            Die unabhängig implementierte Referenzberechnung stimmte dabei bis
+            auf maximale numerische Abweichungen von 2,6 × 10⁻¹¹ kWh mit den
+            entsprechenden energetischen Ergebnisgrößen des Produktionsmodells
+            überein. <MethodikStudyCite refId={REF.reserve420Deviation} />
+          </MethodikP>
+          <MethodikP>
+            Die Untersuchungen bestätigen die rechnerische Umsetzung der
+            vorgesehenen Reservenerhaltungsstrategie. Sie stellen keinen
+            Nachweis der Ersatzstromfähigkeit realer Batteriesysteme dar.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Überprüfung der korrigierten Ladebegrenzung">
+          <MethodikP>
+            Batteriemodell 1.3.1 berücksichtigt bei der Begrenzung der
+            regulären Ladeenergie die Umrechnung des freien internen
+            Speicherplatzes in die erforderliche Energie am Eingang des
+            Ladepfades.
+          </MethodikP>
+          <MethodikP>
+            Zur Überprüfung wurden 450 vollständige Jahresläufe durchgeführt.{" "}
+            <MethodikStudyCite refId={REF.charge450} />
+          </MethodikP>
+          <MethodikP>Die Untersuchungsmatrix umfasste:</MethodikP>
+          <MethodikList
+            items={[
+              "fünf Systemkonfigurationen: A, B, C, D und eine Variante des Szenarios E ohne Elektroauto;",
+              "15 historische Wetterjahre;",
+              "drei Speicherkapazitäten: 5, 10 und 15 kWh;",
+              "zwei Reservevorgaben: 0 und 2 kWh.",
+            ]}
+          />
+          <MethodikP>Damit ergibt sich:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`N_{\text{Jahresläufe}}=5\cdot15\cdot3\cdot2=${chargeBoundaryRunCount()}`}
+          />
+          <MethodikP>
+            Die Ergebnisse des korrigierten Produktionsmodells wurden mit einer
+            separat implementierten numerischen Referenzberechnung verglichen.
+          </MethodikP>
+          <MethodikP>
+            Die maximale festgestellte Abweichung innerhalb einzelner
+            Simulationsintervalle betrug 2,1 × 10⁻¹³ kWh.{" "}
+            <MethodikStudyCite refId={REF.charge450Deviation} />
+          </MethodikP>
+          <MethodikP>
+            Der maximale jährliche Bilanzfehler innerhalb einer ergänzenden
+            Regression der Referenzfälle betrug 8,8 × 10⁻¹⁰ kWh.{" "}
+            <MethodikStudyCite refId={REF.charge450Balance} />
+          </MethodikP>
+          <MethodikP>
+            Diese Abweichungen liegen im Bereich numerischer Rundungsfehler der
+            durchgeführten Berechnungen.
+          </MethodikP>
+          <MethodikP>
+            Sie sind keine Angaben zur Prognosegenauigkeit gegenüber realen
+            Energiemessungen.
+          </MethodikP>
+
+          <MethodikValidationScopeFigure
+            label="Abbildung 11 – Umfang der numerischen Untersuchungen"
+            caption={
+              <>
+                Umfang ausgewählter eigener numerischer Untersuchungen während
+                der Entwicklung der Batteriemodelle 1.2.0 bis 1.3.1.{" "}
+                <MethodikStudyCite refId={REF.figure11} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Stabilität der technischen Dimensionierung">
+          <MethodikP>
+            Für die fünf zentralen Referenzszenarien wurde die technische
+            Dimensionierung zusätzlich mit vier verschiedenen Reservevorgaben
+            untersucht:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`R\in\{0;\ 1{,}5;\ 2;\ 3\}\,\mathrm{kWh}`}
+          />
+          <MethodikP>
+            Hieraus ergeben sich {stabilityConfigurationCount()}{" "}
+            Vergleichskonfigurationen.{" "}
+            <MethodikStudyCite refId={REF.stabilityIntro} />
+          </MethodikP>
+          <MethodikP>
+            Der Übergang von Batteriemodell 1.3.0 zu Batteriemodell 1.3.1
+            führte in keiner dieser Konfigurationen zu einer Änderung der
+            technischen Speichergrenze oder der empfohlenen Anfangskapazität.{" "}
+            <MethodikStudyCite refId={REF.stabilityNoChange} />
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse lauten: <MethodikStudyCite refId={REF.stabilityTable} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "scenario", header: "Szenario" },
+              { key: "limit", header: "Technische Speichergrenze", numeric: true },
+              { key: "r0", header: "Anfangskapazität ohne Reserve", numeric: true },
+              { key: "r15", header: "Mit 1,5 kWh Reserve", numeric: true },
+              { key: "r2", header: "Mit 2 kWh Reserve", numeric: true },
+              { key: "r3", header: "Mit 3 kWh Reserve", numeric: true },
+            ]}
+            rows={DIMENSIONING_STABILITY.map((row) => [
+              row.scenario,
+              `${row.technicalLimitKwh} kWh`,
+              ...row.initialCapacityKwh.map((kwh) => `${kwh} kWh`),
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Die maximale Änderung der mittleren jährlichen DC-Zyklenzahl
+            infolge der Korrektur der Ladebegrenzung betrug innerhalb der
+            untersuchten Kapazitätsreihen rund 0,011 Zyklen pro Jahr.{" "}
+            <MethodikStudyCite refId={REF.stabilityCycles} />
+          </MethodikP>
+          <MethodikP>
+            Die dargestellten Ergebnisse bestätigen die Stabilität der
+            Dimensionierung gegenüber dieser konkreten mathematischen Korrektur
+            innerhalb der untersuchten Referenzfälle.
+          </MethodikP>
+          <MethodikP>
+            Sie stellen keine allgemeingültige Stabilitätsgarantie für
+            beliebige Eingabekonfigurationen oder Modelländerungen dar.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einordnung der numerischen Ergebnisse">
+          <MethodikP>
+            Die numerischen Untersuchungen bestätigen insbesondere:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "die konsistente Bilanzierung der implementierten Energieflüsse;",
+              "die Einhaltung der modellierten Kapazitäts- und Leistungsgrenzen;",
+              "die korrekte Berücksichtigung der geschützten Notstromreserve;",
+              "die konsistente Berechnung der äquivalenten DC-Vollzyklen;",
+              "die Stabilität der untersuchten technischen Dimensionierung gegenüber der Korrektur der Ladebegrenzung.",
+            ]}
+          />
+          <MethodikP>
+            Die erreichte numerische Übereinstimmung beschreibt die
+            rechnerische Konsistenz der Implementierung unter den definierten
+            Modellannahmen.
+          </MethodikP>
+          <MethodikP>
+            Die Aussagekraft gegenüber realen Batteriesystemen hängt zusätzlich
+            von der Qualität der Eingangsdaten, den gewählten Modellparametern
+            und der Eignung der vereinfachten Betriebsstrategie ab.
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 14 ——— */}
+      <MethodikSection kicker="14" title="Sensitivitätsanalyse">
+        <MethodikSubSection title="Zielsetzung">
+          <MethodikP>
+            Eine Sensitivitätsanalyse untersucht, wie sich Veränderungen
+            einzelner Modellparameter oder Modellannahmen auf die
+            Berechnungsergebnisse auswirken.
+          </MethodikP>
+          <MethodikP>
+            Im Rahmen der Entwicklung von SPEICHERGRENZE wurden insbesondere
+            die Auswirkungen folgender Einflussgrößen untersucht:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "Lade- und Entladewirkungsgrade;",
+              "maximal verfügbare Lade- und Entladeleistung;",
+              "elektrischer Hilfsenergiebedarf;",
+              "Selbstentladung;",
+              "energetische Systemtopologie;",
+              "Anfangs- und Endzustand eines Modelljahres;",
+              "Notstromreserve;",
+              "mathematische Begrenzung der Ladeenergie.",
+            ]}
+          />
+          <MethodikP>
+            Die grundlegende systematische Parameteruntersuchung wurde mit
+            Batteriemodell 1.2.0 durchgeführt.{" "}
+            <MethodikStudyCite refId={REF.sensIntro} />
+          </MethodikP>
+          <MethodikP>
+            Die nachfolgenden Entwicklungsphasen überprüften gezielt die
+            Auswirkungen der geänderten Reservebehandlung und der korrigierten
+            Ladebegrenzung.
+          </MethodikP>
+          <MethodikP>
+            Eine vollständige Wiederholung sämtlicher ursprünglicher
+            Parametervariationen mit Batteriemodell 1.3.1 war nicht
+            Bestandteil dieser Untersuchungen.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Bewertungsgrößen">
+          <MethodikP>
+            Die reguläre technische Speichergrenze wird innerhalb eines
+            diskreten Kapazitätsrasters mit einer Schrittweite von{" "}
+            {formatDeNumber(capacityStepKwh, 0)} kWh bestimmt.
+          </MethodikP>
+          <MethodikP>
+            Eine geringe Veränderung der Zyklenkennzahl muss deshalb nicht
+            zwangsläufig zu einer Änderung der ausgegebenen Speicherkapazität
+            führen.
+          </MethodikP>
+          <MethodikP>
+            Um auch Veränderungen unterhalb dieser diskreten Schrittweite
+            untersuchen zu können, wurde ergänzend eine kontinuierliche
+            Vergleichsgröße C* bestimmt.
+          </MethodikP>
+          <MethodikP>
+            Hierzu wurde der Verlauf der mittleren jährlichen DC-Zyklenzahl
+            zwischen zwei benachbarten Kapazitätspunkten im Bereich des
+            Schwellenwerts von 250 Zyklen linear interpoliert.{" "}
+            <MethodikStudyCite refId={REF.cStar} />
+          </MethodikP>
+          <MethodikP>
+            Für zwei benachbarte Kapazitäten C₁ und C₂ mit n₁ ≥ 250 und n₂ &lt;
+            250 gilt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`C^*=C_1+\frac{n_1-250}{n_1-n_2}(C_2-C_1)`}
+          />
+          <MethodikP>
+            Diese Beziehung wurde ausschließlich für die vergleichende
+            wissenschaftliche Untersuchung verwendet.
+          </MethodikP>
+          <MethodikP>
+            Sie stellt keine zusätzliche Produktempfehlung dar und ersetzt
+            nicht das reguläre diskrete Dimensionierungsverfahren.
+          </MethodikP>
+          <MethodikP>
+            Die Änderung gegenüber dem jeweiligen Referenzfall wird
+            beschrieben durch:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\Delta C^*=C^*_{\mathrm{Variante}}-C^*_{\mathrm{Referenz}}`}
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss der Wirkungsgrade">
+          <MethodikP>
+            In der ursprünglichen Sensitivitätsanalyse wurden neben den
+            regulären Modellwirkungsgraden zwei alternative Parametersätze
+            untersucht. <MethodikStudyCite refId={REF.efficiencyTable} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "set", header: "Parametersatz" },
+              { key: "conv", header: "Umwandlung je Richtung", numeric: true },
+              { key: "int", header: "Interner Wirkungsgrad je Richtung", numeric: true },
+              { key: "rt", header: "Rundlaufwirkungsgrad", numeric: true },
+            ]}
+            rows={EFFICIENCY_SETS.map((set) => [
+              set.id,
+              effPct(set.conversion),
+              set.internalLabel,
+              `${formatDeNumber(efficiencySetRoundTrip(set) * 100, 2)} %`,
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Die alternativen Parametersätze stellen hypothetische
+            Untersuchungskonfigurationen dar. Sie entsprechen keinen konkret
+            vermessenen kommerziellen Batteriesystemen.
+          </MethodikP>
+          <MethodikP>
+            Zusätzlich wurden Veränderungen ausschließlich auf dem Ladepfad
+            beziehungsweise ausschließlich auf dem Entladepfad untersucht.
+          </MethodikP>
+          <MethodikP>
+            Über die betrachteten Varianten ergaben sich Änderungen der
+            interpolierten Kapazitätsgrenze zwischen −0,20 und +0,15 kWh.{" "}
+            <MethodikStudyCite refId={REF.efficiency} />
+          </MethodikP>
+          <MethodikP>
+            In den Szenarien A bis D blieb die diskrete technische
+            Speichergrenze unverändert.
+          </MethodikP>
+          <MethodikP>
+            Im Szenario E führte eine Verringerung der Wirkungsgrade in
+            mehreren Varianten zu einer Änderung der technischen
+            Speichergrenze von 8 auf 7 kWh.
+          </MethodikP>
+          <MethodikP>
+            Dieses Szenario befand sich bereits im Referenzfall mit rund 251,4
+            DC-Vollzyklen bei einer Kapazität von 8 kWh nahe dem technischen
+            Schwellenwert. <MethodikStudyCite refId={REF.efficiencyScenarioE} />
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse zeigen, dass sich vergleichsweise geringe
+            Veränderungen der kontinuierlichen Bewertungsgröße bei der
+            diskreten Dimensionierung dennoch als Kapazitätsänderung von 1 kWh
+            auswirken können.
+          </MethodikP>
+          <MethodikP>
+            Gleichzeitig beeinflussen geringere Wirkungsgrade die energetischen
+            Ergebnisse, auch wenn die technische Speichergrenze unverändert
+            bleibt.
+          </MethodikP>
+          <MethodikP>
+            Die gemessenen Wirkungsgrade realer Batteriesysteme und ihre
+            Einordnung wurden in{" "}
+            <DocLink href={sectionHref("06")}>Abschnitt 06</DocLink> anhand von
+            Orth et al. erläutert.{" "}
+            <MethodikCite n={14} citeId={CITE.orthWirkungsgradeSensitivitaet} />
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss der Lade- und Entladeleistung">
+          <MethodikP>
+            Neben der regulären kapazitätsabhängigen Leistungsbegrenzung wurden
+            folgende alternative Leistungsmodelle untersucht:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "eine kapazitätsproportionale Leistungsgrenze von 0,5 kW je kWh;",
+              "dieselbe kapazitätsproportionale Leistungsgrenze mit einer Begrenzung auf 5 kW;",
+              "eine konstante Leistungsgrenze von 2,5 kW;",
+              "eine konstante Leistungsgrenze von 5 kW.",
+            ]}
+          />
+          <MethodikP>
+            Für die meisten untersuchten Kombinationen blieb die Änderung der
+            interpolierten Kapazitätsgrenze innerhalb von 0,25 kWh.{" "}
+            <MethodikStudyCite refId={REF.power} />
+          </MethodikP>
+          <MethodikP>
+            Eine deutlich größere Abweichung trat im Szenario D bei einer
+            konstanten Lade- und Entladeleistungsgrenze von 2,5 kW auf.
+          </MethodikP>
+          <MethodikP>
+            Die interpolierte Kapazitätsgrenze verringerte sich um rund 1,13
+            kWh. Die diskrete technische Speichergrenze änderte sich von 10 auf
+            9 kWh. <MethodikStudyCite refId={REF.powerOutlier} />
+          </MethodikP>
+          <MethodikP>
+            Ursächlich war die eingeschränkte Möglichkeit des stationären
+            Batteriespeichers, den erhöhten zeitgleichen Energiebedarf während
+            der regulären Fahrzeugladung zu decken.
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse verdeutlichen, dass der Einfluss einer
+            Leistungsbegrenzung nicht ausschließlich von der Speicherkapazität,
+            sondern insbesondere von der zeitlichen Struktur des elektrischen
+            Lastprofils abhängt.
+          </MethodikP>
+          <MethodikP>
+            Dieser Zusammenhang wurde auch in den Untersuchungen von Weniger
+            zur Speicherleistung betrachtet.{" "}
+            <MethodikCite
+              n={2}
+              citeId={CITE.wenigerLeistungSensitivitaet}
+              note="S. 40–41, Kap. 4.2.3"
+            />
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss des Hilfsenergiebedarfs">
+          <MethodikP>
+            Für den elektrischen Eigenbedarf des Speichersystems wurden
+            konstante Hilfsleistungen von 0, 5, 15, 30 und 60 W untersucht.
+          </MethodikP>
+          <MethodikP>
+            Die reguläre Modellannahme beträgt {formatDeNumber(aux.powerW, 0)} W.{" "}
+            <MethodikStudyCite refId={REF.auxTable} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "power", header: "Hilfsleistung" },
+              ...AUX_SENSITIVITY.map((row) => ({
+                key: row.scenario,
+                header: `Szenario ${row.scenario}`,
+                numeric: true,
+              })),
+            ]}
+            rows={AUX_SENSITIVITY_POWERS_W.map((watt, index) => [
+              `${watt} W`,
+              ...AUX_SENSITIVITY.map((row) => String(row.limitKwh[index])),
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Alle Tabellenwerte beschreiben die technische Speichergrenze in
+            kWh für die ursprüngliche Untersuchung mit Batteriemodell 1.2.0.
+          </MethodikP>
+          <MethodikP>
+            Bei der Variation zwischen 0 und 60 W ergaben sich Änderungen der
+            interpolierten Kapazitätsgrenze zwischen −0,20 und +0,60 kWh.{" "}
+            <MethodikStudyCite refId={REF.aux} />
+          </MethodikP>
+          <MethodikP>
+            Die teilweise höhere technische Speichergrenze bei erhöhtem
+            Hilfsenergiebedarf ist durch die verwendete Definition der
+            äquivalenten DC-Vollzyklen erklärbar.
+          </MethodikP>
+          <MethodikP>
+            Die aus dem Batteriespeicher bereitgestellte Hilfsenergie ist
+            Bestandteil der energetischen Batterieentladung und erhöht damit
+            gegebenenfalls die berechnete Zyklenkennzahl.
+          </MethodikP>
+          <MethodikP>
+            Eine höhere Zyklenkennzahl infolge eines erhöhten Systemverbrauchs
+            ist jedoch nicht mit einem höheren energetischen Nutzen für die
+            Verbraucher oder einer verbesserten Wirtschaftlichkeit
+            gleichzusetzen.
+          </MethodikP>
+          <MethodikP>
+            Der zusätzliche Hilfsenergiebedarf stellt einen energetischen
+            Aufwand dar.
+          </MethodikP>
+
+          <MethodikAuxLimitFigure
+            label="Abbildung 12 – Einfluss der Hilfsleistung auf die technische Speichergrenze"
+            caption={
+              <>
+                Einfluss ausgewählter konstanter Hilfsleistungen auf die
+                technische Speichergrenze. Eigene Sensitivitätsanalyse mit
+                Batteriemodell 1.2.0, ohne Notstromreserve.{" "}
+                <MethodikStudyCite refId={REF.figure12} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss der Selbstentladung">
+          <MethodikP>
+            Die monatliche Selbstentladungsrate wurde innerhalb der
+            ursprünglichen Sensitivitätsanalyse zwischen 0 und 2 % variiert.
+          </MethodikP>
+          <MethodikP>
+            Die untersuchten Parameterwerte betrugen 0 %, 0,5 %, 1 % und 2 %
+            pro mittlerem Modellmonat.
+          </MethodikP>
+          <MethodikP>
+            In den betrachteten Referenzszenarien blieb die diskrete technische
+            Speichergrenze unverändert.
+          </MethodikP>
+          <MethodikP>
+            Die Änderung der interpolierten Kapazitätsgrenze betrug weniger als
+            0,01 kWh. <MethodikStudyCite refId={REF.selfDischarge} />
+          </MethodikP>
+          <MethodikP>
+            Bei der regulären Modellannahme von 1 % pro Monat lagen die
+            jährlichen Selbstentladungsverluste an den jeweiligen technischen
+            Speichergrenzen in diesen Referenzfällen zwischen rund 0,2 und 0,9
+            kWh. <MethodikStudyCite refId={REF.selfDischargeLoss} />
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse beziehen sich auf die betrachteten zeitaufgelösten
+            Betriebsverläufe.
+          </MethodikP>
+          <MethodikP>
+            Sie dürfen nicht unmittelbar auf langfristig ungenutzte,
+            vollständig geladene Batteriespeicher übertragen werden.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss der energetischen Systemtopologie">
+          <MethodikP>
+            Ergänzend wurde untersucht, wie sich eine alternative energetische
+            Abbildung eines DC-gekoppelten Ladepfades auf die Dimensionierung
+            auswirken könnte.
+          </MethodikP>
+          <MethodikP>
+            Hierzu wurden unterschiedliche hypothetische Wirkungsgrade eines
+            PV-Wechselrichters angesetzt und die entsprechenden
+            Energieumwandlungspfade innerhalb eines vereinfachten
+            energetischen Ersatzmodells verändert.
+          </MethodikP>
+          <MethodikP>
+            Die Änderungen der interpolierten Kapazitätsgrenze lagen in den
+            untersuchten Fällen zwischen +0,02 und +0,12 kWh.{" "}
+            <MethodikStudyCite refId={REF.topology} />
+          </MethodikP>
+          <MethodikP>
+            Die diskrete technische Speichergrenze blieb unverändert.
+          </MethodikP>
+          <MethodikP>
+            Diese Untersuchung stellt keine vollständige elektrische Simulation
+            eines DC-gekoppelten Batteriesystems dar.
+          </MethodikP>
+          <MethodikP>
+            Sie beschreibt ausschließlich die Sensitivität gegenüber einer
+            alternativen energetischen Bilanzierungsannahme.
+          </MethodikP>
+          <MethodikP>
+            Die reguläre Modellarchitektur bleibt das in{" "}
+            <DocLink href={sectionHref("02")}>Abschnitt 02</DocLink>{" "}
+            beschriebene AC-äquivalente Ersatzmodell.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einfluss der Jahresrandbedingungen">
+          <MethodikP>
+            Die reguläre Wetterjahressimulation beginnt mit einem definierten
+            Anfangsenergieinhalt und endet mit dem sich aus der Simulation
+            ergebenden Endenergieinhalt.
+          </MethodikP>
+          <MethodikP>
+            Als alternative Randbedingung wurde eine zyklische Initialisierung
+            untersucht, bei der der Anfangs- und Endenergieinhalt des
+            jeweiligen Modelljahres übereinstimmen.
+          </MethodikP>
+          <MethodikP>
+            Die diskrete technische Speichergrenze änderte sich in keinem der
+            betrachteten Referenzfälle.
+          </MethodikP>
+          <MethodikP>
+            Die Änderung der interpolierten Kapazitätsgrenze betrug höchstens
+            rund 0,03 kWh. <MethodikStudyCite refId={REF.boundary} />
+          </MethodikP>
+          <MethodikP>
+            Die größte festgestellte Änderung des jährlichen nutzbaren
+            Eigenverbrauchs innerhalb der betrachteten Kapazitätsvarianten
+            betrug rund 5,7 kWh.{" "}
+            <MethodikStudyCite refId={REF.boundaryEnergy} />
+          </MethodikP>
+          <MethodikP>
+            Diese Ergebnisse beziehen sich auf die untersuchten historischen
+            Wetterjahre und Lastprofile.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Zusammenfassung der Parameteruntersuchungen">
+          <MethodikP>
+            Die Tabelle fasst ausgewählte Ergebnisse der ursprünglichen
+            Sensitivitätsanalyse mit Batteriemodell 1.2.0 zusammen.{" "}
+            <MethodikStudyCite refId={REF.summaryTable} />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "factor", header: "Einflussgröße" },
+              { key: "change", header: "Untersuchte Änderung" },
+              { key: "dc", header: "Änderung ΔC*" },
+              { key: "limit", header: "Änderung der diskreten Speichergrenze" },
+            ]}
+            rows={[
+              ["Hilfsenergie", "0–60 W", "−0,20 bis +0,60 kWh", "In einzelnen Szenarien"],
+              [
+                "Leistungsmodell",
+                "Alternative Leistungsgrenzen",
+                "Überwiegend innerhalb ±0,25 kWh; Ausnahme −1,13 kWh",
+                "Szenario D",
+              ],
+              [
+                "Wirkungsgrade",
+                "Alternative Lade- und Entladeparameter",
+                "−0,20 bis +0,15 kWh",
+                "Szenario E",
+              ],
+              [
+                "Topologie",
+                "Alternative energetische Abbildung",
+                "+0,02 bis +0,12 kWh",
+                "Keine",
+              ],
+              [
+                "Jahresrandbedingung",
+                "Zyklische Initialisierung",
+                "Maximal ±0,03 kWh",
+                "Keine",
+              ],
+              ["Selbstentladung", "0–2 %/Monat", "Betrag < 0,01 kWh", "Keine"],
+            ]}
+            rowHeaders
+          />
+          <MethodikP>
+            Die Notstromreserve wird aufgrund der späteren methodischen
+            Änderung gesondert betrachtet.
+          </MethodikP>
+
+          <MethodikSensitivityRangeFigure
+            label="Abbildung 13 – Sensitivität der interpolierten Kapazitätsgrenze"
+            caption={
+              <>
+                Änderungen der interpolierten technischen Kapazitätsgrenze C*
+                bei ausgewählten Parametervariationen. Eigene
+                Sensitivitätsanalyse mit Batteriemodell 1.2.0. Die
+                dargestellten Bereiche sind keine statistischen
+                Konfidenzintervalle.{" "}
+                <MethodikStudyCite refId={REF.figure13} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Notstromreserve als eigenständiger Kapazitätsbedarf">
+          <MethodikP>
+            Die ursprüngliche Dimensionierungsmethodik berücksichtigte die
+            gewählte Notstromreserve unmittelbar innerhalb der zur Bestimmung
+            der technischen Speichergrenze verwendeten Kapazitätsreihe.
+          </MethodikP>
+          <MethodikP>
+            Dadurch verringerte sich der für die reguläre Batterieentladung
+            verfügbare Energieinhalt, während die Zyklenkennzahl weiterhin auf
+            die gesamte nutzbare Speicherkapazität bezogen wurde.
+          </MethodikP>
+          <MethodikP>
+            Bei der Untersuchung der fünf Referenzszenarien mit drei
+            unterschiedlichen Reservevorgaben von 1,5, 2 und 3 kWh konnte in
+            14 von 15 Konfigurationen keine technische Speichergrenze nach dem
+            ursprünglichen Kriterium ermittelt werden.{" "}
+            <MethodikStudyCite refId={REF.reserveOld} />
+          </MethodikP>
+          <MethodikP>
+            Dieses Ergebnis zeigte, dass die gemeinsame Bewertung der regulären
+            energetischen Speicherauslastung und des zusätzlichen geschützten
+            Kapazitätsbedarfs innerhalb derselben Dimensionierungsreihe zu
+            unerwünschten methodischen Effekten führte.
+          </MethodikP>
+          <MethodikP>
+            Die Dimensionierung wurde deshalb in zwei getrennte
+            Betrachtungsschritte überführt:
+          </MethodikP>
+          <OrderedList
+            items={[
+              "Bestimmung der technischen Speichergrenze anhand der regulären Speichernutzung ohne zusätzliche Notstromreserve.",
+              "Berücksichtigung der gewählten Notstromreserve als zusätzlicher Kapazitätsbedarf bei der empfohlenen Anfangskapazität.",
+            ]}
+          />
+          <MethodikP>
+            Mit dieser reserve-additiven Dimensionierung konnte in sämtlichen
+            15 betrachteten Konfigurationen eine technische Speichergrenze
+            ermittelt werden. <MethodikStudyCite refId={REF.reserveAdditive} />
+          </MethodikP>
+          <MethodikP>
+            Die energetischen Berechnungen für den empfohlenen Speicher
+            berücksichtigen weiterhin die tatsächlich gewählte
+            Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Die fachliche Einordnung der Reserve als zusätzlicher
+            Kapazitätsbedarf wird durch Orth, Weniger und Meissner
+            beschrieben.{" "}
+            <MethodikCite
+              n={13}
+              citeId={CITE.orthReserveDimensionierung}
+              note="S. 17"
+            />
+          </MethodikP>
+          <MethodikAssumptionBox title="Eigene methodische Entwicklung">
+            <MethodikP>
+              Die konkrete reserve-additive Dimensionierungsmethode von
+              SPEICHERGRENZE ist eine eigene methodische Entwicklung.
+            </MethodikP>
+          </MethodikAssumptionBox>
+
+          <MethodikReserveDimensioningFigure
+            label="Abbildung 14 – Vergleich der Reserve-Dimensionierung"
+            caption={
+              <>
+                Vergleich der ursprünglichen und der reserve-additiven
+                Dimensionierungsmethode anhand von 15 Referenzkonfigurationen
+                mit zusätzlicher Notstromreserve. Eigene methodische
+                Untersuchung. <MethodikStudyCite refId={REF.figure14} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Bedeutung historischer Wettervariabilität">
+          <MethodikP>
+            Die Wetterbedingungen der einzelnen Modelljahre stellen einen
+            weiteren Einflussfaktor auf die energetische Speicherauslastung
+            dar.
+          </MethodikP>
+          <MethodikP>
+            Beispielsweise lag die jährliche DC-Zyklenzahl im Szenario E bei
+            einer Speicherkapazität von 8 kWh innerhalb der ursprünglichen
+            Untersuchung zwischen rund 237 und 262 Zyklen.{" "}
+            <MethodikStudyCite refId={REF.weather} />
+          </MethodikP>
+          <MethodikP>Der Mittelwert betrug rund 251,4 Zyklen pro Jahr.</MethodikP>
+          <MethodikP>
+            Damit lag die Zyklenzahl in fünf der 15 einzelnen Wetterjahre
+            unterhalb des technischen Schwellenwerts.{" "}
+            <MethodikStudyCite refId={REF.weatherBelow} />
+          </MethodikP>
+          <MethodikP>
+            Die technische Speichergrenze wird jedoch anhand der mittleren
+            jährlichen energetischen Auslastung über sämtliche betrachteten
+            Wetterjahre bestimmt.
+          </MethodikP>
+          <MethodikP>
+            Einzelne Wetterjahre müssen den Schwellenwert folglich nicht
+            jeweils für sich erfüllen.
+          </MethodikP>
+          <MethodikP>
+            Die Betrachtung mehrerer Wetterjahre ermöglicht eine breitere
+            meteorologische Bewertungsgrundlage als die Verwendung eines
+            einzelnen Referenzjahres.
+          </MethodikP>
+          <MethodikP>
+            Sie stellt jedoch keine Garantie für zukünftige meteorologische
+            Bedingungen dar.
+          </MethodikP>
+
+          <MethodikWeatherSpreadFigure
+            label="Abbildung 15 – Wetterjahresabhängige Speicherauslastung"
+            caption={
+              <>
+                Spannweite und Mittelwert der jährlichen DC-Zyklenzahl in
+                Szenario E bei 8 kWh nutzbarer Speicherkapazität. Eigene
+                Untersuchung mit Batteriemodell 1.2.0.{" "}
+                <MethodikStudyCite refId={REF.figure15} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Einordnung der Sensitivitätsanalyse">
+          <MethodikP>
+            Die Untersuchungen zeigen, dass die technische Speichergrenze
+            innerhalb der betrachteten Referenzkonfigurationen gegenüber
+            mehreren untersuchten physikalischen Modellparametern
+            vergleichsweise stabil war.
+          </MethodikP>
+          <MethodikP>
+            Größere Auswirkungen können insbesondere bei leistungsbegrenzten
+            Lastsituationen, bei Kapazitäten nahe dem technischen Schwellenwert
+            und bei Änderungen der Dimensionierungsmethodik entstehen.
+          </MethodikP>
+          <MethodikP>
+            Eine unveränderte technische Speichergrenze bedeutet nicht, dass
+            auch Eigenverbrauch, Autarkiegrad, Netzbezug oder wirtschaftliche
+            Ergebnisse unverändert bleiben.
+          </MethodikP>
+          <MethodikP>
+            Die Sensitivitätsanalyse stellt keine statistische
+            Unsicherheitsrechnung dar.
+          </MethodikP>
+          <MethodikP>
+            Sie untersucht ausgewählte Parameteränderungen unter definierten
+            Vergleichsbedingungen. Wechselwirkungen beliebiger Modellparameter
+            und eine vollständige statistische Beschreibung der
+            Modellunsicherheit wurden nicht untersucht.
+          </MethodikP>
+          <MethodikP>
+            Aus den dargestellten Ergebnissen kann daher keine
+            allgemeingültige Genauigkeitsangabe für sämtliche Haushalts- und
+            PV-Konfigurationen abgeleitet werden.
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 15 ——— */}
+      <MethodikSection kicker="15" title="Modellannahmen und Grenzen">
+        <MethodikSubSection title="Charakter des Berechnungsmodells">
+          <MethodikP>
+            Das physikalische Speichermodell von SPEICHERGRENZE ist ein
+            zeitaufgelöstes energetisches Ersatzmodell zur vergleichenden
+            Bewertung von Batteriespeicherkapazitäten.
+          </MethodikP>
+          <MethodikP>
+            Es ist auf die energetische Nutzung eines Batteriespeichers unter
+            definierten Betriebsbedingungen ausgerichtet.
+          </MethodikP>
+          <MethodikP>
+            Die Ergebnisse beschreiben die innerhalb des Modells berechneten
+            Energieflüsse und stellen keine produktspezifische technische
+            Auslegung eines Batteriesystems dar.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Zusammenfassung der Modellparameter">
+          <MethodikTable
+            columns={[
+              { key: "parameter", header: "Parameter" },
+              { key: "value", header: "Modellwert" },
+              { key: "class", header: "Einordnung" },
+              { key: "section", header: "Abschnitt" },
+            ]}
+            rows={modelParameterRows}
+            rowHeaders
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Elektrische und elektrochemische Modellgrenzen">
+          <MethodikP>
+            Das Berechnungsmodell bildet insbesondere folgende Eigenschaften
+            nicht detailliert ab:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "spannungs- und stromabhängige elektrische Vorgänge innerhalb einzelner Batteriezellen;",
+              "produktspezifische Lade- und Entladekennlinien;",
+              "temperaturabhängige Wirkungsgrade und Leistungsbegrenzungen;",
+              "dynamische Teillastwirkungsgrade;",
+              "produktspezifische Batteriemanagement- und Schutzfunktionen;",
+              "detaillierte Regelungsstrategien kommerzieller Wechselrichter;",
+              "hochfrequente elektrische Schaltvorgänge;",
+              "Wechselwirkungen zwischen PV-Wechselrichterbegrenzung und einer konkreten DC-seitigen Batterietopologie.",
+            ]}
+          />
+          <MethodikP>
+            Die gewählten konstanten Wirkungsgrade und Leistungsgrenzen
+            ermöglichen eine einheitliche energetische Bewertung, bilden jedoch
+            nicht sämtliche Eigenschaften realer Batteriesysteme ab.
+          </MethodikP>
+          <MethodikP>
+            Die in <DocLink href={sectionHref("06")}>Abschnitt 06</DocLink> und{" "}
+            <DocLink href={sectionHref("08")}>Abschnitt 08</DocLink>{" "}
+            dargestellten Messdaten aus der Fachliteratur dienen der
+            fachlichen Einordnung dieser Vereinfachungen.{" "}
+            <MethodikCite n={14} citeId={CITE.orthModellgrenzen} />
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Zeitliche und meteorologische Modellgrenzen">
+          <MethodikP>
+            Die zeitliche Auflösung von 15 Minuten berücksichtigt keine
+            vollständig aufgelösten kurzzeitigen Leistungsschwankungen
+            innerhalb eines Simulationsintervalls.
+          </MethodikP>
+          <MethodikP>
+            Die Eingangsdaten für die{" "}
+            <DocLink href="/methodik/pv-erzeugung">PV-Erzeugung</DocLink> und
+            den{" "}
+            <DocLink href="/methodik/haushaltslastprofil-h25">
+              elektrischen Energiebedarf
+            </DocLink>{" "}
+            werden entsprechend den in der Methodik beschriebenen
+            Aufbereitungs- und Profilverfahren bereitgestellt.
+          </MethodikP>
+          <MethodikP>
+            Abweichungen des tatsächlichen Verbrauchsverhaltens oder der
+            zukünftigen Wetterbedingungen von diesen Eingangsdaten können zu
+            abweichenden energetischen Ergebnissen führen.
+          </MethodikP>
+          <MethodikP>
+            Die historischen Wetterjahre werden als voneinander unabhängige
+            Modelljahre behandelt.
+          </MethodikP>
+          <MethodikP>
+            Aus ihrer Betrachtung ergibt sich keine chronologische Vorhersage
+            des zukünftigen Anlagenbetriebs.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung gegenüber detaillierter Batteriealterung">
+          <MethodikP>
+            Innerhalb der einzelnen historischen Wetterjahressimulationen von
+            SPEICHERGRENZE bleibt die jeweils untersuchte nutzbare
+            Speicherkapazität konstant.
+          </MethodikP>
+          <MethodikP>
+            Eine detaillierte elektrochemische Alterungsberechnung anhand von
+            Temperaturverläufen, Entladetiefen, Ladezuständen und einzelnen
+            Batteriezyklen erfolgt nicht.
+          </MethodikP>
+          <MethodikP>
+            Die Berücksichtigung einer langfristig verringerten nutzbaren
+            Speicherkapazität im Rahmen der technischen Dimensionierung stellt
+            eine gesonderte planerische Betrachtung dar.
+          </MethodikP>
+          <MethodikP>
+            SPEICHERWERT berücksichtigt Kapazitätsänderungen während seiner
+            wirtschaftlichen Betriebsjahressimulation anhand der dort
+            dokumentierten Alterungsannahmen.
+          </MethodikP>
+          <MethodikP>
+            Diese Betrachtung ist von der meteorologischen
+            Mehrjahressimulation von SPEICHERGRENZE zu unterscheiden.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Grenzen des untersuchten Kapazitätsbereichs">
+          <MethodikP>
+            Die reguläre Kapazitätsreihe umfasst nutzbare Speicherkapazitäten
+            von {sizes[0]} bis {sizes[sizes.length - 1]} kWh.
+          </MethodikP>
+          <MethodikP>
+            Außerhalb dieses Bereichs werden innerhalb der regulären
+            Kapazitätsreihe keine energetischen Simulationsergebnisse
+            bereitgestellt.
+          </MethodikP>
+          <MethodikP>
+            Eine gegebenenfalls außerhalb des untersuchten Bereichs liegende
+            empfohlene Anfangskapazität darf deshalb nicht ohne zusätzliche
+            Berechnung mit den energetischen Ergebnissen einer anderen
+            Speicherkapazität gleichgesetzt werden.
+          </MethodikP>
+          <MethodikP>
+            Auch eine technische Speichergrenze am oberen Rand des untersuchten
+            Bereichs bedeutet nicht, dass der tatsächliche Übergang des
+            Dimensionierungskriteriums oberhalb dieses Bereichs bereits
+            untersucht wurde.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Grenzen der Notstrommodellierung">
+          <MethodikP>
+            Die geschützte Notstromreserve beschreibt ausschließlich einen für
+            die reguläre Entladung gesperrten Energieinhalt und die modellierte
+            Strategie zu dessen Erhaltung.
+          </MethodikP>
+          <MethodikP>
+            Die tatsächliche Ersatzstromfähigkeit, Versorgungssicherheit bei
+            Netzausfällen und technische Eignung einzelner Anlagenkomponenten
+            werden nicht überprüft.
+          </MethodikP>
+          <MethodikP>
+            Das Modell setzt die für die Reservenerhaltung erforderlichen
+            Betriebsfunktionen und verfügbaren Energiequellen voraus.
+          </MethodikP>
+          <MethodikP>
+            Eine Garantie der tatsächlichen Ersatzstromversorgung lässt sich
+            aus der Simulation nicht ableiten.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Wissenschaftliche Einordnung und Aussagekraft">
+          <MethodikP>
+            Das Berechnungsmodell verbindet etablierte energetische
+            Bilanzierungsprinzipien mit ausdrücklich definierten eigenen
+            Modellannahmen.
+          </MethodikP>
+          <MethodikP>
+            Die verwendeten wissenschaftlichen Veröffentlichungen dienen als
+            Grundlage für die fachliche Einordnung einzelner
+            Modellierungsansätze, Kenngrößen und Verlustmechanismen.
+          </MethodikP>
+          <MethodikP>
+            Sie stellen keine unabhängige wissenschaftliche Zertifizierung oder
+            vollständige empirische Validierung von SPEICHERGRENZE dar.
+          </MethodikP>
+          <MethodikP>
+            Die eigenen numerischen Untersuchungen bestätigen die
+            mathematische Konsistenz der geprüften Modellimplementierung.
+          </MethodikP>
+          <MethodikP>
+            Die Aussagekraft der Ergebnisse bleibt jedoch an die beschriebenen
+            Modellannahmen, Eingangsdaten und Untersuchungsgrenzen gebunden.
+          </MethodikP>
+          <MethodikP>
+            Die technische Dimensionierung dient der nachvollziehbaren
+            energetischen Bewertung unterschiedlicher Batteriespeicherkapazitäten.
+          </MethodikP>
+          <MethodikP>
+            Sie ersetzt weder eine herstellerspezifische Produktauslegung noch
+            eine individuelle elektrische Anlagenplanung.
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 16 ——— */}
+      <MethodikSection kicker="16" title="Wissenschaftliche Quellen">
+        {/* The id keeps the anchor of the former heading "Quellen und Literatur" valid. */}
+        <div id="quellen-und-literatur" className="methodik-anchor-target">
+          <MethodikBibliography
+            sources={SPEICHERMODELL_SOURCES}
+            backlinks={SPEICHERMODELL_BACKLINKS}
+          />
+        </div>
+
+        <MethodikSubSection title="Eigene numerische Untersuchungen">
+          <MethodikP>
+            Die in den Abschnitten{" "}
+            <DocLink href={sectionHref("13")}>13</DocLink> und{" "}
+            <DocLink href={sectionHref("14")}>14</DocLink> dargestellten
+            Untersuchungsergebnisse stammen aus eigenen numerischen
+            Untersuchungen von PVNAVIGATOR_ im Dezember 2026. Die
+            Untersuchungen wurden anhand dokumentierter Referenzszenarien,
+            lokal gespeicherter historischer PV-Erzeugungsdaten, gezielter
+            Parameteränderungen und separater numerischer
+            Referenzimplementierungen durchgeführt.
+          </MethodikP>
+          <MethodikStudyList />
+        </MethodikSubSection>
       </MethodikSection>
     </MethodikArticle>
   );

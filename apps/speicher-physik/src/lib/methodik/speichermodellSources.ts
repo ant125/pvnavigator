@@ -46,6 +46,12 @@ export const SPEICHERMODELL_CITE_IDS = {
   wenigerZyklenDefinition: "sm-weniger-zyklen-definition",
   wenigerAbbildung10: "sm-weniger-abbildung-10",
   wenigerLebensdauer: "sm-weniger-lebensdauer",
+  pvgisUntersuchungsdaten: "sm-pvgis-untersuchungsdaten",
+  orthWirkungsgradeSensitivitaet: "sm-orth-wirkungsgrade-sensitivitaet",
+  wenigerLeistungSensitivitaet: "sm-weniger-leistung-sensitivitaet",
+  orthReserveDimensionierung: "sm-orth-reserve-dimensionierung",
+  orthModellgrenzen: "sm-orth-modellgrenzen",
+  pvgisParameterTabelle: "sm-pvgis-parameter-tabelle",
 } as const;
 
 function referenzEntry(number: number): ReferenzSource {
@@ -66,7 +72,7 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
       classification:
         "Datengrundlage. Die zeitliche Aufbereitung der PVGIS-Zeitreihen auf das 15-Minuten-Raster ist Teil des eigenen Modells.",
       usage:
-        "Datengrundlage der modellierten PV-Erzeugung, Eingangsgröße der Energieverteilung.",
+        "Datengrundlage der modellierten PV-Erzeugung, Eingangsgröße der Energieverteilung, sowie der historischen PV-Erzeugungsdaten (PVGIS-SARAH2, 2006–2020) der eigenen numerischen Untersuchungen (Abschnitte 13 bis 15).",
     },
   },
   {
@@ -82,7 +88,7 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
       classification:
         "Wissenschaftliche Grundlage. Die Zeitschrittweite von 15 Minuten, das Modelljahr von 365 Tagen, die Kapazitätsreihe und die Simulationsarchitektur sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt. Die erweiterten Energiebilanzgleichungen von SPEICHERGRENZE (Abschnitt 11: Hilfsenergie, Selbstentladung, Reservenerhaltung, Netzbezugsaufteilung), die Beispielrechnungen sowie die Umsetzung der DC-Zyklenzahl im Batteriemodell (Abschnitt 12) sind eigene Implementierungen und eigene Rechnungen. Aus der Quelle stammen das energetische Modellierungsprinzip und das Definitionsprinzip der Zyklenzahl.",
       usage:
-        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien, bilanzielle Fortschreibung des Energieinhalts und Ladezustand, Einfluss der Speicherleistung und Einfluss der Simulationszeitschrittweite, Hinweis auf die im Simulationsmodell vernachlässigte Selbstentladung (Abschnitt 09, Sekundärliteratur-Kontext, keine Messung und keine Validierung der eigenen Umsetzung), energetische Bilanzierung und Bewertungsgrößen (Abschnitt 11) sowie Definitionsprinzip der äquivalenten DC-Vollzyklen und Unterscheidung von Zyklen- und kalendarischer Lebensdauer (Abschnitt 12). Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
+        "wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen: Einordnung des bilanziellen Batteriemodells, AC- und DC-gekoppelte Systemtopologien, bilanzielle Fortschreibung des Energieinhalts und Ladezustand, Einfluss der Speicherleistung und Einfluss der Simulationszeitschrittweite, Hinweis auf die im Simulationsmodell vernachlässigte Selbstentladung (Abschnitt 09, Sekundärliteratur-Kontext, keine Messung und keine Validierung der eigenen Umsetzung), energetische Bilanzierung und Bewertungsgrößen (Abschnitt 11) sowie Definitionsprinzip der äquivalenten DC-Vollzyklen und Unterscheidung von Zyklen- und kalendarischer Lebensdauer (Abschnitt 12). Einordnung der Leistungsabhängigkeit der Speicherauslastung in der eigenen Sensitivitätsanalyse (Abschnitt 14, Speicherleistung, Kapitel 4.2.3). Kein Nachweis einer externen Validierung des Modells von SPEICHERGRENZE oder der Zeitschrittweite von 15 Minuten.",
     },
     pageRefIds: [
       "kap-2-1-systemtopologie",
@@ -106,7 +112,7 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
       classification:
         "Wissenschaftlicher Kontext. Die angebotenen Reservegrößen, der Algorithmus der automatischen Reservenerhaltung, das 250-Zyklen-Kriterium und die Planungsformel für die empfohlene Anfangskapazität sind eigene methodische Festlegungen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
       usage:
-        "Wissenschaftlicher Kontext zur zusätzlichen Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme. Die Quelle liefert keine Herleitung der Reservegröße, des Ladealgorithmus zur Reservenerhaltung, des 250-Zyklen-Kriteriums oder der Planungsformel.",
+        "Wissenschaftlicher Kontext zur zusätzlichen Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme (Abschnitt 10) und zur fachlichen Einordnung der Reserve als zusätzlicher Kapazitätsbedarf in der reserve-additiven Dimensionierung (Abschnitt 14). Die Quelle liefert keine Herleitung der Reservegröße, des Ladealgorithmus zur Reservenerhaltung, des 250-Zyklen-Kriteriums oder der Planungsformel.",
     },
   },
   {
@@ -121,7 +127,7 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
       classification:
         "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade, die Leistungsgrenzen und die konstante Hilfsleistung von 15 W sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
       usage:
-        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität, der Batterie- und Umwandlungswirkungsgrade sowie des Standby-Verbrauchs kommerzieller PV-Batteriesysteme (Abschnitt 08). Die konstanten Wirkungsgrade und die konstante Hilfsleistung von 15 W sind eigene Modellparameter. Sie wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen. Die 15 W sind insbesondere kein gemessener Jahresmittelwert der Veröffentlichung.",
+        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität, der Batterie- und Umwandlungswirkungsgrade sowie des Standby-Verbrauchs kommerzieller PV-Batteriesysteme (Abschnitt 08). Die konstanten Wirkungsgrade und die konstante Hilfsleistung von 15 W sind eigene Modellparameter. Sie wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen. Die 15 W sind insbesondere kein gemessener Jahresmittelwert der Veröffentlichung. Die Messdaten dienen außerdem der Einordnung der Wirkungsgrade in der Sensitivitätsanalyse (Abschnitt 14) und der Modellgrenzen (Abschnitt 15). Sie sind keine Validierung der eigenen numerischen Untersuchungen.",
     },
     pageRefIds: [
       "s-1-nutzbare-kapazitaet",
@@ -254,5 +260,35 @@ export const SPEICHERMODELL_BACKLINKS: readonly MethodikBacklink[] = [
     sourceNumber: 2,
     citeId: SPEICHERMODELL_CITE_IDS.wenigerLebensdauer,
     label: "12 Aussagekraft und Grenzen der Zyklenkennzahl",
+  },
+  {
+    sourceNumber: 1,
+    citeId: SPEICHERMODELL_CITE_IDS.pvgisUntersuchungsdaten,
+    label: "13 Datengrundlage der Untersuchungen",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthWirkungsgradeSensitivitaet,
+    label: "14 Einfluss der Wirkungsgrade",
+  },
+  {
+    sourceNumber: 2,
+    citeId: SPEICHERMODELL_CITE_IDS.wenigerLeistungSensitivitaet,
+    label: "14 Einfluss der Lade- und Entladeleistung",
+  },
+  {
+    sourceNumber: 13,
+    citeId: SPEICHERMODELL_CITE_IDS.orthReserveDimensionierung,
+    label: "14 Notstromreserve als eigenständiger Kapazitätsbedarf",
+  },
+  {
+    sourceNumber: 1,
+    citeId: SPEICHERMODELL_CITE_IDS.pvgisParameterTabelle,
+    label: "15 Zusammenfassung der Modellparameter",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthModellgrenzen,
+    label: "15 Elektrische und elektrochemische Modellgrenzen",
   },
 ] as const;

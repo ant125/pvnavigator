@@ -35,8 +35,8 @@ export const SPEICHERMODELL_ROADMAP: readonly SpeichermodellSection[] = [
   { number: "10", title: "Notstromreserve und Reservenerhaltung", status: "veröffentlicht" },
   { number: "11", title: "Energiebilanz", status: "veröffentlicht" },
   { number: "12", title: "Äquivalente DC-Vollzyklen", status: "veröffentlicht" },
-  { number: "13", title: "Numerische Validierung", status: "geplant" },
-  { number: "14", title: "Sensitivitätsanalyse", status: "geplant" },
-  { number: "15", title: "Modellannahmen und Grenzen", status: "geplant" },
-  { number: "16", title: "Wissenschaftliche Quellen", status: "geplant" },
+  { number: "13", title: "Numerische Validierung", status: "veröffentlicht" },
+  { number: "14", title: "Sensitivitätsanalyse", status: "veröffentlicht" },
+  { number: "15", title: "Modellannahmen und Grenzen", status: "veröffentlicht" },
+  { number: "16", title: "Wissenschaftliche Quellen", status: "veröffentlicht" },
 ] as const;

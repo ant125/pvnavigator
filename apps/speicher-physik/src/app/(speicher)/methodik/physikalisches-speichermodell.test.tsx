@@ -28,6 +28,7 @@ import {
   SPEICHERMODELL_SOURCES,
 } from "@/lib/methodik/speichermodellSources";
 import { slugifyHeading } from "@/lib/methodik/headings";
+import { NUMERICAL_STUDIES, STUDY_REF_SITES } from "@/lib/methodik/speichermodellValidation";
 
 import { PhysikalischesSpeichermodellArticle } from "./_articles/physikalisches-speichermodell";
 import ReferenzPage from "./referenz/page";
@@ -92,12 +93,15 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     const published = SPEICHERMODELL_ROADMAP.filter((s) => s.status === "veröffentlicht");
     expect(published.map((s) => s.number)).toEqual([
       "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
+      "13", "14", "15", "16",
     ]);
     const h2 = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);
-    expect(h2).toEqual([
-      ...published.map((s) => slugifyHeading(s.title)),
-      "quellen-und-literatur",
-    ]);
+    expect(h2).toEqual(published.map((s) => slugifyHeading(s.title)));
+    // the roadmap is complete: every section of the article is published
+    expect(SPEICHERMODELL_ROADMAP.filter((s) => s.status === "geplant")).toHaveLength(0);
+    // the anchor of the former heading "Quellen und Literatur" stays valid
+    expect(ids(html)).toContain("quellen-und-literatur");
+    expect(ids(html)).toContain("wissenschaftliche-quellen");
   });
 
   it("renders no planned section and no placeholder text", () => {
@@ -149,9 +153,13 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     // Repeated or unlocated places: the caption of Abbildung 6 ([14]), the second
     // [13, S. 17] (section 10), the second [2, S. 31, Gl. 4.9] (definition after Weniger)
     // and the caption of Abbildung 10 ([2]).
-    expect(text.split("[13, S. 17]").length - 1).toBe(2);
+    // Section 13 to 15 add six places: [1] (13 Datengrundlage), [14] (14 Wirkungsgrade),
+    // [2, S. 40–41, Kap. 4.2.3] (repeated, 14 Leistung), [13, S. 17] (repeated, 14 Reserve),
+    // [1] (15 Parameter) and [14] (15 Modellgrenzen).
+    expect(text.split("[13, S. 17]").length - 1).toBe(3);
     expect(text.split("[2, S. 31, Gl. 4.9]").length - 1).toBe(2);
-    expect(cites).toHaveLength(expected.length + 4);
+    expect(text.split("[2, S. 40–41, Kap. 4.2.3]").length - 1).toBe(2);
+    expect(cites).toHaveLength(expected.length + 4 + 6);
     expect(text).not.toContain("[13, S. 2]");
     for (const n of [1, 2, 13, 14]) {
       expect(html).toContain(`href="#quelle-${n}"`);
@@ -595,8 +603,8 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     ]) {
       expect(text, sentence).toContain(sentence);
     }
-    // section 13 is not published: no link to it
-    expect(html).not.toContain("numerische-validierung");
+    // section 13 is published: the reference is a link to it
+    expect(s11).toContain('href="#numerische-validierung"');
     for (const href of [
       "/methodik/elektroauto-ladeprofil",
       "/methodik/referenz#f-03-1",
@@ -728,6 +736,355 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     expect(t10).toContain("ηchem,dis = 99 %");
     expect(t10).toContain("ηBat→AC = 98 %");
     expect(fig10).not.toMatch(/empfohlen|Empfehlung für/);
+  });
+
+
+  describe("sections 13 to 16: numerical validation, sensitivity, limits and evidence", () => {
+    // The table of contents also carries `data-toc-id="…"`; headings are found by their tag.
+    const heading = (id: string) => html.indexOf(`<h2 id="${id}"`);
+    const sub = (id: string) => html.indexOf(`<h3 id="${id}"`);
+    const part = (from: string, to: string) => {
+      const a = html.indexOf(`id="${from}"`, html.indexOf('<div class="methodik-article-body">'));
+      const b = to ? html.indexOf(`id="${to}"`, a + 1) : html.length;
+      return html.slice(a, b);
+    };
+    const section = (id: string) => html.slice(heading(id));
+
+    it("section 13: scope, data, scenarios, balance error and version table", () => {
+      const s13 = html.slice(heading("numerische-validierung"), heading("sensitivitaetsanalyse"));
+      const t13 = textOf(s13);
+      for (const sentence of [
+        "Eine empirische Validierung anhand zeitaufgelöster Messdaten vollständiger realer PV-Batteriesysteme wurde im Rahmen dieser Untersuchungen nicht durchgeführt.",
+        "Für die jährlichen Vergleichssimulationen wurden lokal vorliegende historische PV-Erzeugungsdaten aus PVGIS-SARAH2 für die Jahre 2006 bis 2020 verwendet. [1]",
+        "Diese Skalierung stellt eine eigene Vereinfachung der Untersuchungsmethodik dar.",
+        "Für die Wärmepumpe wurde ein jährlicher elektrischer Energiebedarf von 3.000 kWh angesetzt.",
+        "jährliche Fahrleistung: 15.000 km;",
+        "zusätzliche Lademöglichkeit am Arbeitsplatz: 80 kWh pro Monat.",
+        "Sie dürfen nicht ohne weitere Prüfung als vollständige Untersuchung der späteren Modellversion interpretiert werden.",
+        "Zusätzlich wurden 96 Systemkonfigurationen ohne Notstromreserve untersucht.",
+        "Eine allgemeingültige mathematische Monotoniegarantie für beliebige PV-Erzeugungs- und Lastprofile lässt sich daraus nicht ableiten.",
+        "Sämtliche 242 Prüfungen wurden erfolgreich abgeschlossen.",
+        "Darüber hinaus wurden 420 Kombinationen aus Wetterjahr und Speicherkapazität eines zusätzlichen Referenzfalls mit einer Reserve von 1,5 kWh untersucht.",
+        "bis auf maximale numerische Abweichungen von 2,6 × 10⁻¹¹ kWh",
+        "Sie stellen keinen Nachweis der Ersatzstromfähigkeit realer Batteriesysteme dar.",
+        "Zur Überprüfung wurden 450 vollständige Jahresläufe durchgeführt.",
+        "Die maximale festgestellte Abweichung innerhalb einzelner Simulationsintervalle betrug 2,1 × 10⁻¹³ kWh.",
+        "Der maximale jährliche Bilanzfehler innerhalb einer ergänzenden Regression der Referenzfälle betrug 8,8 × 10⁻¹⁰ kWh.",
+        "Sie sind keine Angaben zur Prognosegenauigkeit gegenüber realen Energiemessungen.",
+        "Hieraus ergeben sich 20 Vergleichskonfigurationen.",
+        "führte in keiner dieser Konfigurationen zu einer Änderung der technischen Speichergrenze oder der empfohlenen Anfangskapazität.",
+        "rund 0,011 Zyklen pro Jahr",
+        "Sie stellen keine allgemeingültige Stabilitätsgarantie für beliebige Eingabekonfigurationen oder Modelländerungen dar.",
+      ]) {
+        expect(t13, sentence).toContain(sentence);
+      }
+      const html13 = decode(s13);
+      for (const tex of [
+        String.raw`\varepsilon_i=E_{\mathrm{PV},i}+E_{\mathrm{Netz,Bezug},i}-E_{\mathrm{Last},i}-E_{\mathrm{Aux},i}-E_{\mathrm{Netz,Ein},i}-E_{\mathrm{Verlust,Bat},i}-\Delta E_{\mathrm{SOC},i}`,
+        String.raw`N_{\text{Jahresläufe}}=5\cdot15\cdot3\cdot2=450`,
+        String.raw`R\in\{0;\ 1{,}5;\ 2;\ 3\}\,\mathrm{kWh}`,
+      ]) {
+        expect(html13, tex).toContain(tex);
+      }
+      // reference scenario table, version table and dimensioning table
+      expect(t13).toMatch(/Szenario\s*PV-Leistung\s*Ausrichtung\s*Haushaltsstrom\s*Zusätzliche Verbraucher/);
+      expect(spacedTextOf(s13)).toMatch(/E\s+12 kWp\s+Ost\/West\s+4\.500 kWh\/a\s+Wärmepumpe und Elektroauto, PV-Überschussladen mit Bedarfsabsicherung/);
+      expect(spacedTextOf(s13)).toMatch(/1\.3\.1\s+Mathematische Korrektur der regulären Ladebegrenzung/);
+      const spaced13 = spacedTextOf(s13);
+      for (const row of [
+        /A\s+4 kWh\s+5 kWh\s+7 kWh\s+8 kWh\s+9 kWh/,
+        /B\s+7 kWh\s+9 kWh\s+11 kWh\s+12 kWh\s+13 kWh/,
+        /C\s+9 kWh\s+12 kWh\s+14 kWh\s+14 kWh\s+15 kWh/,
+        /D\s+10 kWh\s+13 kWh\s+15 kWh\s+15 kWh\s+17 kWh/,
+        /E\s+8 kWh\s+10 kWh\s+12 kWh\s+13 kWh\s+14 kWh/,
+      ]) {
+        expect(spaced13).toMatch(row);
+      }
+    });
+
+    it("Abbildung 11: five separate counts with model version and study, never added", () => {
+      const fig = part("abbildung-11", "stabilitaet-der-technischen-dimensionierung");
+      const t = textOf(fig);
+      expect(t).toContain("Abbildung 11 – Umfang der numerischen Untersuchungen");
+      expect(t).toContain(
+        "Umfang ausgewählter eigener numerischer Untersuchungen während der Entwicklung der Batteriemodelle 1.2.0 bis 1.3.1."
+      );
+      const sp = spacedTextOf(fig);
+      for (const re of [
+        /96\s+zusätzliche Systemkonfigurationen\s+Modell 1\.2\.0\s+\[V1\]/,
+        /242\s+unabhängige Einzelprüfungen\s+Modell 1\.3\.0\s+\[V2\]/,
+        /420\s+Kapazitäts-Wetterjahr-Kombinationen eines Referenzfalls\s+Modell 1\.3\.0\s+\[V2\]/,
+        /450\s+Jahresläufe zur korrigierten Ladebegrenzung\s+Modell 1\.3\.1\s+\[V3\]/,
+        /20\s+Vergleichskonfigurationen der technischen Dimensionierung\s+Vergleich 1\.3\.0 \/ 1\.3\.1\s+\[V3\]/,
+      ]) {
+        expect(sp).toMatch(re);
+      }
+      // the sum 96 + 242 + 420 + 450 + 20 = 1228 never appears
+      expect(html).not.toContain("1.228");
+      expect(t).toContain("Sie werden nicht zu einer Gesamtzahl addiert.");
+    });
+
+    it("section 14: C*, efficiency sets with the corrected round-trip values, power, auxiliary table", () => {
+      const s14 = html.slice(heading("sensitivitaetsanalyse"), heading("modellannahmen-und-grenzen"));
+      const t14 = textOf(s14);
+      const sp14 = spacedTextOf(s14);
+      const html14 = decode(s14);
+      expect(html14).toContain(String.raw`C^*=C_1+\frac{n_1-250}{n_1-n_2}(C_2-C_1)`);
+      expect(html14).toContain(String.raw`\Delta C^*=C^*_{\mathrm{Variante}}-C^*_{\mathrm{Referenz}}`);
+      // efficiency sets: 0,98·0,99·0,99·0,98 = 94,13 %; 0,96³ = 88,47 %; 0,94³ = 83,06 %
+      expect(sp14).toMatch(/Referenz\s+98 %\s+99 %\s+94,13 %/);
+      expect(sp14).toMatch(/Variante B\s+96 %\s+√0,96\s+88,47 %/);
+      expect(sp14).toMatch(/Variante C\s+94 %\s+√0,94\s+83,06 %/);
+      expect(t14).not.toMatch(/84,9|78,1/);
+      // auxiliary table: exactly the archived integer values, no 5 W / 30 W rows
+      expect(sp14).toMatch(/0 W\s+4\s+7\s+9\s+10\s+7/);
+      expect(sp14).toMatch(/15 W\s+4\s+7\s+9\s+10\s+8/);
+      expect(sp14).toMatch(/60 W\s+5\s+8\s+10\s+10\s+8/);
+      expect(sp14).not.toMatch(/\b30 W\s+\d+\s+\d+/);
+      // summary table
+      for (const re of [
+        /Hilfsenergie\s+0–60 W\s+−0,20 bis \+0,60 kWh\s+In einzelnen Szenarien/,
+        /Leistungsmodell\s+Alternative Leistungsgrenzen\s+Überwiegend innerhalb ±0,25 kWh; Ausnahme −1,13 kWh\s+Szenario D/,
+        /Wirkungsgrade\s+Alternative Lade- und Entladeparameter\s+−0,20 bis \+0,15 kWh\s+Szenario E/,
+        /Topologie\s+Alternative energetische Abbildung\s+\+0,02 bis \+0,12 kWh\s+Keine/,
+        /Jahresrandbedingung\s+Zyklische Initialisierung\s+Maximal ±0,03 kWh\s+Keine/,
+        /Selbstentladung\s+0–2 %\/Monat\s+Betrag < 0,01 kWh\s+Keine/,
+      ]) {
+        expect(sp14).toMatch(re);
+      }
+      for (const sentence of [
+        "Die interpolierte Kapazitätsgrenze verringerte sich um rund 1,13 kWh. Die diskrete technische Speichergrenze änderte sich von 10 auf 9 kWh.",
+        "14 von 15 Konfigurationen keine technische Speichergrenze nach dem ursprünglichen Kriterium ermittelt werden.",
+        "Mit dieser reserve-additiven Dimensionierung konnte in sämtlichen 15 betrachteten Konfigurationen eine technische Speichergrenze ermittelt werden.",
+        "Die konkrete reserve-additive Dimensionierungsmethode von SPEICHERGRENZE ist eine eigene methodische Entwicklung.",
+        "Damit lag die Zyklenzahl in fünf der 15 einzelnen Wetterjahre unterhalb des technischen Schwellenwerts.",
+        "Die Sensitivitätsanalyse stellt keine statistische Unsicherheitsrechnung dar.",
+        "Die gemessenen Wirkungsgrade realer Batteriesysteme und ihre Einordnung wurden in Abschnitt 06 anhand von Orth et al. erläutert. [14]",
+        "Dieser Zusammenhang wurde auch in den Untersuchungen von Weniger zur Speicherleistung betrachtet. [2, S. 40–41, Kap. 4.2.3]",
+        "Die fachliche Einordnung der Reserve als zusätzlicher Kapazitätsbedarf wird durch Orth, Weniger und Meissner beschrieben. [13, S. 17]",
+      ]) {
+        expect(t14, sentence).toContain(sentence);
+      }
+      // links to sections 02 and 06 are active
+      expect(s14).toContain('href="#systemgrenzen-und-energiefluesse"');
+      expect(s14).toContain('href="#wirkungsgrade-und-umwandlungsverluste"');
+      expect(t14).not.toContain("Abschnitt 13 ");
+    });
+
+    it("Abbildung 12: archived integer capacities for 0, 15 and 60 W only, 15 W highlighted, model 1.2.0", () => {
+      const fig = part("abbildung-12", "einfluss-der-selbstentladung");
+      const t = textOf(fig);
+      expect(t).toContain("Abbildung 12 – Einfluss der Hilfsleistung auf die technische Speichergrenze");
+      expect(t).toContain(
+        "Einfluss ausgewählter konstanter Hilfsleistungen auf die technische Speichergrenze. Eigene Sensitivitätsanalyse mit Batteriemodell 1.2.0, ohne Notstromreserve. [V1]"
+      );
+      expect(t).toContain("15 W (Modellannahme)");
+      expect(t).toContain("Technische Speichergrenze [kWh]");
+      for (const id of ["A", "B", "C", "D", "E"]) expect(t).toContain(`Szenario ${id}`);
+      // 15 rectangles: 5 scenarios × 3 powers
+      expect(fig.match(/<rect /g)?.length).toBe(15);
+      expect(decode(fig)).toContain(
+        "Szenario A: 0 W 4 kWh, 15 W 4 kWh, 60 W 5 kWh; Szenario B: 0 W 7 kWh, 15 W 7 kWh, 60 W 8 kWh; Szenario C: 0 W 9 kWh, 15 W 9 kWh, 60 W 10 kWh; Szenario D: 0 W 10 kWh, 15 W 10 kWh, 60 W 10 kWh; Szenario E: 0 W 7 kWh, 15 W 8 kWh, 60 W 8 kWh"
+      );
+      expect(fig).toContain('role="img"');
+    });
+
+    it("Abbildung 13: observed ranges and envelopes are distinguished, no confidence intervals", () => {
+      const fig = part("abbildung-13", "notstromreserve-als-eigenstaendiger-kapazitaetsbedarf");
+      const t = textOf(fig);
+      expect(t).toContain("Abbildung 13 – Sensitivität der interpolierten Kapazitätsgrenze");
+      expect(t).toContain(
+        "Änderungen der interpolierten technischen Kapazitätsgrenze C* bei ausgewählten Parametervariationen. Eigene Sensitivitätsanalyse mit Batteriemodell 1.2.0. Die dargestellten Bereiche sind keine statistischen Konfidenzintervalle. [V1]"
+      );
+      expect(t).toContain("−0,20");
+      expect(t).toContain("+0,60");
+      expect(t).toContain("+0,15");
+      expect(t).toContain("+0,02");
+      expect(t).toContain("+0,12");
+      expect(t).toContain("−1,13");
+      expect(t).toContain("maximaler Betrag ≤ 0,25 kWh");
+      expect(t).toContain("maximaler Betrag ≤ 0,03 kWh");
+      expect(t).toContain("maximaler Betrag < 0,01 kWh");
+      expect(t).toContain("Ausnahme: Szenario D, konstant 2,5 kW");
+      expect(t).toContain("Beobachteter Bereich (kleinster bis größter Wert)");
+      expect(t).toContain("Maximaler Betrag (nur Schranke dokumentiert)");
+      expect(decode(fig)).toContain("nicht beide Extremwerte belegt");
+      // three envelopes (dashed), three observed bars
+      expect(fig.match(/stroke-dasharray="4 3"/g)?.length).toBe(3);
+    });
+
+    it("Abbildung 14: two bars of 15 configurations, counts labelled, no failure wording", () => {
+      const fig = part("abbildung-14", "bedeutung-historischer-wettervariabilitaet");
+      const t = textOf(fig);
+      expect(t).toContain("Abbildung 14 – Vergleich der Reserve-Dimensionierung");
+      expect(t).toContain(
+        "Vergleich der ursprünglichen und der reserve-additiven Dimensionierungsmethode anhand von 15 Referenzkonfigurationen mit zusätzlicher Notstromreserve. Eigene methodische Untersuchung. [V1, V2]"
+      );
+      expect(decode(fig)).toContain(
+        "Ursprüngliche Methodik (Batteriemodell 1.2.0): technische Speichergrenze ermittelt in 1 von 15 Konfigurationen, keine technische Speichergrenze ermittelt in 14."
+      );
+      expect(decode(fig)).toContain(
+        "Reserve-additive Methodik (C1) (Batteriemodelle 1.2.0 und 1.3.0): technische Speichergrenze ermittelt in 15 von 15 Konfigurationen, keine technische Speichergrenze ermittelt in 0."
+      );
+      expect(t).toContain("Keine technische Speichergrenze ermittelt");
+      expect(t).not.toMatch(/fehlgeschlagen|Fehler der Simulation|Simulationsfehler/);
+    });
+
+    it("Abbildung 15: documented minimum, maximum and mean only, threshold and fact annotation", () => {
+      const fig = part("abbildung-15", "einordnung-der-sensitivitaetsanalyse");
+      const t = textOf(fig);
+      expect(t).toContain("Abbildung 15 – Wetterjahresabhängige Speicherauslastung");
+      expect(t).toContain(
+        "Spannweite und Mittelwert der jährlichen DC-Zyklenzahl in Szenario E bei 8 kWh nutzbarer Speicherkapazität. Eigene Untersuchung mit Batteriemodell 1.2.0. [V1]"
+      );
+      expect(t).toContain("≈ 237");
+      expect(t).toContain("≈ 262");
+      expect(t).toContain("Mittelwert 251,4");
+      expect(t).toContain("Schwellenwert 250");
+      expect(t).toContain("5 von 15 Wetterjahren unterhalb des Schwellenwerts");
+      expect(t).toContain("Die Werte der einzelnen Wetterjahre sind nicht abgebildet.");
+      // no per-year curve: the SVG draws one range line, one mean marker and the threshold
+      expect(fig.match(/<circle /g)?.length).toBe(1);
+      expect(fig).not.toContain("<polyline");
+      expect(fig).not.toContain("<path");
+    });
+
+    it("section 15: parameter table from the production constants with links to the sections", () => {
+      const s15 = html.slice(heading("modellannahmen-und-grenzen"), heading("wissenschaftliche-quellen"));
+      const sp = spacedTextOf(s15);
+      for (const re of [
+        /Simulationszeitschritt\s+15 min\s+Eigene methodische Festlegung\s+Abschnitt 03/,
+        /Modelljahresdauer\s+365 Tage\s+Eigene methodische Festlegung\s+Abschnitt 03/,
+        /Historische Wetterjahre\s+2006–2020\s+Datengrundlage PVGIS\s+\[\s*1\s*\]\s+Abschnitt 03/,
+        /Kapazitätsbereich\s+3–30 kWh\s+Untersuchungsbereich\s+Abschnitt 03/,
+        /Kapazitätsschrittweite\s+1 kWh\s+Eigene methodische Festlegung\s+Abschnitt 03/,
+        /Umwandlungswirkungsgrade\s+98 % je Richtung\s+Eigene Modellannahme\s+Abschnitt 06/,
+        /Interne Batteriewirkungsgrade\s+99 % je Richtung\s+Eigene Modellannahme\s+Abschnitt 06/,
+        /Hilfsleistung\s+15 W\s+Eigene Modellannahme\s+Abschnitt 08/,
+        /Selbstentladung\s+1 % je mittlerem Modellmonat\s+Eigene Modellannahme\s+Abschnitt 09/,
+        /Leistungsgrenze bis einschließlich 5 kWh\s+2,5 kW\s+Eigene Modellannahme\s+Abschnitt 07/,
+        /Leistungsgrenze oberhalb von 5 kWh\s+5 kW\s+Eigene Modellannahme\s+Abschnitt 07/,
+        /Nutzbarer Ladezustandsbereich ohne Reserve\s+0–100 %\s+Energetische Modellgrenze\s+Abschnitt 04/,
+        /Notstromreserve\s+Benutzerspezifische Vorgabe\s+Eingabeparameter\s+Abschnitt 10/,
+        /Automatische Reservenerhaltung\s+PV-vorrangig, ergänzend Netz\s+Eigene Betriebsstrategie\s+Abschnitt 10/,
+      ]) {
+        expect(sp).toMatch(re);
+      }
+      for (const n of ["03", "04", "06", "07", "08", "09", "10"]) {
+        const title = SPEICHERMODELL_ROADMAP.find((e) => e.number === n)!.title;
+        expect(s15).toContain(`href="#${slugifyHeading(title)}"`);
+      }
+      // links to the PV generation and load profile articles, sections 06 and 08
+      expect(s15).toContain('href="/methodik/pv-erzeugung"');
+      expect(s15).toContain('href="/methodik/haushaltslastprofil-h25"');
+      expect(s15).toContain('href="#wirkungsgrade-und-umwandlungsverluste"');
+      expect(s15).toContain('href="#hilfsenergie-und-systemverbrauch"');
+      const t15 = textOf(s15);
+      for (const sentence of [
+        "Die Ergebnisse beschreiben die innerhalb des Modells berechneten Energieflüsse und stellen keine produktspezifische technische Auslegung eines Batteriesystems dar.",
+        "Die Reserve",
+      ].slice(0, 1)) {
+        expect(t15, sentence).toContain(sentence);
+      }
+      expect(t15).toContain("Eine Garantie der tatsächlichen Ersatzstromversorgung lässt sich aus der Simulation nicht ableiten.");
+      expect(t15).toContain("SPEICHERWERT berücksichtigt Kapazitätsänderungen während seiner wirtschaftlichen Betriebsjahressimulation");
+      expect(t15).toContain("Sie stellen keine unabhängige wissenschaftliche Zertifizierung oder vollständige empirische Validierung von SPEICHERGRENZE dar.");
+      expect(t15).toContain("Sie ersetzt weder eine herstellerspezifische Produktauslegung noch eine individuelle elektrische Anlagenplanung.");
+    });
+
+    it("section 16: the bibliography keeps its global numbers and extends usage and backlinks", () => {
+      const s16 = section("wissenschaftliche-quellen");
+      const t16 = textOf(s16);
+      for (const n of [1, 2, 13, 14]) expect(ids(s16)).toContain(`quelle-${n}`);
+      expect(SPEICHERMODELL_SOURCES.map((x) => x.number)).toEqual([1, 2, 13, 14]);
+      expect(t16).toContain("Datengrundlage der modellierten PV-Erzeugung");
+      expect(t16).toContain("(Abschnitte 13 bis 15)");
+      expect(t16).toContain("Sie sind keine Validierung der eigenen numerischen Untersuchungen.");
+      const labels = SPEICHERMODELL_BACKLINKS.map((b) => b.label);
+      for (const label of [
+        "13 Datengrundlage der Untersuchungen",
+        "14 Einfluss der Wirkungsgrade",
+        "14 Einfluss der Lade- und Entladeleistung",
+        "14 Notstromreserve als eigenständiger Kapazitätsbedarf",
+        "15 Zusammenfassung der Modellparameter",
+        "15 Elektrische und elektrochemische Modellgrenzen",
+      ]) {
+        expect(labels, label).toContain(label);
+        expect(t16, label).toContain(label);
+      }
+      // the registry pages used by the new locations are linked
+      expect(s16).toContain("WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=40");
+      expect(s16).toContain("ORTH-2022-Empfehlungen-zur-Auslegung-von-Solarstromspeichern.pdf#page=2");
+    });
+
+    it("section 16: three internal evidence entries V1 to V3, no external numbers, DOIs or URLs", () => {
+      const subStart = sub("eigene-numerische-untersuchungen");
+      const sub16 = html.slice(subStart, html.indexOf("</section>", subStart));
+      const t = textOf(sub16);
+      expect(t).toContain(
+        "Die in den Abschnitten 13 und 14 dargestellten Untersuchungsergebnisse stammen aus eigenen numerischen Untersuchungen von PVNAVIGATOR_ im Dezember 2026. Die Untersuchungen wurden anhand dokumentierter Referenzszenarien, lokal gespeicherter historischer PV-Erzeugungsdaten, gezielter Parameteränderungen und separater numerischer Referenzimplementierungen durchgeführt."
+      );
+      for (const id of ["studie-v1", "studie-v2", "studie-v3"]) expect(ids(sub16)).toContain(id);
+      expect(t).toContain("[V1] Numerische Grunduntersuchung und Sensitivitätsanalyse");
+      expect(t).toContain("Datum: 26. Dezember 2026.");
+      expect(t).toContain("Batteriemodell: 1.2.0.");
+      expect(t).toContain(
+        "Inhalt: Energiebilanz, Referenzszenarien, 96 zusätzliche Systemkonfigurationen, Parameteruntersuchungen, Jahresrandbedingungen und ursprüngliche Reservebehandlung."
+      );
+      expect(t).toContain("[V2] Reserve-additive Dimensionierung und Reservenerhaltung");
+      expect(t).toContain("Modellversionen: 1.2.0 und 1.3.0.");
+      expect(t).toContain("[V3] Korrektur und abschließende Prüfung der Ladebegrenzung");
+      expect(t).toContain("Modellversion".slice(0, 0) + "Batteriemodell: 1.3.1.");
+      expect(t).toContain("Inhalt: 450 Jahresläufe, Vergleich mit separater Referenzimplementierung, Überprüfung der energetischen Bilanz und der technischen Dimensionierung.");
+      expect(t).toContain("keine veröffentlichte wissenschaftliche Arbeit");
+      expect(sub16).not.toMatch(/https?:\/\//);
+      expect(sub16).not.toMatch(/doi/i);
+      expect(sub16).not.toMatch(/href="#quelle-/);
+      // the study identifiers are not external source numbers
+      expect(html).not.toMatch(/href="#quelle-(?:15|16|17)"/);
+    });
+
+    it("every [V1]–[V3] reference resolves, has a backlink in reading order and a cited claim", () => {
+      const refs = [...html.matchAll(/<sup id="studyref-([^"]+)"[^>]*>(.*?)<\/sup>/g)].map((m) => ({
+        id: m[1],
+        studies: [...m[2].matchAll(/href="#(studie-v\d)"/g)].map((x) => x[1]),
+      }));
+      expect(refs.map((r) => r.id)).toEqual(STUDY_REF_SITES.map((site) => site.refId));
+      expect(refs.map((r) => r.studies.map((x) => x.replace("studie-", "").toUpperCase()))).toEqual(
+        STUDY_REF_SITES.map((site) => [...site.studies])
+      );
+      const idSet = new Set(ids(html));
+      for (const site of STUDY_REF_SITES) {
+        expect(idSet.has(`studyref-${site.refId}`), site.refId).toBe(true);
+        expect(html, site.refId).toContain(`href="#studyref-${site.refId}"`);
+        expect(site.evidence.length, site.refId).toBeGreaterThan(0);
+      }
+      for (const study of NUMERICAL_STUDIES) {
+        expect(STUDY_REF_SITES.some((site) => site.studies.includes(study.id)), study.id).toBe(true);
+      }
+      // sections 13 and 14 are the only places that carry study references
+      const outside = html.slice(0, heading("numerische-validierung"));
+      expect(outside).not.toContain('id="studyref-');
+    });
+
+    it("renders every formula of sections 13 and 14 without a KaTeX error", () => {
+      expect(html).not.toContain("katex-error");
+      expect(html).toContain("Jahresläufe");
+    });
+
+    it("keeps all earlier figures and anchors", () => {
+      for (let n = 1; n <= 15; n += 1) expect(ids(html), `abbildung-${n}`).toContain(`abbildung-${n}`);
+      for (const id of [
+        "modellbeschreibung", "systemgrenzen-und-energiefluesse", "zeitliche-aufloesung-und-simulationszeitraum",
+        "ladezustand-und-nutzbare-speicherkapazitaet", "lade-und-entladevorgaenge", "wirkungsgrade-und-umwandlungsverluste",
+        "lade-und-entladeleistung", "hilfsenergie-und-systemverbrauch", "selbstentladung",
+        "notstromreserve-und-reservenerhaltung", "energiebilanz", "aequivalente-dc-vollzyklen",
+        "numerische-validierung", "sensitivitaetsanalyse", "modellannahmen-und-grenzen",
+        "wissenschaftliche-quellen", "quellen-und-literatur",
+      ]) {
+        expect(ids(html), id).toContain(id);
+      }
+    });
   });
 
   it("keeps sections 01–03 intact", () => {
