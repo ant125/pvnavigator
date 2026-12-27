@@ -178,7 +178,7 @@ export const REFERENZ_SOURCES: readonly ReferenzSource[] = [
       heading:
         "Orth, N.; Weniger, J.; Meissner, L. (2022): Empfehlungen zur Auslegung von Solarstromspeichern. Sonnenenergie 02/2022, Seiten 16–17.",
       lines: [
-        "Seite 17: zusätzliche Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme, die im Normalbetrieb nicht genutzt wird.",
+        "Seite 17 (PDF-Viewer-Seite 2): zusätzliche Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme, die im Normalbetrieb nicht genutzt wird.",
       ],
       usage:
         "begriffliche Unterscheidung zwischen täglicher Betriebskapazität und zusätzlicher Notstromreserve. Reservegröße, 250-Zyklen-Kriterium und Formel F-09.3 stammen nicht aus dieser Quelle.",
@@ -191,18 +191,20 @@ export const REFERENZ_SOURCES: readonly ReferenzSource[] = [
       heading:
         "Orth, N.; Munzke, N.; Weniger, J.; Messner, C.; Schreier, R.; Mast, M.; Meissner, L.; Quaschning, V. (2023): Efficiency characterization of 26 residential photovoltaic battery storage systems. Journal of Energy Storage, Volume 65, Article 107299.",
       lines: [
-        "Seite 1: Untersuchungsumfang und gemessene nutzbare Energiemenge; Seiten 9–10, Abb. 6: Batteriewirkungsgrad; Seite 14, Abb. 12 und Tabelle VI: Umwandlungspfade und Leistungsabhängigkeit.",
+        "Seite 1: Untersuchungsumfang und gemessene nutzbare Energiemenge; Seiten 9–10, Abb. 6: Batteriewirkungsgrad; Seite 14, Abb. 12 und Tabelle VI: Umwandlungspfade und Leistungsabhängigkeit; Seiten 17–18, Kap. 2.6 und Abb. 16: Leistungsaufnahme im Standby-Betrieb.",
       ],
       classification:
-        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter.",
+        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade und die konstante Hilfsleistung von SPEICHERGRENZE sind eigene Modellparameter.",
       usage:
-        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität sowie der Batterie- und Umwandlungswirkungsgrade. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter und wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen.",
+        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität, der Batterie- und Umwandlungswirkungsgrade sowie des Standby-Verbrauchs. Die konstanten Wirkungsgrade und die Hilfsleistung von 15 W sind eigene Modellparameter und wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen.",
     },
     pageRefIds: [
       "s-1-nutzbare-kapazitaet",
       "s-9-batteriewirkungsgrad-abb-6",
       "s-10-batteriewirkungsgrad-text",
       "s-14-umwandlungspfade-abb-12-tab-vi",
+      "s-17-standby-kap-2-6",
+      "s-18-standby-abb-16",
     ],
   },
 ] as const;

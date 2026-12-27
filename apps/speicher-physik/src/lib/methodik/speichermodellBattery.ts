@@ -4,10 +4,11 @@ import {
   TIME_STEP_HOURS_15,
   resolveBatteryPowerLimitsKw,
 } from "../../../../../packages/pv-core";
+import { simulationScope } from "@/lib/methodik/timeStepEnergy";
 
 /**
- * Numbers of `/methodik/physikalisches-speichermodell`, sections 04–07
- * (Abbildungen 3 bis 5 and the parameter tables).
+ * Numbers of `/methodik/physikalisches-speichermodell`, sections 04–10
+ * (Abbildungen 3 bis 8, the parameter tables and the worked examples).
  *
  * Efficiencies, the power-limit function and the capacity series come from
  * the production constants of `@pv-core`; nothing is re-declared here. The
@@ -258,4 +259,160 @@ export function powerLimitSegments(
 /** Capacities that are simulated (production series, 3 to 30 kWh). */
 export function simulatedCapacitiesKwh(): readonly number[] {
   return DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH;
+}
+
+// ——— Hilfsenergie (Abschnitt 08) ———
+
+export type AuxiliaryModel = {
+  /** P_Aux in W (production: `DEFAULT_BATTERY_SPEC.auxiliaryPowerW`). */
+  powerW: number;
+  /** E_Aux,i = P_Aux / 1000 · Δt for one 15-minute step (kWh). */
+  energyPerStepKwh: number;
+  /** The same in Wh. */
+  energyPerStepWh: number;
+  /** E_Aux,a = P_Aux / 1000 · 8760 h (kWh/a). */
+  annualKwh: number;
+  /** E_Aux,i · steps per model year; equals `annualKwh` (Technische Referenz F-08.1). */
+  annualKwhFromSteps: number;
+};
+
+/** Constant auxiliary load of the production battery model 1.3.1. */
+export function auxiliaryModel(): AuxiliaryModel {
+  const powerW = DEFAULT_BATTERY_SPEC.auxiliaryPowerW;
+  if (powerW === undefined || !(powerW > 0)) {
+    throw new Error("speichermodellBattery: the production battery spec has no auxiliary power");
+  }
+  const scope = simulationScope();
+  const energyPerStepKwh = (powerW / 1000) * scope.timeStepHours;
+  return {
+    powerW,
+    energyPerStepKwh,
+    energyPerStepWh: energyPerStepKwh * 1000,
+    annualKwh: (powerW / 1000) * scope.hoursPerYear,
+    annualKwhFromSteps: energyPerStepKwh * scope.stepsPerYear,
+  };
+}
+
+export type StandbyMeasurement = {
+  /** Operating state in which the standby power was measured. */
+  state: "discharged" | "charged";
+  label: string;
+  minW: number;
+  maxW: number;
+  meanW: number;
+  medianW: number;
+};
+
+/**
+ * Published standby power consumption of 26 commercial PV battery systems
+ * (Orth et al. 2023, Journal of Energy Storage 65, 107299, Kap. 2.6, S. 17,
+ * Abb. 16, S. 18; values checked in the full text). Measured data, not model
+ * values: they are not production constants.
+ */
+export const ORTH_STANDBY_MEASUREMENTS: readonly StandbyMeasurement[] = [
+  { state: "discharged", label: "Vollständig entladen", minW: 2, maxW: 71, meanW: 18, medianW: 12 },
+  { state: "charged", label: "Vollständig geladen", minW: 1, maxW: 45, meanW: 9, medianW: 5 },
+] as const;
+
+// ——— Selbstentladung (Abschnitt 09) ———
+
+export type SelfDischargeModel = {
+  /** r_m: relative loss per mean model month (production: 0.01). */
+  monthlyRate: number;
+  /** h̄_m = 8760 / 12 (h). */
+  hoursPerMonth: number;
+  /** f_h = (1 − r_m)^(1 / h̄_m) */
+  retentionPerHour: number;
+  /** f_Δt = (1 − r_m)^(Δt / h̄_m) for the 15-minute step. */
+  retentionPerStep: number;
+};
+
+export function selfDischargeModel(): SelfDischargeModel {
+  const rate = DEFAULT_BATTERY_SPEC.selfDischargePerMonth;
+  if (rate === undefined || !(rate > 0) || !(rate < 1)) {
+    throw new Error("speichermodellBattery: the production battery spec has no usable self-discharge rate");
+  }
+  const scope = simulationScope();
+  const hoursPerMonth = scope.hoursPerYear / 12;
+  return {
+    monthlyRate: rate,
+    hoursPerMonth,
+    retentionPerHour: Math.pow(1 - rate, 1 / hoursPerMonth),
+    retentionPerStep: Math.pow(1 - rate, scope.timeStepHours / hoursPerMonth),
+  };
+}
+
+/** Interaction ranges of Abbildung 7. */
+export const SELF_DISCHARGE_CHART = {
+  energyMinKwh: 1,
+  energyMaxKwh: 30,
+  energyStepKwh: 1,
+  energyDefaultKwh: 10,
+  monthsMin: 1,
+  monthsMax: 24,
+  monthsDefault: 12,
+  /** x range of the chart (months). */
+  axisMonths: 24,
+} as const;
+
+/** Remaining energy fraction after `months` mean model months: (1 − r_m)^m. */
+export function selfDischargeRetention(months: number): number {
+  return Math.pow(1 - selfDischargeModel().monthlyRate, months);
+}
+
+export type SelfDischargeState = {
+  initialKwh: number;
+  months: number;
+  /** E(m) = E_0 · (1 − r_m)^m */
+  remainingKwh: number;
+  lossKwh: number;
+  /** Remaining share (0–1). */
+  remainingShare: number;
+};
+
+/** Isolated storage without any charge, discharge, auxiliary load or reserve. */
+export function selfDischargeState(initialKwh: number, months: number): SelfDischargeState {
+  if (!Number.isFinite(initialKwh) || initialKwh < 0) {
+    throw new Error("selfDischargeState: initial energy must be ≥ 0");
+  }
+  if (!Number.isFinite(months) || months < 0) {
+    throw new Error("selfDischargeState: months must be ≥ 0");
+  }
+  const remainingShare = selfDischargeRetention(months);
+  const remainingKwh = initialKwh * remainingShare;
+  return { initialKwh, months, remainingKwh, lossKwh: initialKwh - remainingKwh, remainingShare };
+}
+
+// ——— Reservenerhaltung (Abschnitt 10) ———
+
+export type ReserveMaintenanceExample = {
+  reserveKwh: number;
+  /** E_SD,Res,i = R (1 − f_Δt) per 15-minute step (kWh). */
+  stepLossKwh: number;
+  /** N_Jahr · R (1 − f_Δt): stored energy restored per model year (kWh/a). */
+  restoredStoredKwhPerYear: number;
+  /** Divided by η_ch: grid import per model year (kWh/a). */
+  gridImportKwhPerYear: number;
+};
+
+/**
+ * Isolated example of section 10: the storage sits exactly at the reserve
+ * limit at the start of every step, no PV surplus is available and the
+ * reserve is fully restored from the grid after every step.
+ */
+export function reserveMaintenanceExample(reserveKwh: number): ReserveMaintenanceExample {
+  if (!Number.isFinite(reserveKwh) || reserveKwh < 0) {
+    throw new Error("reserveMaintenanceExample: reserve must be ≥ 0");
+  }
+  const { retentionPerStep } = selfDischargeModel();
+  const { etaCh } = modelEfficiencies();
+  const steps = simulationScope().stepsPerYear;
+  const stepLossKwh = reserveKwh * (1 - retentionPerStep);
+  const restoredStoredKwhPerYear = steps * stepLossKwh;
+  return {
+    reserveKwh,
+    stepLossKwh,
+    restoredStoredKwhPerYear,
+    gridImportKwhPerYear: restoredStoredKwhPerYear / etaCh,
+  };
 }

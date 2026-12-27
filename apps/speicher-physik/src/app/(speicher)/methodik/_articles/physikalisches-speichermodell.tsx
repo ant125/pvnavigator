@@ -20,20 +20,29 @@ import { MethodikMath } from "@/components/methodik/MethodikMath";
 import { MethodikMetricCards } from "@/components/methodik/MethodikMetricCards";
 import { MethodikModelMeta } from "@/components/methodik/MethodikModelMeta";
 import { MethodikPowerLimitFigure } from "@/components/methodik/MethodikPowerLimitFigure";
+import { MethodikReserveMaintenanceFlow } from "@/components/methodik/MethodikReserveMaintenanceFlow";
+import { MethodikSelfDischargeChart } from "@/components/methodik/MethodikSelfDischargeChart";
 import {
   MethodikList,
   MethodikP,
   MethodikSection,
   MethodikSubSection,
 } from "@/components/methodik/MethodikSection";
+import { MethodikStandbyRangeFigure } from "@/components/methodik/MethodikStandbyRangeFigure";
 import { MethodikTable } from "@/components/methodik/MethodikTable";
 import { MethodikTimeStepEnergyDemo } from "@/components/methodik/MethodikTimeStepEnergyDemo";
 import type { MethodikArticleMeta } from "@/lib/methodik/catalog";
+import { slugifyHeading } from "@/lib/methodik/headings";
 import {
+  ORTH_STANDBY_MEASUREMENTS,
+  auxiliaryModel,
   maxEnergyPerStepKwh,
   maxPowerKw,
   modelEfficiencies,
   powerLimitSegments,
+  reserveMaintenanceExample,
+  selfDischargeModel,
+  selfDischargeState,
 } from "@/lib/methodik/speichermodellBattery";
 import {
   SPEICHERMODELL_BACKLINKS,
@@ -49,7 +58,7 @@ import {
 } from "@/lib/methodik/timeStepEnergy";
 
 /**
- * "Physikalisches Speichermodell", Teil 1 (Abschnitte 01–03 und Quellen).
+ * "Physikalisches Speichermodell" (Abschnitte 01–10 und Quellen).
  * Die Abschnittsplanung steht in `lib/methodik/speichermodellRoadmap.ts`.
  * Der deutsche Text stammt vom Projekteigner; Zahlen in Formeln, Kennzahlen
  * und Modellstand kommen aus den Produktionskonstanten.
@@ -85,6 +94,29 @@ function SymbolList({ items }: { items: readonly { key: string; content: ReactNo
 
 const CITE = SPEICHERMODELL_CITE_IDS;
 
+/** Anchors of the section headings (same slug rule as `MethodikSection`). */
+const CAPACITY_SECTION_ID = slugifyHeading("Ladezustand und nutzbare Speicherkapazität");
+const RESERVE_SECTION_ID = slugifyHeading("Notstromreserve und Reservenerhaltung");
+
+/** Table of section 09: initial energy and storage durations (months). */
+const SELF_DISCHARGE_TABLE_INITIAL_KWH = 10;
+const SELF_DISCHARGE_TABLE_MONTHS = [0, 1, 6, 12, 24] as const;
+/** Reserves of the annual examples in section 10 (kWh). */
+const RESERVE_EXAMPLE_KWH = [1.5, 2, 3] as const;
+
+/** Numbered list (same markup as `SymbolList`, with decimal markers). */
+function OrderedList({ items }: { items: readonly string[] }) {
+  return (
+    <ol className="max-w-reading list-decimal space-y-2 pl-6 marker:font-semibold marker:text-accent">
+      {items.map((item) => (
+        <li key={item} className="methodik-body pl-1">
+          {item}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function PhysikalischesSpeichermodellArticle({
   article,
 }: {
@@ -95,6 +127,11 @@ export function PhysikalischesSpeichermodellArticle({
   const eff = modelEfficiencies();
   const effPct = (value: number) => `${formatDeNumber(value * 100, 0, 2)} %`;
   const powerSegments = powerLimitSegments();
+  const aux = auxiliaryModel();
+  const sd = selfDischargeModel();
+  const [standbyDischarged, standbyCharged] = ORTH_STANDBY_MEASUREMENTS;
+  const reserveExamples = RESERVE_EXAMPLE_KWH.map(reserveMaintenanceExample);
+  const reserveExampleMain = reserveMaintenanceExample(2);
   const dt = texNumberDe(scope.timeStepHours, 2);
   const power = timeStepEnergyPowerOptionsKw();
   const equations = power.map((kw) => (
@@ -641,8 +678,9 @@ export function PhysikalischesSpeichermodellArticle({
             Die Reserve stellt eine untere Grenze für die reguläre Entladung
             dar. Der tatsächliche Energieinhalt kann beispielsweise infolge der
             Selbstentladung kurzfristig unter diese Grenze fallen. Die
-            automatische Reservenerhaltung wird in Abschnitt 10 gesondert
-            erläutert.
+            automatische Reservenerhaltung wird in{" "}
+            <DocLink href={`#${RESERVE_SECTION_ID}`}>Abschnitt 10</DocLink>{" "}
+            gesondert erläutert.
           </MethodikP>
           <MethodikP>
             Die genannten Beziehungen gelten für positive
@@ -1432,6 +1470,984 @@ export function PhysikalischesSpeichermodellArticle({
             Referenz:{" "}
             <DocLink href="/methodik/referenz#f-05-4">
               F-05.4 – Maximale Lade- und Entladeleistung
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 08 ——— */}
+      <MethodikSection kicker="08" title="Hilfsenergie und Systemverbrauch">
+        <MethodikSubSection title="Elektrischer Eigenbedarf des Speichersystems">
+          <MethodikP>
+            Ein Batteriespeichersystem benötigt elektrische Energie nicht
+            ausschließlich für die eigentlichen Lade- und Entladevorgänge.
+          </MethodikP>
+          <MethodikP>
+            Auch die Steuerungselektronik, das Batteriemanagementsystem,
+            Kommunikationsmodule, Messeinrichtungen und weitere
+            Systemkomponenten können einen eigenen elektrischen Energiebedarf
+            verursachen.
+          </MethodikP>
+          <MethodikP>
+            Orth et al. unterscheiden bei der messtechnischen Untersuchung von
+            PV-Batteriesystemen unter anderem zwischen AC-seitigem und
+            DC-seitigem Systemverbrauch sowie dem Verbrauch zusätzlicher Mess-
+            und Peripheriekomponenten.{" "}
+            <MethodikCite
+              n={14}
+              citeId={CITE.orthSystemverbrauch}
+              note="S. 17–18, Kap. 2.6"
+            />
+          </MethodikP>
+          <MethodikP>
+            Der Hilfsenergiebedarf ist von den eigentlichen
+            Umwandlungsverlusten des Lade- und Entladepfades zu unterscheiden.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Modellierung des Hilfsenergiebedarfs">
+          <MethodikP>
+            SPEICHERGRENZE berücksichtigt den elektrischen Eigenbedarf des
+            Speichersystems durch eine konstante Hilfsleistung:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`P_{\mathrm{Aux}}=${texNumberDe(aux.powerW, 0)}\,\mathrm{W}`}
+          />
+          <MethodikP>
+            Diese Leistungsaufnahme wird während sämtlicher Zeitschritte des
+            Modelljahres mit Batteriespeicher berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Der Hilfsenergiebedarf innerhalb eines Zeitintervalls beträgt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Aux},i}=\frac{P_{\mathrm{Aux}}}{1000}\cdot\Delta t`}
+          />
+          <MethodikP>Dabei bezeichnet:</MethodikP>
+          <SymbolList
+            items={[
+              {
+                key: "p",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`P_{\mathrm{Aux}}`} /> die
+                    Hilfsleistung in W;
+                  </>
+                ),
+              },
+              {
+                key: "dt",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`\Delta t`} /> die Dauer des
+                    Zeitintervalls in h;
+                  </>
+                ),
+              },
+              {
+                key: "e",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{Aux},i}`} /> den
+                    Hilfsenergiebedarf innerhalb des Zeitintervalls in kWh.
+                  </>
+                ),
+              },
+            ]}
+          />
+          <MethodikP>Für ein 15-Minuten-Intervall ergibt sich:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Aux},i}=${texNumberDe(aux.powerW / 1000, 3)}\cdot${dt}=${texNumberDe(aux.energyPerStepKwh, 5)}\,\mathrm{kWh}`}
+          />
+          <MethodikP>Der jährliche Hilfsenergiebedarf beträgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Aux},a}=${texNumberDe(aux.powerW / 1000, 3)}\cdot${scope.hoursPerYear}=${texNumberDe(aux.annualKwh, 1)}\,\mathrm{kWh/a}`}
+          />
+          <MethodikMetricCards
+            ariaLabel="Kennzahlen des Hilfsenergiebedarfs"
+            items={[
+              {
+                value: `${formatDeNumber(aux.powerW, 0)} W`,
+                label: "Konstante Hilfsleistung",
+              },
+              {
+                value: `${formatDeNumber(aux.energyPerStepWh, 2)} Wh`,
+                label: "Hilfsenergie je Zeitschritt",
+              },
+              {
+                value: `${formatDeNumber(aux.annualKwh, 1)} kWh/a`,
+                label: "Jährlicher Hilfsenergiebedarf",
+              },
+            ]}
+          />
+          <MethodikP>
+            Im Referenzszenario ohne Batteriespeicher wird dieser zusätzliche
+            Hilfsenergiebedarf des Speichersystems nicht angesetzt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Versorgung des Hilfsenergiebedarfs">
+          <MethodikP>
+            Die zur Versorgung des Speichersystems benötigte elektrische Energie
+            kann im Modell aus drei Quellen bereitgestellt werden:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "aus der unmittelbar verfügbaren PV-Erzeugung;",
+              "aus der regulär verfügbaren Energie des Batteriespeichers;",
+              "aus dem öffentlichen Stromnetz.",
+            ]}
+          />
+          <MethodikP>Für die Versorgung des Hilfsenergiebedarfs gilt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Aux},i}=E_{\mathrm{PV\rightarrow Aux},i}+E_{\mathrm{Bat\rightarrow Aux},i}+E_{\mathrm{Netz\rightarrow Aux},i}`}
+          />
+          <MethodikP>
+            Die direkte PV-Versorgung der betrachteten elektrischen Last erfolgt
+            vorrangig.
+          </MethodikP>
+          <MethodikP>
+            Anschließend wird die noch verfügbare PV-Energie zur Deckung des
+            Hilfsenergiebedarfs verwendet.
+          </MethodikP>
+          <MethodikP>
+            Kann der Hilfsenergiebedarf nicht vollständig durch PV-Energie
+            gedeckt werden, steht die regulär entnehmbare Energie des
+            Batteriespeichers zur Verfügung. Die Versorgung der betrachteten
+            elektrischen Last hat dabei Vorrang vor der Versorgung des
+            verbleibenden Hilfsenergiebedarfs aus dem Batteriespeicher.
+          </MethodikP>
+          <MethodikP>
+            Ein anschließend verbleibender Hilfsenergiebedarf wird aus dem
+            öffentlichen Stromnetz gedeckt.
+          </MethodikP>
+          <MethodikP>
+            Die Entladeleistung zur Versorgung des Hilfsenergiebedarfs ist
+            Bestandteil des gemeinsamen Entladeleistungsbudgets. Die geschützte
+            Notstromreserve darf hierfür nicht entladen werden.
+          </MethodikP>
+          <MethodikP>
+            Der jährliche Hilfsenergiebedarf von{" "}
+            {formatDeNumber(aux.annualKwh, 1)}&nbsp;kWh entspricht folglich
+            nicht zwangsläufig einem zusätzlichen Netzbezug in gleicher Höhe.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung gegenüber Haushaltsverbrauch und Batterieverlusten">
+          <MethodikP>
+            Der elektrische Hilfsenergiebedarf des Speichersystems wird getrennt
+            vom Energiebedarf der betrachteten Verbraucher bilanziert.
+          </MethodikP>
+          <MethodikP>
+            Er wird weder dem nutzbaren Eigenverbrauch der Verbraucher noch
+            deren Eigenversorgung zugerechnet.
+          </MethodikP>
+          <MethodikP>
+            Der durch Netzstrom gedeckte Anteil des Hilfsenergiebedarfs ist
+            jedoch Bestandteil des gesamten Netzbezugs.
+          </MethodikP>
+          <MethodikP>
+            Auch bei der wirtschaftlichen Bewertung in SPEICHERWERT werden die
+            Auswirkungen des Hilfsenergiebedarfs auf die bilanzierten
+            Netzflüsse berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Umwandlungsverluste, Selbstentladungsverluste und
+            Hilfsenergiebedarf stellen unterschiedliche energetische Größen dar
+            und dürfen bei der Bilanzierung nicht mehrfach berücksichtigt
+            werden.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection
+          id="einordnung-standby-messdaten"
+          title="Einordnung anhand veröffentlichter Messdaten"
+        >
+          <MethodikP>
+            Die Untersuchung von Orth et al. zeigt erhebliche Unterschiede im
+            Standby-Verbrauch kommerzieller PV-Batteriesysteme.
+          </MethodikP>
+          <MethodikP>
+            Bei vollständig entladenen Batteriespeichern wurden
+            Leistungsaufnahmen zwischen {standbyDischarged.minW}&nbsp;W und{" "}
+            {standbyDischarged.maxW}&nbsp;W ermittelt. Der Mittelwert beträgt{" "}
+            {standbyDischarged.meanW}&nbsp;W, der Median{" "}
+            {standbyDischarged.medianW}&nbsp;W.
+          </MethodikP>
+          <MethodikP>
+            Im vollständig geladenen Zustand liegt der entsprechende
+            Wertebereich zwischen {standbyCharged.minW}&nbsp;W und{" "}
+            {standbyCharged.maxW}&nbsp;W. Der Mittelwert beträgt{" "}
+            {standbyCharged.meanW}&nbsp;W, der Median {standbyCharged.medianW}
+            &nbsp;W.{" "}
+            <MethodikCite
+              n={14}
+              citeId={CITE.orthStandbyMesswerte}
+              note="S. 17–18, Abb. 16"
+            />
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "state", header: "Betriebszustand" },
+              { key: "range", header: "Messbereich", numeric: true },
+              { key: "mean", header: "Mittelwert", numeric: true },
+              { key: "median", header: "Median", numeric: true },
+            ]}
+            rows={ORTH_STANDBY_MEASUREMENTS.map((row) => [
+              row.label,
+              `${row.minW}–${row.maxW} W`,
+              `${row.meanW} W`,
+              `${row.medianW} W`,
+            ])}
+            rowHeaders
+          />
+
+          <MethodikStandbyRangeFigure
+            label="Abbildung 6 – Vergleich des Standby-Verbrauchs mit der Modellannahme"
+            caption={
+              <>
+                Vergleich veröffentlichter Standby-Messwerte mit der konstanten
+                Hilfsleistung des Batteriemodells {BATTERY_MODEL_VERSION}.
+                Eigene Darstellung nach Orth et al. (2023), S. 17–18, Abb. 16.{" "}
+                <MethodikCite n={14} citeId={CITE.orthStandbyAbbildung} />
+              </>
+            }
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Grenzen der Hilfsenergiemodellierung">
+          <MethodikP>
+            Die in SPEICHERGRENZE angesetzte Hilfsleistung von{" "}
+            {formatDeNumber(aux.powerW, 0)}&nbsp;W liegt innerhalb der in der
+            genannten Untersuchung dokumentierten Messwertbereiche.
+          </MethodikP>
+          <MethodikP>
+            Sie stellt jedoch weder den Mittelwert dieser Untersuchung noch eine
+            messtechnisch ermittelte Jahresdurchschnittsleistung eines
+            konkreten Speichersystems dar.
+          </MethodikP>
+          <MethodikP>
+            Reale Batteriesysteme können unterschiedliche Bereitschafts-,
+            Ruhe- und Betriebszustände aufweisen. Die damit verbundenen
+            Änderungen der Leistungsaufnahme werden im vorliegenden Modell
+            nicht individuell aufgelöst.
+          </MethodikP>
+          <MethodikAssumptionBox>
+            <MethodikP>
+              Die konstante Hilfsleistung ist eine eigene vereinfachende
+              Modellannahme.
+            </MethodikP>
+          </MethodikAssumptionBox>
+          <MethodikP>
+            Der Einfluss abweichender Hilfsleistungen auf die
+            Simulationsergebnisse wird in der Sensitivitätsanalyse untersucht.
+          </MethodikP>
+          <MethodikP>
+            Die Definitionen stehen in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-08-1">
+              F-08.1 – Hilfsenergiebedarf
+            </DocLink>{" "}
+            und{" "}
+            <DocLink href="/methodik/referenz#systemverbrauch-standby">
+              Systemverbrauch / Standby
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 09 ——— */}
+      <MethodikSection kicker="09" title="Selbstentladung">
+        <MethodikSubSection title="Abgrenzung des Selbstentladungsverlustes">
+          <MethodikP>
+            Die Selbstentladung beschreibt in diesem Modell die zeitabhängige
+            Abnahme des intern gespeicherten Energieinhalts, unabhängig von
+            einer gezielten Energieentnahme zur Versorgung elektrischer
+            Verbraucher.
+          </MethodikP>
+          <MethodikP>
+            Sie wird getrennt vom elektrischen Hilfsenergiebedarf sowie von den
+            Umwandlungsverlusten beim Laden und Entladen berücksichtigt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Modellannahme zur monatlichen Selbstentladung">
+          <MethodikP>
+            SPEICHERGRENZE verwendet eine konstante relative
+            Selbstentladungsrate von:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`r_m=${texNumberDe(sd.monthlyRate, 2)}`}
+          />
+          <MethodikP>
+            Dies entspricht einer modellierten Selbstentladung von{" "}
+            {formatDeNumber(sd.monthlyRate * 100, 0, 2)}&nbsp;% des vorhandenen
+            Energieinhalts innerhalb eines mittleren Modellmonats.
+          </MethodikP>
+          <MethodikP>
+            Ein Modelljahr umfasst {formatDeNumber(scope.hoursPerYear, 0)}{" "}
+            Stunden. Die mittlere Monatsdauer beträgt daher:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`\overline{h}_m=\frac{${scope.hoursPerYear}}{12}=${texNumberDe(sd.hoursPerMonth, 0)}\,\mathrm{h}`}
+          />
+          <MethodikP>
+            Die Selbstentladungsrate bezieht sich auf den jeweils vorhandenen
+            Energieinhalt und nicht auf die maximale Speicherkapazität.
+          </MethodikP>
+          <MethodikP>
+            Ein leerer Speicher verliert durch diesen Modellmechanismus keine
+            weitere gespeicherte Energie.
+          </MethodikP>
+          <MethodikAssumptionBox>
+            <MethodikP>
+              Die gewählte monatliche Selbstentladungsrate ist eine eigene
+              Modellannahme von SPEICHERGRENZE.
+            </MethodikP>
+          </MethodikAssumptionBox>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Umrechnung auf einzelne Simulationsintervalle">
+          <MethodikP>
+            Da die Simulation in 15-Minuten-Intervallen durchgeführt wird, muss
+            die monatliche Selbstentladungsrate auf die Dauer eines einzelnen
+            Zeitschritts umgerechnet werden.
+          </MethodikP>
+          <MethodikP>Die stündliche Restenergiequote beträgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`f_h=(1-r_m)^{1/\overline{h}_m}`}
+          />
+          <MethodikP>
+            Für ein Zeitintervall der Dauer Δt ergibt sich die entsprechende
+            Restenergiequote:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`f_{\Delta t}=(1-r_m)^{\Delta t/\overline{h}_m}`}
+          />
+          <MethodikP>
+            Der relative Ladezustand nach Berücksichtigung der Selbstentladung
+            ergibt sich aus:
+          </MethodikP>
+          <MethodikMath display math={String.raw`s_i^*=s_i f_{\Delta t}`} />
+          <MethodikP>
+            Der intern gespeicherte Energieinhalt nach der Selbstentladung
+            beträgt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{SOC},i}^*=E_{\mathrm{SOC},i}f_{\Delta t}`}
+          />
+          <MethodikP>
+            Die während des Zeitintervalls verlorene Energie ergibt sich aus:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{SD},i}=E_{\mathrm{SOC},i}-E_{\mathrm{SOC},i}^*`}
+          />
+          <MethodikP>beziehungsweise:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{SD},i}=C(s_i-s_i^*)`}
+          />
+          <MethodikP>
+            Durch diese multiplikative Fortschreibung entspricht der
+            verbleibende Energieanteil nach {texNumberDe(sd.hoursPerMonth, 0)}{" "}
+            Stunden ohne weitere Energieflüsse genau{" "}
+            {formatDeNumber((1 - sd.monthlyRate) * 100, 0, 2)}&nbsp;% des
+            ursprünglichen Energieinhalts.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Zeitlicher Verlauf ohne Ladung und Entladung">
+          <MethodikP>
+            Für einen isoliert betrachteten Speicher ohne weitere Lade- und
+            Entladevorgänge ergibt sich nach t Stunden:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E(t)=E_0(1-r_m)^{t/\overline{h}_m}`}
+          />
+          <MethodikP>
+            Wird die Zeit in mittleren Modellmonaten m angegeben, vereinfacht
+            sich die Beziehung zu:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E(m)=E_0\cdot${texNumberDe(1 - sd.monthlyRate, 2)}^m`}
+          />
+          <MethodikP>
+            Für einen anfänglichen Energieinhalt von{" "}
+            {formatDeNumber(SELF_DISCHARGE_TABLE_INITIAL_KWH, 0)}&nbsp;kWh
+            ergeben sich beispielsweise:
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "duration", header: "Speicherdauer" },
+              { key: "remaining", header: "Verbleibender Energieinhalt", numeric: true },
+            ]}
+            rows={SELF_DISCHARGE_TABLE_MONTHS.map((months) => [
+              months === 0
+                ? "Anfangszustand"
+                : `${months} ${months === 1 ? "Monat" : "Monate"}`,
+              `${formatDeNumber(selfDischargeState(SELF_DISCHARGE_TABLE_INITIAL_KWH, months).remainingKwh, 3)} kWh`,
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Nach zwölf mittleren Modellmonaten verbleiben in diesem isolierten
+            Beispiel rund{" "}
+            {formatDeNumber(
+              selfDischargeState(SELF_DISCHARGE_TABLE_INITIAL_KWH, 12).remainingShare * 100,
+              2
+            )}
+            &nbsp;% des ursprünglichen Energieinhalts.
+          </MethodikP>
+          <MethodikP>
+            Die Selbstentladung wird nicht als linearer jährlicher Abzug von
+            12&nbsp;% der nutzbaren Speicherkapazität modelliert.
+          </MethodikP>
+
+          <MethodikSelfDischargeChart
+            label="Abbildung 7 – Zeitlicher Verlauf der Selbstentladung"
+            caption="Isoliertes Rechenbeispiel zur modellierten Selbstentladung. Ohne Lade- und Entladevorgänge, ohne Hilfsenergiebedarf und ohne automatische Reservenerhaltung. Eigene Modellrechnung."
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Berücksichtigung innerhalb der Simulation">
+          <MethodikP>
+            Die Selbstentladung wird zu Beginn jedes Zeitschritts auf den
+            vorhandenen internen Energieinhalt angewendet.
+          </MethodikP>
+          <MethodikP>
+            Die anschließend berechneten Lade- und Entladevorgänge
+            berücksichtigen den durch die Selbstentladung bereits veränderten
+            Ladezustand.
+          </MethodikP>
+          <MethodikP>
+            Die Selbstentladung wirkt auf den gesamten gespeicherten
+            Energieinhalt einschließlich einer gegebenenfalls vorhandenen
+            Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Eine aufgrund der Selbstentladung unterschrittene Reservegrenze wird
+            nicht durch eine künstliche Anhebung des Ladezustands korrigiert.
+          </MethodikP>
+          <MethodikP>
+            Stattdessen erfolgt die in{" "}
+            <DocLink href={`#${RESERVE_SECTION_ID}`}>Abschnitt 10</DocLink>{" "}
+            beschriebene energetisch bilanzierte Reservenerhaltung.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung gegenüber Batteriealterung">
+          <MethodikP>
+            Die Selbstentladung führt zu einer zeitabhängigen Abnahme des
+            aktuell gespeicherten Energieinhalts.
+          </MethodikP>
+          <MethodikP>
+            Sie ist von der langfristigen Abnahme der maximal nutzbaren
+            Speicherkapazität infolge der Batteriealterung zu unterscheiden.
+          </MethodikP>
+          <MethodikP>
+            Durch erneutes Laden kann ein infolge der Selbstentladung
+            entstandener Energieverlust ausgeglichen werden. Eine altersbedingt
+            reduzierte Speicherkapazität wird dadurch nicht wiederhergestellt.
+          </MethodikP>
+          <MethodikP>
+            Innerhalb der einzelnen historischen Wetterjahressimulationen von
+            SPEICHERGRENZE wird die jeweils untersuchte nutzbare
+            Speicherkapazität als konstant behandelt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Grenzen der Selbstentladungsmodellierung">
+          <MethodikP>
+            Temperaturabhängige, ladezustandsabhängige, altersabhängige und
+            zellspezifische Selbstentladungsverläufe werden nicht individuell
+            modelliert.
+          </MethodikP>
+          <MethodikP>
+            Der Wert von {formatDeNumber(sd.monthlyRate * 100, 0, 2)}&nbsp;% pro
+            mittlerem Modellmonat ist ein festgelegter Modellparameter und keine
+            aus einer produktspezifischen Messung übernommene
+            Selbstentladungskennlinie.
+          </MethodikP>
+          <MethodikP>
+            Die zeitliche Umrechnung beschreibt die mathematische Umsetzung
+            dieser Annahme.
+          </MethodikP>
+          <MethodikP>
+            Die Definition steht in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-07-2">
+              F-07.2 – Selbstentladung
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+      </MethodikSection>
+
+      {/* ——— 10 ——— */}
+      <MethodikSection kicker="10" title="Notstromreserve und Reservenerhaltung">
+        <MethodikSubSection title="Zweck einer zusätzlichen Notstromreserve">
+          <MethodikP>
+            Bei ersatzstromfähigen PV-Batteriesystemen kann ein Teil der
+            verfügbaren Speicherkapazität für eine mögliche Stromversorgung bei
+            Netzausfall vorgehalten werden.
+          </MethodikP>
+          <MethodikP>
+            Orth, Weniger und Meissner weisen darauf hin, dass ein solcher
+            zusätzlicher Kapazitätsbedarf von der im gewöhnlichen Betrieb
+            genutzten Speicherkapazität zu unterscheiden ist.{" "}
+            <MethodikCite n={13} citeId={CITE.orthReserveKontext} note="S. 17" />
+          </MethodikP>
+          <MethodikP>
+            SPEICHERGRENZE berücksichtigt diese Anforderung durch eine optional
+            konfigurierbare Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Die Reserve reduziert den Energieinhalt, der für die reguläre
+            Eigenverbrauchsoptimierung entnommen werden darf.
+          </MethodikP>
+          <MethodikP>
+            Sie wird als absoluter Energiewert in kWh vorgegeben und nicht als
+            unveränderlicher prozentualer Ladezustand.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Geschützter Kapazitätsbereich">
+          <MethodikP>
+            Für eine nutzbare Speicherkapazität C und eine gewählte
+            Notstromreserve R ergibt sich:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`R_{\mathrm{eff}}=\min(R,C)`}
+          />
+          <MethodikMath
+            display
+            math={String.raw`s_{\min}=\frac{R_{\mathrm{eff}}}{C}`}
+          />
+          <MethodikP>Der regulär verfügbare Kapazitätsbereich beträgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`C_{\mathrm{Betrieb}}=C-R_{\mathrm{eff}}`}
+          />
+          <MethodikP>
+            Die Reserve wird nicht zur Versorgung folgender regulärer
+            Energiebedarfe entladen:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "Haushaltsstrom;",
+              "Wärmepumpe;",
+              "Elektroauto;",
+              "Hilfsenergiebedarf des Speichersystems.",
+            ]}
+          />
+          <MethodikP>
+            Auch eine reguläre Netzeinspeisung aus der Batterie ist im Modell
+            nicht vorgesehen.
+          </MethodikP>
+          <MethodikP>
+            Die geschützte Reserve wird bei der Ermittlung des regulär
+            entnehmbaren Energieinhalts berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Ist die wirksame Speicherkapazität kleiner als die gewünschte
+            Reserve, kann die gewünschte Reserve nicht vollständig
+            bereitgestellt werden.
+          </MethodikP>
+          <MethodikP>
+            In diesem Fall wird die wirksame Reserve durch die vorhandene
+            Speicherkapazität begrenzt. Eine reguläre Batterieentladung findet
+            nicht statt.
+          </MethodikP>
+          <MethodikP>
+            Die Aufteilung der nutzbaren Speicherkapazität in geschützte
+            Reserve, regulär verfügbare Energie und freien Speicherplatz zeigt{" "}
+            <DocLink href="#abbildung-3">Abbildung 3</DocLink> in{" "}
+            <DocLink href={`#${CAPACITY_SECTION_ID}`}>Abschnitt 04</DocLink>.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Automatische Reservenerhaltung">
+          <MethodikP>
+            Die natürliche Selbstentladung wirkt auch auf den für die
+            Notstromreserve vorgesehenen Energieinhalt.
+          </MethodikP>
+          <MethodikP>
+            Seit Batteriemodell 1.3.0 berücksichtigt SPEICHERGRENZE eine
+            automatische energetische Erhaltung der konfigurierten
+            Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Wird die Reservegrenze infolge der Selbstentladung unterschritten,
+            wird die fehlende Energie nach Möglichkeit über den Ladepfad wieder
+            zugeführt.
+          </MethodikP>
+          <MethodikP>Dabei gilt folgende Priorität:</MethodikP>
+          <OrderedList
+            items={[
+              "Verwendung des nach der direkten Lastversorgung und PV-Versorgung des Hilfsenergiebedarfs verbleibenden PV-Überschusses.",
+              "Ergänzender Netzbezug, soweit der verfügbare PV-Überschuss nicht ausreicht.",
+              "Fortsetzung der regulären PV-Batterieladung innerhalb des verbleibenden Ladeenergiebudgets.",
+            ]}
+          />
+          <MethodikP>
+            Netzstrom wird im aktuellen Modell ausschließlich zur
+            Wiederherstellung der geschützten Notstromreserve geladen.
+          </MethodikP>
+          <MethodikP>
+            Eine allgemeine Batterieladung aus dem Netz, beispielsweise zur
+            Nutzung zeitvariabler Stromtarife, ist nicht Bestandteil dieser
+            Betriebsstrategie.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Berechnung des Reservedefizits">
+          <MethodikP>
+            Nach der Selbstentladung ergibt sich das interne Energiedefizit
+            unterhalb der wirksamen Reserve aus:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`D_i=\max(0,R_{\mathrm{eff}}-E_{\mathrm{SOC},i}^*)`}
+          />
+          <MethodikP>Dabei bezeichnet:</MethodikP>
+          <SymbolList
+            items={[
+              {
+                key: "d",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`D_i`} /> das auszugleichende
+                    interne Reservedefizit in kWh;
+                  </>
+                ),
+              },
+              {
+                key: "r",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`R_{\mathrm{eff}}`} /> die
+                    wirksame Notstromreserve in kWh;
+                  </>
+                ),
+              },
+              {
+                key: "e",
+                content: (
+                  <>
+                    <MethodikMath math={String.raw`E_{\mathrm{SOC},i}^*`} /> den
+                    intern gespeicherten Energieinhalt nach Selbstentladung in
+                    kWh.
+                  </>
+                ),
+              },
+            ]}
+          />
+          <MethodikP>
+            Die zum vollständigen Ausgleich dieses Defizits erforderliche
+            Energie am Eingang des Ladepfades beträgt:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Res,erf},i}=\frac{D_i}{\eta_{\mathrm{ch}}}`}
+          />
+          <MethodikP>
+            Der Ladewirkungsgrad wird mit derselben Modellannahme berücksichtigt
+            wie bei der regulären PV-Batterieladung.
+          </MethodikP>
+          <MethodikP>
+            Für die Ladung aus dem Netz wird im Modell ebenfalls dieser
+            Ladewirkungsgrad angesetzt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Reservenerhaltung aus PV-Überschuss">
+          <MethodikP>Mit dem maximalen Ladeenergiebudget</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`B_{\mathrm{ch},i}=P_{\mathrm{ch,max}}\Delta t`}
+          />
+          <MethodikP>
+            ergibt sich die zur Reservenerhaltung eingesetzte PV-Energie aus:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{PV,Res},i}=\min\left(E_{\mathrm{sur,Aux},i},\frac{D_i}{\eta_{\mathrm{ch}}},B_{\mathrm{ch},i}\right)`}
+          />
+          <MethodikP>
+            Dabei bezeichnet{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{sur,Aux},i}`} /> den nach
+            direkter Lastversorgung und PV-Versorgung des
+            Hilfsenergiebedarfs verbleibenden PV-Überschuss.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Ergänzende Reservenerhaltung aus dem Netz">
+          <MethodikP>
+            Kann die Reserve mit dem verfügbaren PV-Überschuss nicht vollständig
+            wiederhergestellt werden, wird das verbleibende Defizit innerhalb
+            des noch verfügbaren Ladeenergiebudgets durch Netzstrom
+            ausgeglichen:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Netz,Res},i}=\min\left(\frac{D_i}{\eta_{\mathrm{ch}}}-E_{\mathrm{PV,Res},i},B_{\mathrm{ch},i}-E_{\mathrm{PV,Res},i}\right)`}
+          />
+          <MethodikP>Der wiederhergestellte interne Energieinhalt beträgt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{stored,Res},i}=\eta_{\mathrm{ch}}\left(E_{\mathrm{PV,Res},i}+E_{\mathrm{Netz,Res},i}\right)`}
+          />
+          <MethodikP>
+            Die zur Reservenerhaltung aufgenommene Energie wird auf dasselbe
+            Ladeenergiebudget angerechnet wie die reguläre PV-Batterieladung.
+          </MethodikP>
+          <MethodikP>
+            Das für die anschließende reguläre Ladung verbleibende
+            Energiebudget beträgt somit:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`B_{\mathrm{ch,rest},i}=B_{\mathrm{ch},i}-E_{\mathrm{PV,Res},i}-E_{\mathrm{Netz,Res},i}`}
+          />
+          <MethodikP>
+            Reicht die verfügbare Ladeleistung innerhalb des Zeitschritts nicht
+            zur vollständigen Wiederherstellung der Reserve aus, verbleibt ein
+            Energiedefizit.
+          </MethodikP>
+          <MethodikP>
+            Dieses wird innerhalb der nachfolgenden Zeitschritte erneut
+            berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Eine künstliche Erhöhung des Ladezustands ohne entsprechende
+            Energiezufuhr findet nicht statt.
+          </MethodikP>
+
+          <MethodikReserveMaintenanceFlow
+            label="Abbildung 8 – Ablauf der automatischen Reservenerhaltung"
+            caption={`Ablauf der automatischen Reservenerhaltung im Batteriemodell ${BATTERY_MODEL_VERSION}. Eigene Darstellung der implementierten Betriebsstrategie.`}
+          />
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Rechenbeispiel — Jährlicher Energiebedarf zur Reservenerhaltung">
+          <MethodikP>
+            Zur isolierten Betrachtung der Reservenerhaltung wird ein
+            Batteriespeicher mit einer konstant vorgehaltenen Reserve von{" "}
+            {formatDeNumber(reserveExampleMain.reserveKwh, 0)}&nbsp;kWh
+            betrachtet.
+          </MethodikP>
+          <MethodikP>
+            Der Speicher befindet sich zu Beginn jedes Zeitschritts genau an der
+            Reservegrenze. Es stehen keine PV-Überschüsse zur Reservenerhaltung
+            zur Verfügung.
+          </MethodikP>
+          <MethodikP>
+            Weitere Energieflüsse, insbesondere der Hilfsenergiebedarf, werden
+            für dieses vereinfachte Rechenbeispiel getrennt betrachtet.
+          </MethodikP>
+          <MethodikP>
+            Die durch Selbstentladung verlorene Energie je Zeitschritt ergibt
+            sich aus:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{SD,Res},i}=R\left(1-f_{\Delta t}\right)`}
+          />
+          <MethodikP>
+            Für R&nbsp;=&nbsp;{formatDeNumber(reserveExampleMain.reserveKwh, 0)}
+            &nbsp;kWh und eine Zeitschrittweite von 15 Minuten beträgt dieser
+            Verlust rund{" "}
+            {formatDeNumber(reserveExampleMain.stepLossKwh * 1000, 3)}&nbsp;Wh
+            je Zeitschritt.
+          </MethodikP>
+          <MethodikP>
+            Bei vollständiger Wiederherstellung der Reserve nach jedem
+            Zeitschritt ergibt sich für ein Modelljahr:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{stored,Res},a}=N_{\mathrm{Jahr}}R(1-f_{\Delta t})`}
+          />
+          <MethodikP>
+            Dabei bezeichnet{" "}
+            <MethodikMath math={String.raw`N_{\mathrm{Jahr}}`} /> die Anzahl der
+            Zeitschritte eines Modelljahres (
+            {formatDeNumber(scope.stepsPerYear, 0)}).
+          </MethodikP>
+          <MethodikP>
+            Unter Berücksichtigung des Ladewirkungsgrads beträgt der
+            erforderliche Netzbezug:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Netz,Res},a}=\frac{N_{\mathrm{Jahr}}R(1-f_{\Delta t})}{\eta_{\mathrm{ch}}}`}
+          />
+          <MethodikP>
+            Mit dem Ladewirkungsgrad von {effPct(eff.etaCh)} ergeben sich
+            folgende gerundete Werte:
+          </MethodikP>
+          <MethodikTable
+            columns={[
+              { key: "reserve", header: "Notstromreserve" },
+              {
+                key: "grid",
+                header: "Jährlicher Netzbezug zur Reservenerhaltung",
+                numeric: true,
+              },
+            ]}
+            rows={reserveExamples.map((example) => [
+              `${formatDeNumber(example.reserveKwh, 1)} kWh`,
+              `${formatDeNumber(example.gridImportKwhPerYear, 2)} kWh/a`,
+            ])}
+            rowHeaders
+          />
+          <MethodikP>
+            Die angegebenen Werte beziehen sich ausschließlich auf das isolierte
+            Rechenbeispiel mit kontinuierlicher Wiederherstellung der Reserve
+            aus Netzstrom.
+          </MethodikP>
+          <MethodikP>
+            Der tatsächliche modellierte Netzbezug zur Reservenerhaltung hängt
+            vom zeitlichen Ladezustandsverlauf und den verfügbaren
+            PV-Überschüssen ab.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Energetische und wirtschaftliche Bilanzierung">
+          <MethodikP>
+            Der Netzbezug zur Reservenerhaltung wird separat vom Netzbezug der
+            betrachteten Verbraucher und vom Netzanteil des
+            Hilfsenergiebedarfs erfasst.
+          </MethodikP>
+          <MethodikP>Für den gesamten Netzbezug gilt:</MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Netz,gesamt}}=E_{\mathrm{Netz,Last}}+E_{\mathrm{Netz,Aux}}+E_{\mathrm{Netz,Res}}`}
+          />
+          <MethodikP>
+            Sämtliche Energieanteile werden jeweils einmal in der Netzbilanz
+            berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Die zur Reservenerhaltung aus dem Netz bezogene Energie wird nicht
+            dem PV-Eigenverbrauch oder der solaren Eigenversorgung zugerechnet.
+          </MethodikP>
+          <MethodikP>
+            In SPEICHERWERT wird sie als bezogene elektrische Energie
+            wirtschaftlich berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Die bloße Wiederherstellung der Reserve erzeugt keine äquivalenten
+            Vollzyklen. Diese werden im Modell anhand der abgegebenen
+            DC-seitigen Entladeenergie bestimmt.
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Berücksichtigung bei der Speicherdimensionierung">
+          <MethodikP>
+            Die Reserve stellt bei der Dimensionierung einen zusätzlichen
+            Kapazitätsbedarf dar.
+          </MethodikP>
+          <MethodikP>
+            SPEICHERGRENZE bestimmt deshalb die technische Speichergrenze
+            unabhängig von der gewählten Notstromreserve.
+          </MethodikP>
+          <MethodikP>
+            Die Reserve wird anschließend bei der Bestimmung der empfohlenen
+            Anfangskapazität berücksichtigt.
+          </MethodikP>
+          <MethodikP>
+            Dadurch bleibt das technische Auslastungskriterium auf den
+            regulären energetischen Einsatz des Batteriespeichers ausgerichtet.
+          </MethodikP>
+          <MethodikP>
+            Die energetischen Ergebnisse des empfohlenen Speichers werden
+            dagegen unter Berücksichtigung der tatsächlich gewählten Reserve
+            berechnet.
+          </MethodikP>
+          <MethodikP>
+            Die vollständige Dimensionierungsmethodik wird in einem gesonderten
+            Dokument erläutert.
+          </MethodikP>
+          <MethodikP>
+            Die Definition steht in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-09-3">
+              F-09.3 – Empfohlene Anfangskapazität
+            </DocLink>
+            .
+          </MethodikP>
+        </MethodikSubSection>
+
+        <MethodikSubSection title="Abgrenzung gegenüber tatsächlicher Notstromfähigkeit">
+          <MethodikP>
+            Die modellierte Notstromreserve beschreibt einen geschützten
+            internen Energieinhalt des Batteriespeichers.
+          </MethodikP>
+          <MethodikP>
+            Sie stellt keine Prüfung der elektrischen Ersatzstromfähigkeit eines
+            konkreten Systems dar.
+          </MethodikP>
+          <MethodikP>
+            Insbesondere werden folgende Eigenschaften nicht untersucht:
+          </MethodikP>
+          <MethodikList
+            items={[
+              "die technische Fähigkeit zum Insel- oder Ersatzstrombetrieb;",
+              "die bei Netzausfall tatsächlich verfügbare elektrische Leistung;",
+              "die Umschaltzeit bei Netzausfall;",
+              "die Versorgung einzelner Stromkreise oder des gesamten Gebäudes;",
+              "das Verhalten bei längeren Stromausfällen;",
+              "produktspezifische Lade-, Schutz- und Abschaltfunktionen.",
+            ]}
+          />
+          <MethodikP>
+            Die automatische Reservenerhaltung setzt eine entsprechende
+            Ladefunktion des realen Speichersystems sowie die Verfügbarkeit
+            einer geeigneten Energiequelle voraus.
+          </MethodikP>
+          <MethodikP>
+            Die tatsächliche Verfügbarkeit der gewünschten Reserve kann unter
+            realen Betriebsbedingungen nicht garantiert werden.
+          </MethodikP>
+          <MethodikAssumptionBox>
+            <MethodikP>
+              Die konfigurierte Reservegröße und der implementierte Algorithmus
+              zur Reservenerhaltung sind eigene methodische Festlegungen von
+              SPEICHERGRENZE.
+            </MethodikP>
+          </MethodikAssumptionBox>
+          <MethodikP>
+            Die Untersuchung von Orth et al. (2022) liefert den fachlichen
+            Kontext zur zusätzlichen Reservekapazität, jedoch keine
+            unmittelbare wissenschaftliche Herleitung unseres konkreten
+            Ladealgorithmus oder der angebotenen Reservegrößen.
+          </MethodikP>
+          <MethodikP>
+            Die Definitionen stehen in der Technischen Referenz:{" "}
+            <DocLink href="/methodik/referenz#f-07-3">
+              F-07.3 – Notstromreserve
+            </DocLink>
+            ,{" "}
+            <DocLink href="/methodik/referenz#f-03-2">
+              F-03.2 – Aufteilung des Netzbezugs
+            </DocLink>{" "}
+            und{" "}
+            <DocLink href="/methodik/referenz#f-09-3">
+              F-09.3 – Empfohlene Anfangskapazität
             </DocLink>
             .
           </MethodikP>

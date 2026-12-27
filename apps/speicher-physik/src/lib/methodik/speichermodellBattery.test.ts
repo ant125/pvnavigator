@@ -10,12 +10,19 @@ import {
 import { simulateBatteryIntervalStep } from "./batteryIntervalStep";
 import {
   CAPACITY_WINDOW_EXAMPLE,
+  ORTH_STANDBY_MEASUREMENTS,
+  SELF_DISCHARGE_CHART,
+  auxiliaryModel,
   capacityWindow,
   conversionChain,
   maxEnergyPerStepKwh,
   maxPowerKw,
   modelEfficiencies,
   powerLimitSegments,
+  reserveMaintenanceExample,
+  selfDischargeModel,
+  selfDischargeRetention,
+  selfDischargeState,
 } from "./speichermodellBattery";
 import { formatDeNumber } from "./timeStepEnergy";
 
@@ -238,5 +245,243 @@ describe("worked examples checked against the production battery kernel (model 1
     expect(small.pvToReserveKwh).toBeCloseTo(restoration, 12);
     expect(small.chargePathKwh).toBeCloseTo(budget, 12);
     expect(small.chargePathKwh - small.pvToReserveKwh).toBeCloseTo(budget - restoration, 12);
+  });
+});
+
+// ——— Sections 08–10 ———
+
+const YEAR_STEPS = 35_040;
+const zeros = (n: number) => new Array<number>(n).fill(0);
+
+describe("auxiliary load (section 08)", () => {
+  it("derives the three metric cards from the production constants", () => {
+    const aux = auxiliaryModel();
+    expect(aux.powerW).toBe(15);
+    expect(aux.energyPerStepKwh).toBeCloseTo(0.00375, 12);
+    expect(aux.energyPerStepWh).toBeCloseTo(3.75, 9);
+    expect(aux.annualKwh).toBeCloseTo(131.4, 9);
+    expect(aux.annualKwhFromSteps).toBeCloseTo(131.4, 9);
+    expect(formatDeNumber(aux.energyPerStepWh, 2)).toBe("3,75");
+    expect(formatDeNumber(aux.annualKwh, 1)).toBe("131,4");
+  });
+
+  it("matches the frozen kernel: the year without PV and load draws 131,4 kWh from reserve-free storage and grid", () => {
+    const result = calculateBatterySimulation(
+      zeros(YEAR_STEPS),
+      zeros(YEAR_STEPS),
+      10,
+      DEFAULT_BATTERY_SPEC,
+      0,
+      { timeStepHours: STEP_H }
+    );
+    expect(result.auxiliaryConsumptionKwh).toBeCloseTo(131.4, 9);
+    // Empty battery, no PV: the whole auxiliary demand is bought from the grid.
+    expect(result.gridToAuxiliaryKwh).toBeCloseTo(131.4, 9);
+    expect(result.directPvToAuxiliaryKwh).toBe(0);
+    expect(result.batteryToAuxiliaryKwh).toBe(0);
+  });
+
+  it("supplies the auxiliary demand from PV, then battery, then grid, after the household load", () => {
+    const aux = auxiliaryModel().energyPerStepKwh;
+    // Step 0: PV covers load and half of the auxiliary demand, the battery (pre-charged below)
+    // is not needed beyond that; the remainder comes from the battery. Pre-charge by a PV step.
+    const spec: BatterySpec = { ...DEFAULT_BATTERY_SPEC, selfDischargePerMonth: 0 };
+    const pv = [5, 0.1, 0, 0];
+    const load = [0, 0.1, 0.2, 0.2];
+    const result = calculateBatterySimulation(load, pv, 10, spec, 0, { timeStepHours: STEP_H });
+    // Step 1: PV 0.1 = household load 0.1, nothing left for the auxiliary load → battery.
+    // Steps 2 and 3: no PV → household first, then auxiliary, both from the battery.
+    expect(result.directPvToAuxiliaryKwh).toBeCloseTo(aux, 12); // step 0 only (load 0)
+    expect(result.batteryToAuxiliaryKwh).toBeCloseTo(3 * aux, 12);
+    expect(result.gridToAuxiliaryKwh).toBeCloseTo(0, 12);
+    expect(
+      result.directPvToAuxiliaryKwh + result.batteryToAuxiliaryKwh + result.gridToAuxiliaryKwh
+    ).toBeCloseTo(4 * aux, 12);
+  });
+
+  it("states the published standby values of Orth et al. 2023 consistently", () => {
+    const [discharged, charged] = ORTH_STANDBY_MEASUREMENTS;
+    expect([discharged.minW, discharged.maxW, discharged.meanW, discharged.medianW]).toEqual([
+      2, 71, 18, 12,
+    ]);
+    expect([charged.minW, charged.maxW, charged.meanW, charged.medianW]).toEqual([1, 45, 9, 5]);
+    for (const m of ORTH_STANDBY_MEASUREMENTS) {
+      expect(m.minW).toBeLessThanOrEqual(m.medianW);
+      expect(m.medianW).toBeLessThanOrEqual(m.maxW);
+      expect(m.minW).toBeLessThanOrEqual(m.meanW);
+      expect(m.meanW).toBeLessThanOrEqual(m.maxW);
+    }
+    // The model value lies inside both measured ranges but equals neither mean (section 08).
+    const p = auxiliaryModel().powerW;
+    for (const m of ORTH_STANDBY_MEASUREMENTS) {
+      expect(p).toBeGreaterThanOrEqual(m.minW);
+      expect(p).toBeLessThanOrEqual(m.maxW);
+      expect(p).not.toBe(m.meanW);
+    }
+  });
+});
+
+describe("self-discharge (section 09 and Abbildung 7)", () => {
+  it("derives r_m, h̄_m and the retention factors from the production constants", () => {
+    const m = selfDischargeModel();
+    expect(m.monthlyRate).toBe(0.01);
+    expect(m.hoursPerMonth).toBe(730);
+    expect(m.retentionPerHour).toBeCloseTo(Math.pow(0.99, 1 / 730), 15);
+    expect(m.retentionPerStep).toBeCloseTo(Math.pow(0.99, 0.25 / 730), 15);
+    // After 730 h without any flow exactly 99 % remain (multiplicative update).
+    expect(Math.pow(m.retentionPerHour, 730)).toBeCloseTo(0.99, 12);
+    expect(Math.pow(m.retentionPerStep, 2920)).toBeCloseTo(0.99, 12);
+  });
+
+  it("reproduces the table of the article (10 kWh)", () => {
+    const rows: [number, string][] = [
+      [0, "10,000"],
+      [1, "9,900"],
+      [6, "9,415"],
+      [12, "8,864"],
+      [24, "7,857"],
+    ];
+    for (const [months, text] of rows) {
+      expect(formatDeNumber(selfDischargeState(10, months).remainingKwh, 3)).toBe(text);
+    }
+    expect(formatDeNumber(selfDischargeState(10, 12).remainingShare * 100, 2)).toBe("88,64");
+    // Not a linear annual deduction of 12 %.
+    expect(selfDischargeState(10, 12).remainingKwh).toBeGreaterThan(10 * (1 - 12 * 0.01));
+  });
+
+  it("agrees with the frozen kernel for an isolated, fully charged storage", () => {
+    const spec: BatterySpec = {
+      ...DEFAULT_BATTERY_SPEC,
+      auxiliaryPowerW: 0,
+      // Power limits are not part of this check: one step must fill the storage.
+      maxChargePowerKw: 1000,
+    };
+    for (const capacity of [1, 10, 30]) {
+      const months = 24;
+      const steps = 1 + months * 2920;
+      const pv = zeros(steps);
+      pv[0] = 1000;
+      const result = calculateBatterySimulation(zeros(steps), pv, capacity, spec, 0, {
+        timeStepHours: STEP_H,
+      });
+      expect(result.socHourly[0]).toBe(1);
+      for (const m of [1, 6, 12, 24]) {
+        const kernelKwh = result.socHourly[m * 2920] * capacity;
+        const article = selfDischargeState(capacity, m).remainingKwh;
+        expect(Math.abs(kernelKwh - article)).toBeLessThan(1e-9);
+      }
+      // The loss is booked as self-discharge and the energy balance closes.
+      const e = selfDischargeState(capacity, months);
+      expect(result.totalSelfDischargeLossKwh).toBeCloseTo(e.lossKwh, 8);
+      expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(1e-9);
+    }
+  });
+
+  it("keeps the interaction ranges of Abbildung 7 inside the chart axes", () => {
+    expect(SELF_DISCHARGE_CHART.energyDefaultKwh).toBe(10);
+    expect(SELF_DISCHARGE_CHART.monthsDefault).toBe(12);
+    expect(SELF_DISCHARGE_CHART.monthsMax).toBeLessThanOrEqual(SELF_DISCHARGE_CHART.axisMonths);
+    const s = selfDischargeState(SELF_DISCHARGE_CHART.energyMaxKwh, SELF_DISCHARGE_CHART.monthsMax);
+    expect(s.remainingKwh + s.lossKwh).toBeCloseTo(SELF_DISCHARGE_CHART.energyMaxKwh, 12);
+    expect(selfDischargeRetention(0)).toBe(1);
+  });
+
+  it("does not self-discharge an empty storage", () => {
+    const result = calculateBatterySimulation(zeros(100), zeros(100), 10, {
+      ...DEFAULT_BATTERY_SPEC,
+      auxiliaryPowerW: 0,
+    }, 0, { timeStepHours: STEP_H });
+    expect(result.totalSelfDischargeLossKwh).toBe(0);
+  });
+});
+
+describe("reserve maintenance (section 10)", () => {
+  it("reproduces the isolated annual examples of the article", () => {
+    const rows: [number, string, string][] = [
+      [1.5, "0,19", "0,19"],
+      [2, "0,25", "0,25"],
+      [3, "0,37", "0,37"],
+    ];
+    for (const [r, expected] of rows.map(([r, , e]) => [r, e] as const)) {
+      expect(formatDeNumber(reserveMaintenanceExample(r).gridImportKwhPerYear, 2)).toBe(expected);
+    }
+    const two = reserveMaintenanceExample(2);
+    expect(two.stepLossKwh * 1000).toBeCloseTo(0.006884, 5); // Wh per step ≈ 0,007
+    expect(formatDeNumber(two.stepLossKwh * 1000, 3)).toBe("0,007");
+    expect(two.restoredStoredKwhPerYear).toBeCloseTo(0.2412, 3);
+  });
+
+  it("agrees with the frozen kernel: constant reserve, no PV, restored from the grid after every step", () => {
+    const spec: BatterySpec = { ...DEFAULT_BATTERY_SPEC, auxiliaryPowerW: 0 };
+    for (const reserve of [1.5, 2, 3]) {
+      const result = calculateBatterySimulation(
+        zeros(YEAR_STEPS),
+        zeros(YEAR_STEPS),
+        10,
+        spec,
+        reserve,
+        { timeStepHours: STEP_H }
+      );
+      const example = reserveMaintenanceExample(reserve);
+      expect(result.pvToReserveKwh).toBe(0);
+      expect(result.gridToReserveKwh).toBeCloseTo(example.gridImportKwhPerYear, 8);
+      expect(result.reserveRestoredStoredKwh).toBeCloseTo(example.restoredStoredKwhPerYear, 8);
+      expect(result.totalDischargedFromSocKwh).toBe(0);
+      expect(result.cyclesPerYear).toBe(0);
+      expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(1e-9);
+    }
+  });
+
+  it("follows the priority PV surplus → grid and shares one charge budget (formulas of section 10)", () => {
+    const spec: BatterySpec = { ...DEFAULT_BATTERY_SPEC, auxiliaryPowerW: 0 };
+    const { etaCh } = modelEfficiencies();
+    const f = selfDischargeModel().retentionPerStep;
+    const R = 2;
+    const C = 10;
+    const D = R * (1 - f); // deficit after self-discharge in the second step
+    const rawNeeded = D / etaCh;
+    // Step 0 only exists to let the kernel start at the reserve; step 1: PV covers half the deficit.
+    const pvHalf = rawNeeded / 2;
+    const r1 = calculateBatterySimulation([0, 0], [0, pvHalf], C, spec, R, { timeStepHours: STEP_H });
+    expect(r1.pvToReserveKwh).toBeCloseTo(pvHalf, 12);
+    // Step 0 also loses energy; the first step's deficit is covered from the grid.
+    const stepSum = r1.pvToReserveKwh + r1.gridToReserveKwh;
+    expect(stepSum).toBeGreaterThan(0);
+    // E_stored,Res = η_ch (E_PV,Res + E_Netz,Res) — the total restored energy.
+    expect(r1.reserveRestoredStoredKwh).toBeCloseTo(etaCh * stepSum, 12);
+    // The deficit is closed after the step.
+    expect(r1.reserveDeficitEndKwh).toBeLessThan(1e-9);
+  });
+
+  it("limits the restoration by the charging budget and carries a remaining deficit into the next step", () => {
+    const spec: BatterySpec = {
+      ...DEFAULT_BATTERY_SPEC,
+      auxiliaryPowerW: 0,
+      // Tiny charging power: the deficit cannot be closed within a step.
+      maxChargePowerKw: 1e-6,
+    };
+    const result = calculateBatterySimulation(zeros(3), zeros(3), 10, spec, 2, {
+      timeStepHours: STEP_H,
+    });
+    const budget = 1e-6 * STEP_H;
+    expect(result.gridToReserveKwh).toBeCloseTo(3 * budget, 15);
+    expect(result.reserveDeficitSteps).toBe(3);
+    expect(result.reserveDeficitEndKwh).toBeGreaterThan(0);
+    // No artificial SoC increase: stored energy equals reserve minus losses plus restored energy.
+    expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(1e-12);
+  });
+
+  it("never discharges below the reserve for the household or the auxiliary load", () => {
+    const result = calculateBatterySimulation(
+      new Array(1000).fill(0.5),
+      zeros(1000),
+      10,
+      DEFAULT_BATTERY_SPEC,
+      2,
+      { timeStepHours: STEP_H }
+    );
+    expect(result.batteryToHouseholdKwh).toBe(0);
+    expect(result.batteryToAuxiliaryKwh).toBe(0);
+    expect(result.cyclesPerYear).toBe(0);
   });
 });

@@ -884,8 +884,18 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "2022, S. 16–17",
+    links: {
+      pdf: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2022-Empfehlungen-zur-Auslegung-von-Solarstromspeichern.pdf",
+      relevantPage: {
+        url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2022-Empfehlungen-zur-Auslegung-von-Solarstromspeichern.pdf#page=2",
+        printPage: "17",
+        pdfPage: 2,
+        pageNote:
+          "Gedruckte Seite 17 ist Seite 2 im PDF-Viewer (das PDF enthält nur die gedruckten Seiten 16 und 17). Zusätzliche Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme.",
+      },
+    },
     addedAt: "2026-11-23",
-    updatedAt: "2026-12-26",
+    updatedAt: "2026-12-27",
   },
   {
     id: "orth-et-al-2023-efficiency-characterization-26-storage-systems",
@@ -894,7 +904,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     organization:
       "Orth, N.; Munzke, N.; Weniger, J.; Messner, C.; Schreier, R.; Mast, M.; Meissner, L.; Quaschning, V.",
     description:
-      "Journal of Energy Storage 65 (2023), Artikel 107299. Laboruntersuchung von 26 kommerziellen PV-Batteriesystemen (9 AC-gekoppelt, 17 DC-gekoppelt). Seite 1: gemessene nutzbare Energiemenge zwischen 5,8 und 16,7 kWh, in Einzelfällen mehr als 19 % unter der Datenblattangabe. Seiten 9–10 (Abb. 6): Batteriewirkungsgrad (DC-Entladung zu DC-Ladung) zwischen 87,9 % und 98,0 %, Mittelwert 96,0 %. Seite 14 (Abb. 12, Tabelle VI): mittlere Umwandlungswirkungsgrade je Pfad (unter anderem AC2BAT 94,9 %, BAT2AC 94,6 %) und Abhängigkeit der Wirkungsgrade von der Leistung. Die konstanten Teilwirkungsgrade von SPEICHERGRENZE (98 % und 99 %) sind eigene Modellparameter und wurden nicht als Mittelwerte aus dieser Untersuchung übernommen. Die Quelle dient als messtechnisches Vergleichsmaß und belegt das Modell nicht.",
+      "Journal of Energy Storage 65 (2023), Artikel 107299. Laboruntersuchung von 26 kommerziellen PV-Batteriesystemen (9 AC-gekoppelt, 17 DC-gekoppelt). Seite 1: gemessene nutzbare Energiemenge zwischen 5,8 und 16,7 kWh, in Einzelfällen mehr als 19 % unter der Datenblattangabe. Seiten 9–10 (Abb. 6): Batteriewirkungsgrad (DC-Entladung zu DC-Ladung) zwischen 87,9 % und 98,0 %, Mittelwert 96,0 %. Seite 14 (Abb. 12, Tabelle VI): mittlere Umwandlungswirkungsgrade je Pfad (unter anderem AC2BAT 94,9 %, BAT2AC 94,6 %) und Abhängigkeit der Wirkungsgrade von der Leistung. Seiten 17–18 (Kap. 2.6, Abb. 15 und 16): Leistungsaufnahme im Standby-Betrieb, getrennt nach vollständig entladenem Zustand (2 bis 71 W, Mittelwert 18 W, Median 12 W) und vollständig geladenem Zustand (1 bis 45 W, Mittelwert 9 W, Median 5 W) sowie nach AC- und DC-seitiger Aufnahme und Peripheriekomponenten. Die konstanten Teilwirkungsgrade von SPEICHERGRENZE (98 % und 99 %) und die konstante Hilfsleistung von 15 W sind eigene Modellparameter und wurden nicht als Mittelwerte aus dieser Untersuchung übernommen; 15 W ist kein gemessener Jahresmittelwert der Veröffentlichung. Die Quelle dient als messtechnisches Vergleichsmaß und belegt das Modell nicht.",
     url: "https://solar.htw-berlin.de/publikationen/efficiency-characterization-26-pv-storage-systems/",
     official: true,
     sourceType: "research",
@@ -945,6 +955,24 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
           pdfPage: 14,
           pageNote:
             "Abbildung 12 (mittlere Pfadwirkungsgrade und Leistungsabhängigkeit des BAT2AC-Wirkungsgrads) und Tabelle VI (Median und Mittelwert der Pfadwirkungsgrade). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-17-standby-kap-2-6",
+          label: "S. 17",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=17",
+          printPage: "17",
+          pdfPage: 17,
+          pageNote:
+            "Kapitel 2.6 (Leistungsaufnahme im Standby-Betrieb), Abbildung 15 und Kennwerte: entladener Zustand 2 bis 71 W (Mittelwert 18 W, Median 12 W), vollständig geladener Zustand 1 bis 45 W (Mittelwert 9 W, Median 5 W). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-18-standby-abb-16",
+          label: "S. 18",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf#page=18",
+          printPage: "18",
+          pdfPage: 18,
+          pageNote:
+            "Abbildung 16: Zusammensetzung der Standby-Leistungsaufnahme je System im vollständig entladenen (oben) und vollständig geladenen Zustand (unten), getrennt nach DC- und AC-Aufnahme des Systems und AC-Aufnahme des Sensors. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
         },
       ],
     },

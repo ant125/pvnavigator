@@ -2,7 +2,8 @@
  * Numbered bibliography of `/methodik/physikalisches-speichermodell`.
  *
  * Numbering follows the Technische Referenz (`REFERENZ_SOURCES`): [1] is the
- * PVGIS user manual, [2] is Weniger (2013). Publication titles come from that
+ * PVGIS user manual, [2] is Weniger (2013), [13] is Orth, Weniger and
+ * Meissner (2022) and [14] is Orth et al. (2023). Publication titles come from that
  * list; only the cited places, the use and the classification are specific to
  * this article. Official URLs and verified page links resolve from
  * `@pv-methodology/registry`.
@@ -33,6 +34,10 @@ export const SPEICHERMODELL_CITE_IDS = {
   orthUmwandlungspfade: "sm-orth-umwandlungspfade",
   orthTeillast: "sm-orth-teillast",
   wenigerSpeicherleistung: "sm-weniger-speicherleistung",
+  orthSystemverbrauch: "sm-orth-systemverbrauch",
+  orthStandbyMesswerte: "sm-orth-standby-messwerte",
+  orthStandbyAbbildung: "sm-orth-standby-abbildung",
+  orthReserveKontext: "sm-orth-reserve-kontext",
 } as const;
 
 function referenzEntry(number: number): ReferenzSource {
@@ -80,24 +85,40 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
     ],
   },
   {
+    number: 13,
+    registryId: referenzEntry(13).registryId,
+    bibliographic: {
+      heading: referenzEntry(13).bibliographic.heading,
+      lines: [
+        "Relevante Stelle in diesem Dokument: gedruckte Seite 17, im zweiseitigen PDF die PDF-Viewer-Seite 2. Dort wird die zusätzliche Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme beschrieben, die im Normalbetrieb nicht genutzt wird.",
+      ],
+      classification:
+        "Wissenschaftlicher Kontext. Die angebotenen Reservegrößen, der Algorithmus der automatischen Reservenerhaltung, das 250-Zyklen-Kriterium und die Planungsformel für die empfohlene Anfangskapazität sind eigene methodische Festlegungen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
+      usage:
+        "Wissenschaftlicher Kontext zur zusätzlichen Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme. Die Quelle liefert keine Herleitung der Reservegröße, des Ladealgorithmus zur Reservenerhaltung, des 250-Zyklen-Kriteriums oder der Planungsformel.",
+    },
+  },
+  {
     number: 14,
     registryId: referenzEntry(14).registryId,
     bibliographic: {
       heading: referenzEntry(14).bibliographic.heading,
       lines: [
-        "Relevante Stellen in diesem Dokument: Seite 1 (Untersuchungsumfang, gemessene nutzbare Energiemenge), Seiten 9–10 mit Abbildung 6 (Batteriewirkungsgrad) sowie Seite 14 mit Abbildung 12 und Tabelle VI (Umwandlungspfade, Leistungsabhängigkeit).",
-        "Die Veröffentlichung enthält Messdaten. Die Zahlen im Abschnitt „Einordnung anhand veröffentlichter Messdaten“ stammen daraus. Die Rechenbeispiele und die Abbildungen 3 bis 5 sind eigene Rechnungen beziehungsweise Darstellungen der Modellfunktionen, keine Messdaten.",
+        "Relevante Stellen in diesem Dokument: Seite 1 (Untersuchungsumfang, gemessene nutzbare Energiemenge), Seiten 9–10 mit Abbildung 6 (Batteriewirkungsgrad), Seite 14 mit Abbildung 12 und Tabelle VI (Umwandlungspfade, Leistungsabhängigkeit) sowie Seiten 17–18 mit Kapitel 2.6 sowie den Abbildungen 15 und 16 (Leistungsaufnahme im Standby-Betrieb).",
+        "Die Veröffentlichung enthält Messdaten. Die Zahlen in den Abschnitten „Einordnung anhand veröffentlichter Messdaten“ (Abschnitte 06 und 08) stammen daraus. Die Rechenbeispiele und die Abbildungen 3 bis 5 sind eigene Rechnungen beziehungsweise Darstellungen der Modellfunktionen, keine Messdaten. Abbildung 6 stellt die veröffentlichten Messwerte der Modellannahme gegenüber.",
       ],
       classification:
-        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade und die Leistungsgrenzen von SPEICHERGRENZE sind eigene Modellannahmen und werden nicht auf diese Quelle zurückgeführt.",
+        "Wissenschaftliche Grundlage / messtechnische Vergleichsdaten. Die konstanten Wirkungsgrade, die Leistungsgrenzen und die konstante Hilfsleistung von 15 W sind eigene Modellannahmen von SPEICHERGRENZE und werden nicht auf diese Quelle zurückgeführt.",
       usage:
-        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität sowie der Batterie- und Umwandlungswirkungsgrade. Die konstanten Wirkungsgrade von SPEICHERGRENZE sind eigene Modellparameter und wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen.",
+        "Wissenschaftliche Einordnung der nutzbaren Speicherkapazität, der Batterie- und Umwandlungswirkungsgrade sowie des Standby-Verbrauchs kommerzieller PV-Batteriesysteme (Abschnitt 08). Die konstanten Wirkungsgrade und die konstante Hilfsleistung von 15 W sind eigene Modellparameter. Sie wurden nicht als Messmittelwerte aus dieser Untersuchung übernommen. Die 15 W sind insbesondere kein gemessener Jahresmittelwert der Veröffentlichung.",
     },
     pageRefIds: [
       "s-1-nutzbare-kapazitaet",
       "s-9-batteriewirkungsgrad-abb-6",
       "s-10-batteriewirkungsgrad-text",
       "s-14-umwandlungspfade-abb-12-tab-vi",
+      "s-17-standby-kap-2-6",
+      "s-18-standby-abb-16",
     ],
   },
 ] as const;
@@ -162,5 +183,25 @@ export const SPEICHERMODELL_BACKLINKS: readonly MethodikBacklink[] = [
     sourceNumber: 2,
     citeId: SPEICHERMODELL_CITE_IDS.wenigerSpeicherleistung,
     label: "07 Unterschied zwischen Speicherkapazität und Speicherleistung",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthSystemverbrauch,
+    label: "08 Elektrischer Eigenbedarf des Speichersystems",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthStandbyMesswerte,
+    label: "08 Einordnung anhand veröffentlichter Messdaten",
+  },
+  {
+    sourceNumber: 14,
+    citeId: SPEICHERMODELL_CITE_IDS.orthStandbyAbbildung,
+    label: "08 Abbildung 6",
+  },
+  {
+    sourceNumber: 13,
+    citeId: SPEICHERMODELL_CITE_IDS.orthReserveKontext,
+    label: "10 Zweck einer zusätzlichen Notstromreserve",
   },
 ] as const;

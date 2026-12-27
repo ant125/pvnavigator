@@ -15,8 +15,8 @@ import {
 } from "./speichermodellSources";
 
 describe("speichermodellSources", () => {
-  it("keeps the numbering of the Technische Referenz ([1] PVGIS, [2] Weniger, [14] Orth et al.)", () => {
-    expect(SPEICHERMODELL_SOURCES.map((s) => s.number)).toEqual([1, 2, 14]);
+  it("keeps the numbering of the Technische Referenz ([1] PVGIS, [2] Weniger, [13] Orth 2022, [14] Orth et al. 2023)", () => {
+    expect(SPEICHERMODELL_SOURCES.map((s) => s.number)).toEqual([1, 2, 13, 14]);
     for (const source of SPEICHERMODELL_SOURCES) {
       const ref = REFERENZ_SOURCES.find((r) => r.number === source.number);
       expect(ref?.registryId).toBe(source.registryId);
@@ -26,7 +26,8 @@ describe("speichermodellSources", () => {
     expect(SPEICHERMODELL_SOURCES[1].registryId).toBe(
       "weniger-2013-dimensionierung-pv-speicher"
     );
-    expect(SPEICHERMODELL_SOURCES[2].registryId).toBe(
+    expect(SPEICHERMODELL_SOURCES[2].registryId).toBe("orth-2022-auslegung-solarstromspeicher");
+    expect(SPEICHERMODELL_SOURCES[3].registryId).toBe(
       "orth-et-al-2023-efficiency-characterization-26-storage-systems"
     );
   });
@@ -82,8 +83,8 @@ describe("speichermodellSources", () => {
     expect(links.some((l) => l.kind === "pdf")).toBe(true);
   });
 
-  it("links the four verified Orth et al. pages, the PDF, the DOI and the original", () => {
-    const orth = SPEICHERMODELL_SOURCES[2];
+  it("links the six verified Orth et al. pages, the PDF, the DOI and the original", () => {
+    const orth = SPEICHERMODELL_SOURCES[3];
     const links = resolveReferenzSourceLinks(orth.registryId, orth.pageRefIds);
     expect(links.map((l) => l.kind)).toEqual([
       "originalPublication",
@@ -92,11 +93,13 @@ describe("speichermodellSources", () => {
       "relevantPage",
       "relevantPage",
       "relevantPage",
+      "relevantPage",
+      "relevantPage",
       "doi",
     ]);
     expect(
       links.filter((l) => l.kind === "relevantPage").map((l) => new URL(l.url).hash)
-    ).toEqual(["#page=1", "#page=9", "#page=10", "#page=14"]);
+    ).toEqual(["#page=1", "#page=9", "#page=10", "#page=14", "#page=17", "#page=18"]);
     expect(links.find((l) => l.kind === "doi")?.url).toBe(
       "https://doi.org/10.1016/j.est.2023.107299"
     );
@@ -106,6 +109,31 @@ describe("speichermodellSources", () => {
     expect(links.find((l) => l.kind === "pdf")?.url).toBe(
       "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2023-Efficiency-characterization-of-26-residential-photovoltaic-battery-storage-systems.pdf"
     );
+  });
+
+  it("links Orth, Weniger and Meissner (2022) to the PDF; printed page 17 is PDF viewer page 2", () => {
+    const orth2022 = SPEICHERMODELL_SOURCES[2];
+    const links = resolveReferenzSourceLinks(orth2022.registryId, orth2022.pageRefIds);
+    expect(links.map((l) => l.kind)).toEqual(["originalPublication", "pdf", "relevantPage"]);
+    expect(links[0].url).toBe("https://solar.htw-berlin.de/publikationen/auslegung-von-solarstromspeichern/");
+    expect(links[1].url).toBe(
+      "https://solar.htw-berlin.de/wp-content/uploads/ORTH-2022-Empfehlungen-zur-Auslegung-von-Solarstromspeichern.pdf"
+    );
+    expect(new URL(links[2].url).hash).toBe("#page=2");
+    // the printed page stays visible next to the viewer page
+    expect(links[2].detail).toMatch(/Druckseite 17/);
+    expect(links[2].detail).toMatch(/PDF-Viewer-Seite 2/);
+    expect(orth2022.bibliographic.lines.join(" ")).toMatch(/gedruckte Seite 17/);
+  });
+
+  it("does not attribute reserve sizes, algorithm, 250-cycle criterion or C1 formula to Orth et al. (2022)", () => {
+    const orth2022 = SPEICHERMODELL_SOURCES[2];
+    const text = `${orth2022.bibliographic.classification} ${orth2022.bibliographic.usage}`;
+    for (const word of ["Reservegrößen", "Algorithmus", "250-Zyklen-Kriterium", "Planungsformel"]) {
+      expect(text, word).toContain(word);
+    }
+    expect(text).toMatch(/eigene methodische Festlegungen/);
+    expect(text).toMatch(/liefert keine Herleitung/);
   });
 
   it("throws for an unknown page reference instead of dropping it", () => {
@@ -131,7 +159,7 @@ describe("speichermodellSources", () => {
   });
 
   it("separates scientific basis from own model assumptions", () => {
-    const [pvgis, weniger, orth] = SPEICHERMODELL_SOURCES;
+    const [pvgis, weniger, , orth] = SPEICHERMODELL_SOURCES;
     expect(pvgis.bibliographic.classification).toMatch(/^Datengrundlage/);
     expect(weniger.bibliographic.classification).toMatch(/^Wissenschaftliche Grundlage/);
     expect(weniger.bibliographic.classification).toMatch(/eigene Modellannahmen/);
@@ -141,5 +169,8 @@ describe("speichermodellSources", () => {
     );
     expect(orth.bibliographic.classification).toMatch(/eigene Modellannahmen/);
     expect(orth.bibliographic.usage).toMatch(/nicht als Messmittelwerte/);
+    // the 15 W auxiliary power is an independent assumption, not a measured annual mean
+    expect(orth.bibliographic.classification).toMatch(/Hilfsleistung von 15 W/);
+    expect(orth.bibliographic.usage).toMatch(/kein gemessener Jahresmittelwert/);
   });
 });
