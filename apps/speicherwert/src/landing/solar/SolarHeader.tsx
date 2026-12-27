@@ -10,7 +10,6 @@ import { action, container, rail } from './styles'
 const headerLinks = [
   ['demo', 'Produktdemo'],
   ['ablauf', 'So funktioniert’s'],
-  ['methodik', 'Methodik'],
   ['angebote', 'Preise'],
   ['fragen', 'FAQ'],
 ]

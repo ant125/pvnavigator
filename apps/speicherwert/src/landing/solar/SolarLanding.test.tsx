@@ -53,6 +53,16 @@ describe("SolarLanding", () => {
     expect(html).not.toMatch(/href="https?:\/\/speicherwert\./);
   });
 
+  it("has no Methodik entry in the header (desktop and mobile); the Methodik stays in its section and the footer", () => {
+    const html = render();
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).not.toContain("#methodik");
+    expect(text(header)).not.toContain("Methodik");
+    expect(["#demo", "#ablauf", "#angebote", "#fragen"].every((href) => header.includes(`href="${href}"`))).toBe(true);
+    expect(html).toContain('id="methodik"');
+    expect(html).toContain(`href="${getMethodikUrl()}"`);
+  });
+
   it("uses the shared Hub and Methodik links in the footer, in the shared order", () => {
     const html = render();
     const footer = html.slice(html.indexOf("<footer"));
