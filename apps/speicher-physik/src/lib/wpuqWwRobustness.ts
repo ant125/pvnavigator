@@ -14,10 +14,11 @@ import {
   type SimulateMultiYearSpeicherGrenzParams,
 } from "@/lib/multiYearSimulation";
 import {
-  kpisAtTechnicalSize,
   mapPool,
-  robustnessMetricsAtEnergyCapacity,
+  simulateRobustnessProfile,
+  type RobustnessKernelRun,
 } from "@/lib/robustnessSimHelpers";
+import type { ReserveSizingTreatment } from "@/lib/speicherRecommendation";
 import {
   loadWpuqWwRobustnessCohort,
   WPUQ_WW_ROBUSTNESS_SIZE,
@@ -99,6 +100,12 @@ export type RunWpuqWasserWasserRobustnessParams = {
   years?: readonly number[];
   batterySizes?: readonly number[];
   backupReserveKwh?: number;
+  /**
+   * Sizing rule of the main calculation. Default `reserve-additive` (C1):
+   * technical limit without reserve, energies of the battery with reserve.
+   * Continuations opened before C1 pass `reserve-in-sweep`.
+   */
+  reserveTreatment?: ReserveSizingTreatment;
   /** Called after each finished WW profile kernel. Does not change results. */
   onProfileComplete?: (
     completed: number,
@@ -217,7 +224,7 @@ export async function simulateWpuqWasserWasserRobustness(
         }
       }
 
-      const kernel = await simulateMultiYearSpeicherGrenz({
+      const run: RobustnessKernelRun = (options) => simulateMultiYearSpeicherGrenz({
         getLoadForYear: dispatchEvSurplus
           ? (year) => surplusLoadByYear[year]
           : (year) => {
@@ -240,17 +247,20 @@ export async function simulateWpuqWasserWasserRobustness(
         latitude: 0,
         longitude: 0,
         years,
-        batterySizes: params.batterySizes,
-        backupReserveKwh: params.backupReserveKwh,
+        batterySizes: options.batterySizes,
+        backupReserveKwh: options.backupReserveKwh,
         includeHourly: false,
         timeStepHours: TIME_STEP_HOURS_15,
         weatherDatabase: DEFAULT_WEATHER_DATABASE,
       });
 
-      const metrics =
-        params.energyCapacityKwh != null
-          ? robustnessMetricsAtEnergyCapacity(kernel, params.energyCapacityKwh)
-          : kpisAtTechnicalSize(kernel);
+      const metrics = await simulateRobustnessProfile({
+        run,
+        batterySizes: params.batterySizes,
+        backupReserveKwh: params.backupReserveKwh,
+        reserveTreatment: params.reserveTreatment ?? "reserve-additive",
+        energyCapacityKwh: params.energyCapacityKwh,
+      });
       const kpis: WwRobustnessProfileKpis = {
         profileId: entry.profileId,
         houseId: entry.houseId,

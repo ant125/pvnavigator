@@ -57,8 +57,8 @@ describe("frozen DEFAULT_BATTERY_SPEC production model 1.0.0", () => {
 });
 
 describe("BATTERY_MODEL_VERSION", () => {
-  it("is the single canonical 1.2.0 literal and is returned by DEFAULT simulations", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.2.0");
+  it("is the single canonical 1.3.0 literal and is returned by DEFAULT simulations", () => {
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
     const result = calculateBatterySimulation(
       constantProfile(0),
       constantProfile(0),
@@ -67,7 +67,7 @@ describe("BATTERY_MODEL_VERSION", () => {
       0
     );
     expect(result.batteryModelVersion).toBe(BATTERY_MODEL_VERSION);
-    expect(result.batteryModelVersion).toBe("1.2.0");
+    expect(result.batteryModelVersion).toBe("1.3.0");
   });
 });
 
@@ -198,7 +198,7 @@ describe("backup reserve SoC initialization and energy balance", () => {
     expect(result.socEndKwh).toBeCloseTo(2, 9);
   });
 
-  it("4. no free clamp energy: self-discharge may decline below reserve without ledger charge", () => {
+  it("4. self-discharge below the reserve is restored from the grid, never by clamping SoC upwards", () => {
     const load = constantProfile(0);
     const pv = constantProfile(0);
     const result = calculateBatterySimulation(
@@ -213,8 +213,15 @@ describe("backup reserve SoC initialization and energy balance", () => {
       2
     );
     expect(result.socStartKwh).toBe(2);
-    expect(result.socEndKwh).toBeLessThan(2);
+    expect(result.socEndKwh).toBeCloseTo(2, 9);
     expect(result.totalSelfDischargeLossKwh).toBeGreaterThan(0);
+    // The energy comes in through the charge path: ledger closes, grid pays.
+    expect(result.reserveRestoredStoredKwh).toBeCloseTo(
+      result.totalSelfDischargeLossKwh,
+      9
+    );
+    expect(result.gridToReserveKwh).toBeGreaterThan(result.reserveRestoredStoredKwh);
+    expect(result.pvToReserveKwh).toBe(0);
     expect(result.totalChargedKwh).toBe(0);
     expect(result.gridToHouseholdKwh).toBe(0);
     expect(result.gridToAuxiliaryKwh).toBe(0);
@@ -224,11 +231,7 @@ describe("backup reserve SoC initialization and energy balance", () => {
     expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(
       ENERGY_BALANCE_TOL_KWH
     );
-    // End SoC ≈ start − self-discharge loss (no free replenishment).
-    expect(result.socEndKwh).toBeCloseTo(
-      result.socStartKwh - result.totalSelfDischargeLossKwh,
-      9
-    );
+    expect(result.reserveDeficitEndKwh).toBe(0);
   });
 
   it("5. PV may restore usable headroom above the reserve", () => {

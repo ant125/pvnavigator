@@ -5,6 +5,7 @@ import {
   linearUsableCapacityFraction,
 } from "@energy-simulation/core";
 import { PRICE_GROWTH_SCENARIOS_V1, benefitHorizonTotals } from "@energy-economics/core";
+import { modelVersionHasReserveMaintenance } from "@pv-core/calculations";
 import type { PricedJob } from "@speicherwert/store";
 
 import {
@@ -177,6 +178,7 @@ export function buildJobReport(
       },
       loadProfile,
       batteryModelVersion: ledger.batteryModelVersion,
+      reserveMaintenance: modelVersionHasReserveMaintenance(ledger.batteryModelVersion),
       capacityCurveId: ledger.capacityCurveId,
     },
     inputs: {

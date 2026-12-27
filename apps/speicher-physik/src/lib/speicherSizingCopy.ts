@@ -11,23 +11,147 @@ import {
   REPORT_SIZING_SOURCE_IDS,
   REPORT_WPUQ_SOURCE_ID,
 } from "@/lib/reportMethodologySources";
-import type { SizingMethodology } from "@/lib/speicherRecommendation";
+import {
+  PLANNING_REMAINING_CAPACITY_FRACTION,
+  SIMULATED_BATTERY_MAX_KWH,
+  SIMULATED_BATTERY_MIN_KWH,
+} from "@/lib/speicherRecommendation";
+import type {
+  ReserveSizingTreatment,
+  SizingMethodology,
+} from "@/lib/speicherRecommendation";
 
 const CYCLES = REPORT_SIZING_SOURCE_IDS.cycles;
 const DEFINITION = REPORT_SIZING_SOURCE_IDS.definition;
 const WARRANTY = REPORT_SIZING_SOURCE_IDS.warranty;
 const FIELD = REPORT_SIZING_SOURCE_IDS.field;
 
-export function technicalBoundaryCaption(methodology: SizingMethodology): string {
-  return methodology === "dc-full-cycles"
-    ? `Größte untersuchte nutzbare Kapazität mit mindestens 250 äquivalenten DC-Vollzyklen pro Jahr ${cite([CYCLES, DEFINITION])}.`
-    : "Nutzbare Kapazität heute.";
+/**
+ * Backup reserve of a displayed report and how it entered the sizing.
+ * Null or 0 kWh: no reserve, the copy is the one without reserve.
+ */
+export type ReserveCopyContext = {
+  reserveKwh: number;
+  treatment: ReserveSizingTreatment;
+} | null;
+
+/** C1 copy applies only with a reserve and the additive rule. */
+export function isAdditiveReserve(
+  reserve: ReserveCopyContext | undefined
+): reserve is { reserveKwh: number; treatment: "reserve-additive" } {
+  return (
+    reserve != null &&
+    reserve.reserveKwh > 0 &&
+    reserve.treatment === "reserve-additive"
+  );
 }
 
-export function planningCapacityCaption(methodology: SizingMethodology): string {
-  return methodology === "dc-full-cycles"
-    ? `Nutzbare Kapazität beim Kauf. Planungsannahme: 80 % nach 10 Jahren ${cite([WARRANTY, FIELD])}.`
-    : "Für die Kaufplanung bei angenommenen 75 % Restkapazität";
+/** Up to two decimals, without trailing zeros (8 kWh, 8,4 kWh, 8,25 kWh). */
+export function formatCapacityKwh(valueKwh: number): string {
+  const digits = Number.isInteger(valueKwh)
+    ? 0
+    : Math.abs(valueKwh * 10 - Math.round(valueKwh * 10)) < 1e-9
+      ? 1
+      : 2;
+  return formatQuantityWithUnit(valueKwh, "kWh", digits);
+}
+
+export function technicalBoundaryCaption(
+  methodology: SizingMethodology,
+  reserve?: ReserveCopyContext
+): string {
+  if (methodology !== "dc-full-cycles") return "Nutzbare Kapazität heute.";
+  return isAdditiveReserve(reserve)
+    ? `Größte untersuchte nutzbare Kapazität mit mindestens 250 äquivalenten DC-Vollzyklen pro Jahr ${cite([CYCLES, DEFINITION])}, ohne Notstromreserve bestimmt.`
+    : `Größte untersuchte nutzbare Kapazität mit mindestens 250 äquivalenten DC-Vollzyklen pro Jahr ${cite([CYCLES, DEFINITION])}.`;
+}
+
+export function planningCapacityCaption(
+  methodology: SizingMethodology,
+  reserve?: ReserveCopyContext
+): string {
+  if (methodology !== "dc-full-cycles") {
+    return "Für die Kaufplanung bei angenommenen 75 % Restkapazität";
+  }
+  return isAdditiveReserve(reserve)
+    ? `Nutzbare Kapazität beim Kauf, einschließlich ${formatCapacityKwh(reserve.reserveKwh)} Notstromreserve. Planungsannahme: 80 % nach 10 Jahren ${cite([WARRANTY, FIELD])}.`
+    : `Nutzbare Kapazität beim Kauf. Planungsannahme: 80 % nach 10 Jahren ${cite([WARRANTY, FIELD])}.`;
+}
+
+/** Third result value under C1: the selected reserve as its own capacity. */
+export const RESERVE_RESULT_TITLE = "Zusätzliche Notstromreserve";
+
+export function reserveResultCaption(): string {
+  return "Zusätzlicher Kapazitätsbedarf, nicht für die tägliche Eigenverbrauchsoptimierung vorgesehen.";
+}
+
+/** Owner-approved wording (2026-12-26). */
+export function dcReserveSizingParagraph(
+  technicalKwh: number,
+  reserveKwh: number,
+  requiredKwh: number
+): string {
+  return `Die Notstromreserve ist ein zusätzlicher Kapazitätsbedarf, der nicht zur täglichen Eigenverbrauchsoptimierung vorgesehen ist. Die technische Speichergrenze wird deshalb unabhängig von der gewählten Notstromreserve bestimmt. Nach 10 Jahren sollen ${formatCapacityKwh(technicalKwh)} + ${formatCapacityKwh(reserveKwh)} = ${formatCapacityKwh(requiredKwh)} nutzbare Kapazität verbleiben. Diese Aufteilung ist die Planungsmethodik von SPEICHERGRENZE.`;
+}
+
+/**
+ * Owner-approved wording (2026-12-26). With reserve maintenance (battery
+ * model ≥ 1.3.0) the closing sentence is the owner's wording for that model.
+ */
+export function dcReserveAvailabilityNote(reserveMaintenance = false): string {
+  const availability =
+    "Die tatsächlich verfügbare Notstromenergie hängt unter anderem vom Ladezustand und von den Eigenschaften des Speichersystems ab.";
+  return reserveMaintenance
+    ? `${availability} Die Simulation setzt eine entsprechende Ladefunktion voraus. Die tatsächliche Notstromfähigkeit des Speichersystems wird nicht geprüft.`
+    : `${availability} Eine Notstrom- oder Ersatzstromfunktion wird in dieser Simulation nicht geprüft.`;
+}
+
+/**
+ * Owner wording (2026-12-26) for battery model 1.3.0, paragraphs 1–3; the
+ * fourth paragraph closes {@link dcReserveAvailabilityNote}.
+ */
+export const RESERVE_MAINTENANCE_EXPLANATION =
+  "Die gewählte Notstromreserve steht für die reguläre Eigenverbrauchsoptimierung nicht zur Verfügung. " +
+  "Im Modell werden Selbstentladungsverluste der Reserve automatisch ausgeglichen – vorrangig durch PV-Überschüsse, bei Bedarf durch Netzstrom. " +
+  "Der hierfür erforderliche Netzstrom wird separat bilanziert und bei der wirtschaftlichen Bewertung berücksichtigt.";
+
+export const PV_CHARGE_HELP = "PV-Überschuss vor den modellierten Ladeverlusten.";
+export const PV_CHARGE_HELP_WITH_RESERVE =
+  "PV-Überschuss vor den modellierten Ladeverlusten, inkl. Reservenerhaltung.";
+
+export const RESERVE_GRID_IMPORT_LABEL = "Netzbezug Reservenerhaltung";
+export const RESERVE_GRID_IMPORT_HELP =
+  "Netzstrom, der Selbstentladungsverluste der Notstromreserve ausgleicht, soweit kein PV-Überschuss verfügbar ist. Separat bilanziert; nicht im Haushaltsverbrauch, Eigenverbrauch oder Autarkiegrad enthalten.";
+export const METER_GRID_IMPORT_LABEL = "Netzbezug gesamt";
+export const METER_GRID_IMPORT_HELP =
+  "Gesamter modellierter Netzbezug: Haushalt, Netzanteil des Systemverbrauchs und Reservenerhaltung, jeweils einmal gezählt.";
+/** Total meter import of a model ≥ 1.3.0 report without reserve. */
+export const METER_GRID_IMPORT_HELP_NO_RESERVE =
+  "Haushalt und Netzanteil des Systemverbrauchs, jeweils einmal gezählt.";
+/**
+ * Compact PDF line under the total: names the reserve-maintenance share (also
+ * shown as its own row in the web report) so the PDF needs one row, not two.
+ */
+export function meterGridImportPdfHelp(reserveGridImportFormatted: string): string {
+  return `Haushalt, Systemverbrauch und Reservenerhaltung (${reserveGridImportFormatted}).`;
+}
+
+/**
+ * Replaces the former claim that a reserve reduces Eigenverbrauch and
+ * Autarkie only slightly; the size of the effect depends on the battery.
+ */
+export function reserveSimulationNote(
+  reserveKwh: number,
+  treatment: ReserveSizingTreatment,
+  /** Battery model ≥ 1.3.0 (`modelVersionHasReserveMaintenance`); stored older reports keep their text. */
+  reserveMaintenance = false
+): string {
+  const simulated = reserveMaintenance
+    ? `Jede untersuchte Speichergröße ist mit der festen Notstromreserve von ${formatCapacityKwh(reserveKwh)} simuliert. ${RESERVE_MAINTENANCE_EXPLANATION} Eigenverbrauch, Autarkie, Netzbezug des Haushalts und Einspeisung gelten für den Speicher mit Notstromreserve.`
+    : `Jede untersuchte Speichergröße ist mit der festen Notstromreserve von ${formatCapacityKwh(reserveKwh)} simuliert. Dieser Teil des Speichers wird im Alltag nicht entladen. Eigenverbrauch, Autarkie, Netzbezug und Einspeisung gelten für den Speicher mit Notstromreserve.`;
+  return treatment === "reserve-additive"
+    ? simulated
+    : `${simulated} Diese gespeicherte Berechnung verwendet die frühere Regel: Die technische Speichergrenze wurde mit der Notstromreserve in jeder untersuchten Speichergröße bestimmt.`;
 }
 
 export function dcTechnicalLead(technicalKwh: number): string {
@@ -42,11 +166,32 @@ export function dcAgeingParagraph(): string {
   return `Die empfohlene Anfangskapazität berücksichtigt eine planerische Restkapazität von 80 % nach zehn Jahren ${cite([WARRANTY, FIELD])}. Beide Werte sind nutzbare Kapazitäten. Das ist eine Planungsannahme, keine individuelle Degradationsprognose und keine Herstellergarantie.`;
 }
 
+/**
+ * Two stages, so no rounding brackets are needed (the PDF fonts have none):
+ * the exact quotient, then the rounding to full kWh.
+ * `additiveReserveKwh` > 0 only under C1; the reserve enters before the
+ * division and only the final value is rounded.
+ */
 export function dcPlanningFormula(
   technicalKwh: number,
-  planningKwh: number
-): string {
-  return `Empfohlene Anfangskapazität = ⌈ ${formatQuantityWithUnit(technicalKwh, "kWh")} / 0,80 ⌉ = ${formatQuantityWithUnit(planningKwh, "kWh")}`;
+  planningKwh: number,
+  additiveReserveKwh = 0
+): { expression: string; rounding: string } {
+  const required = technicalKwh + Math.max(0, additiveReserveKwh);
+  const exact = required / PLANNING_REMAINING_CAPACITY_FRACTION;
+  // Up to three decimals so the shown quotient never reads as an integer
+  // when the stored size was rounded up from it.
+  const digits = [0, 1, 2].find(
+    (d) => Math.abs(exact - Number(exact.toFixed(d))) < 1e-9,
+  ) ?? 3;
+  const numerator =
+    additiveReserveKwh > 0
+      ? `(${formatQuantityWithUnit(technicalKwh, "kWh")} + ${formatCapacityKwh(additiveReserveKwh)})`
+      : formatQuantityWithUnit(technicalKwh, "kWh");
+  return {
+    expression: `${numerator} / 0,80 = ${formatQuantityWithUnit(exact, "kWh", digits)}`,
+    rounding: `Auf volle kWh aufgerundet: ${formatQuantityWithUnit(planningKwh, "kWh")}`,
+  };
 }
 
 export function dcRemainingCapacitySentence(
@@ -56,15 +201,31 @@ export function dcRemainingCapacitySentence(
   return `Nach 10 Jahren verbleiben 80 % von ${formatQuantityWithUnit(planningKwh, "kWh")}, also ${formatQuantityDe(remainingKwh, 1)} kWh nutzbare Kapazität.`;
 }
 
-export function dcEnergyBasisSentence(
-  planningKwh: number,
-  technicalKwh: number
-): string {
-  return `Eigenverbrauch, Netzbezug, Autarkie, Ladung und Entladung sind das Mittel der 15 Wetterjahre bei der empfohlenen Anfangskapazität von ${formatQuantityWithUnit(planningKwh, "kWh")}. Das ist der neue Speicher. Die Wetterjahre sind kein Alterungsverlauf. Die technische Speichergrenze von ${formatQuantityWithUnit(technicalKwh, "kWh")} bleibt das Auslastungsergebnis.`;
+/** C1: split of the planning remainder into reserve and daily operation. */
+export function dcReserveRemainingSentence(args: {
+  planningKwh: number;
+  remainingKwh: number;
+  reserveKwh: number;
+  operatingKwh: number;
+  technicalKwh: number;
+}): string {
+  return `Nach 10 Jahren verbleiben 80 % von ${formatQuantityWithUnit(args.planningKwh, "kWh")}, also ${formatCapacityKwh(args.remainingKwh)} nutzbare Kapazität: ${formatCapacityKwh(args.reserveKwh)} Notstromreserve und ${formatCapacityKwh(args.operatingKwh)} für den täglichen Betrieb. Das ist mindestens die technische Speichergrenze von ${formatQuantityWithUnit(args.technicalKwh, "kWh")}.`;
 }
 
-export function dcEnergyUnavailableSentence(planningKwh: number): string {
-  return `Die empfohlene Anfangskapazität von ${formatQuantityWithUnit(planningKwh, "kWh")} liegt außerhalb der simulierten Kapazitäten. Die Energiekennzahlen werden nicht durch eine andere Größe ersetzt.`;
+export function dcEnergyBasisSentence(
+  planningKwh: number,
+  technicalKwh: number,
+  reserveKwh = 0
+): string {
+  const capacity =
+    reserveKwh > 0
+      ? `${formatQuantityWithUnit(planningKwh, "kWh")} mit ${formatCapacityKwh(reserveKwh)} Notstromreserve`
+      : formatQuantityWithUnit(planningKwh, "kWh");
+  return `Eigenverbrauch, Netzbezug, Autarkie, Ladung und Entladung sind das Mittel der 15 Wetterjahre bei der empfohlenen Anfangskapazität von ${capacity}. Das ist der neue Speicher. Die Wetterjahre sind kein Alterungsverlauf. Die technische Speichergrenze von ${formatQuantityWithUnit(technicalKwh, "kWh")} bleibt das Auslastungsergebnis.`;
+}
+
+export function dcEnergyUnavailableSentence(): string {
+  return `Die empfohlene Anfangskapazität liegt außerhalb des simulierten Kapazitätsbereichs von ${SIMULATED_BATTERY_MIN_KWH} bis ${SIMULATED_BATTERY_MAX_KWH} kWh. Für diese Speichergröße stehen daher keine Simulationsergebnisse zur Verfügung.`;
 }
 
 export function dcReportedEnergySentence(
@@ -72,13 +233,14 @@ export function dcReportedEnergySentence(
   planningKwh: number,
   energyAvailable: boolean,
   incomplete = false,
+  reserveKwh = 0,
 ): string {
   if (!(technicalKwh > 0)) {
     return incomplete ? dcIncompleteSentence() : dcNoneSentence();
   }
   return energyAvailable
-    ? dcEnergyBasisSentence(planningKwh, technicalKwh)
-    : dcEnergyUnavailableSentence(planningKwh);
+    ? dcEnergyBasisSentence(planningKwh, technicalKwh, reserveKwh)
+    : dcEnergyUnavailableSentence();
 }
 
 export function dcNoneSentence(): string {
@@ -214,8 +376,10 @@ export function dcLargestInvestigatedSentence(technicalKwh: number): string {
   return `${formatQuantityWithUnit(technicalKwh, "kWh")} ist die größte untersuchte Kapazität und erfüllt das Kriterium noch. Darüber wurde nicht simuliert.`;
 }
 
-export function dcOverviewNote(planningKwh: number): string {
-  return `Eigenverbrauch und Autarkie sind das 15-Jahres-Mittel bei der empfohlenen Anfangskapazität von ${formatQuantityWithUnit(planningKwh, "kWh")}.`;
+export function dcOverviewNote(planningKwh: number, reserveKwh = 0): string {
+  return reserveKwh > 0
+    ? `Eigenverbrauch und Autarkie sind das 15-Jahres-Mittel bei der empfohlenen Anfangskapazität von ${formatQuantityWithUnit(planningKwh, "kWh")} mit ${formatCapacityKwh(reserveKwh)} Notstromreserve.`
+    : `Eigenverbrauch und Autarkie sind das 15-Jahres-Mittel bei der empfohlenen Anfangskapazität von ${formatQuantityWithUnit(planningKwh, "kWh")}.`;
 }
 
 export function dcDayCapacityLabel(): string {

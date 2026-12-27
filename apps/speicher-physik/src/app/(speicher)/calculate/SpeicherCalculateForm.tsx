@@ -55,13 +55,14 @@ import {
   unitFieldControlClassName,
 } from "./formStyles";
 
+// No option is marked as recommended: no registered source supports a
+// specific reserve size.
 const BACKUP_RESERVE_RADIO_OPTIONS: ReadonlyArray<{
   kwh: number;
   label: string;
-  recommended?: boolean;
 }> = [
   { kwh: 1.5, label: "1.5 kWh" },
-  { kwh: 2.0, label: "2.0 kWh", recommended: true },
+  { kwh: 2.0, label: "2.0 kWh" },
   { kwh: 3.0, label: "3.0 kWh" },
 ];
 
@@ -925,11 +926,6 @@ export function SpeicherCalculateForm({
                       />
                       <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0">
                         <span className="font-mono tabular-nums">{opt.label}</span>
-                        {opt.recommended && (
-                          <span className="text-xs font-normal text-accent-text">
-                            (empfohlen)
-                          </span>
-                        )}
                       </span>
                     </label>
                   ))}
@@ -937,10 +933,16 @@ export function SpeicherCalculateForm({
               </div>
             )}
             <p className={FORM_HELP}>
-              Ein Teil des Speichers wird für Notfälle reserviert und im Alltag
-              nicht genutzt.
+              Die Notstromreserve ist ein zusätzlicher Kapazitätsbedarf, der
+              nicht zur täglichen Eigenverbrauchsoptimierung vorgesehen ist. Die
+              technische Speichergrenze wird deshalb unabhängig von der
+              gewählten Notstromreserve bestimmt; die empfohlene
+              Anfangskapazität enthält die Reserve zusätzlich.
               <br />
-              Dies reduziert leicht Eigenverbrauch und Autarkie.
+              Die tatsächlich verfügbare Notstromenergie hängt unter anderem vom
+              Ladezustand und von den Eigenschaften des Speichersystems ab. Eine
+              Notstrom- oder Ersatzstromfunktion wird in dieser Simulation nicht
+              geprüft.
             </p>
           </div>
         </FormSection>

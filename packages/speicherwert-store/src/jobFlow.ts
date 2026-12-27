@@ -192,6 +192,24 @@ export type CreateJobResult =
 export const RECALCULATION_REQUIRED_MESSAGE =
   "Für diese Berechnung ist eine neue SPEICHERGRENZE-Berechnung nötig, bevor der Speicherwert berechnet werden kann.";
 
+/**
+ * Source saved with an older battery model (since 1.3.0: automatic
+ * backup-reserve maintenance). Names the cause and the route; the old report
+ * is never recalculated or overwritten.
+ */
+export const RECALCULATION_REQUIRED_BATTERY_MODEL_MESSAGE =
+  "Diese SPEICHERGRENZE-Berechnung wurde mit einem älteren Batteriemodell erstellt. SPEICHERWERT verwendet " +
+  "nur Berechnungen mit dem aktuellen Batteriemodell. Öffnen Sie den Bericht in SPEICHERGRENZE, wählen Sie " +
+  "„Eingaben bearbeiten“ und starten Sie die Berechnung neu; Ihre Eingaben werden übernommen und das " +
+  "Ergebnis wird als neue Berechnung gespeichert. Der bisherige Bericht bleibt unverändert.";
+
+/** German customer-facing text for a recalculation reason. */
+export function recalculationRequiredMessage(reason: RecalculationRequiredReason): string {
+  return reason === "battery-model-version"
+    ? RECALCULATION_REQUIRED_BATTERY_MODEL_MESSAGE
+    : RECALCULATION_REQUIRED_MESSAGE;
+}
+
 const DB_RECALCULATION_REASON: Record<string, RecalculationRequiredReason> = {
   PVN_SPEICHERWERT_SOURCE_SCHEMA: "result-schema-version",
   PVN_SPEICHERWERT_SOURCE_BATTERY_MODEL: "battery-model-version",
@@ -322,7 +340,7 @@ export async function createSpeicherwertJob(
   const recalculation = (reason: RecalculationRequiredReason): CreateJobResult => ({
     status: "recalculation-required",
     reason,
-    message: RECALCULATION_REQUIRED_MESSAGE,
+    message: recalculationRequiredMessage(reason),
   });
   const provenance = await checkSourceProvenance(ctx.writer, source.id);
   const provenanceReason = provenanceRecalculationReason(provenance.status);

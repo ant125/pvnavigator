@@ -18,7 +18,7 @@ import type {
   HouseholdCalculationPayload,
 } from "@/app/(speicher)/calculate/runHouseholdCalculation";
 import { commuterEvInput } from "@/test/evFixtures";
-import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
+import { BATTERY_MODEL_VERSION, STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import { calculateSpeicherResult } from "./calculateSpeicherResult";
 import {
   calculationAddress,
@@ -210,7 +210,7 @@ describe("zero_storage_baseline_version through the local Supabase API", () => {
     const row = await load(ids.marked);
     const snapshot = row.result_snapshot as Record<string, unknown>;
     expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V2);
-    expect(row.battery_model_version).toBe("1.2.0");
+    expect(row.battery_model_version).toBe(BATTERY_MODEL_VERSION);
 
     const parsed = parseHistoricalSpeicherReport(row);
     expect(parsed.status).toBe("ok");

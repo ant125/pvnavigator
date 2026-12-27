@@ -53,7 +53,7 @@ begin
     input_schema_version, result_schema_version, battery_model_version
   )
   select id, owner, 'speicher_grenze', 'Quellenprüfung', v_input, v_snap,
-         'speicher-grenze-input/v1', 'speicher-grenze-result/v3', '1.2.0'
+         'speicher-grenze-input/v1', 'speicher-grenze-result/v3', '1.3.0'
     from (values (c_valid, v_a), (c_no_pv, v_a), (c_missing, v_a), (c_edited, v_a), (c_foreign, v_b)) as t(id, owner);
   insert into private.calculation_pv_weather (
     calculation_id, format_version, payload, sha256, uncompressed_bytes, compressed_bytes

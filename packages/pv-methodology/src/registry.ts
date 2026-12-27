@@ -623,6 +623,20 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     updatedAt: "2026-12-13",
   },
   {
+    id: "speichergrenze-backup-reserve-additive-v1",
+    category: "battery_simulation",
+    title: "SPEICHERGRENZE: Notstromreserve als zusätzlicher Kapazitätsbedarf",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Planungsmethodik von SPEICHERGRENZE (Sizing-Regel dc-full-cycles-reserve-additive-v1, eingeführt 2026-12). Die technische Speichergrenze C_tech wird mit dem unveränderten 250-DC-Vollzyklen-Kriterium auf einer Kapazitätsreihe ohne Notstromreserve bestimmt. Die gewählte Notstromreserve R ist ein zusätzlicher Kapazitätsbedarf: Nach 10 Jahren sollen C_tech + R nutzbare Kilowattstunden verbleiben, die empfohlene Anfangskapazität ist ⌈(C_tech + R) / 0,8⌉. Nur dieser Endwert wird gerundet. Eigenverbrauch, Autarkie, Netzbezug und Einspeisung werden für den Speicher mit fester Reserve R simuliert. Erreicht keine Kapazität 250 DC-Vollzyklen, gibt es auch mit Reserve keine Empfehlung. Die DC-Vollzyklen beziehen sich weiterhin auf die gesamte nutzbare Kapazität. Orth, Weniger und Meissner (2022) beschreiben die Unterscheidung zwischen Betriebs- und zusätzlicher Reservekapazität ersatzstromfähiger Systeme; Reservegröße, 250-Zyklen-Kriterium und diese Formel stammen nicht aus dieser Quelle.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "v1",
+    addedAt: "2026-12-26",
+    updatedAt: "2026-12-26",
+  },
+  {
     id: "speicherwert-weather-years-equal-weight-v1",
     category: "battery_simulation",
     title: "Finanzieller Speichernutzen: gleich gewichteter Mittelwert über 15 Wetterjahre",
@@ -809,13 +823,13 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "Empfehlungen zur Auslegung von Solarstromspeichern",
     organization: "Orth, N.; Weniger, J.; Meissner, L.",
     description:
-      "Sonnenenergie 02/2022, Seiten 16–17. Veröffentlichte Obergrenze der nutzbaren Speicherkapazität: das Minimum aus 1,5 kWh je kW PV-Leistung und 1,5 kWh je 1.000 kWh/a Stromverbrauch, sofern die PV-Leistung mindestens 0,5 kW je 1.000 kWh/a beträgt. Für 10 kW und 4.000 kWh/a nennen die Autoren 6 kWh. SPEICHERGRENZE verwendet diese Faustformel nicht. Die technische Speichergrenze bleibt das Ergebnis der individuellen Simulation.",
+      "Sonnenenergie 02/2022, Seiten 16–17. Veröffentlichte Obergrenze der nutzbaren Speicherkapazität: das Minimum aus 1,5 kWh je kW PV-Leistung und 1,5 kWh je 1.000 kWh/a Stromverbrauch, sofern die PV-Leistung mindestens 0,5 kW je 1.000 kWh/a beträgt. Für 10 kW und 4.000 kWh/a nennen die Autoren 6 kWh. SPEICHERGRENZE verwendet diese Faustformel nicht. Die technische Speichergrenze bleibt das Ergebnis der individuellen Simulation. Auf Seite 17 heißt es außerdem, dass ersatzstromfähige PV-Speichersysteme oftmals über eine zusätzliche Kapazitätsreserve verfügen, die im Normalbetrieb nicht genutzt wird; ihre Höhe bestimmt, wie lange das Gebäude bei einem Stromausfall versorgt werden kann. Eine Reservegröße nennt der Beitrag nicht.",
     url: "https://solar.htw-berlin.de/publikationen/auslegung-von-solarstromspeichern/",
     official: true,
     sourceType: "research",
     version: "2022, S. 16–17",
     addedAt: "2026-11-23",
-    updatedAt: "2026-11-23",
+    updatedAt: "2026-12-26",
   },
   {
     id: "htw-berlin-unabhaengigkeitsrechner",

@@ -11,7 +11,7 @@ import { requireHouseholdLoadPipeline } from "@/lib/householdLoadPipeline";
 import { ZERO_STORAGE_BASELINE_SNAPSHOT_KEY } from "@/lib/zeroStorageBaseline";
 import {
   PLANNING_REMAINING_CAPACITY_FRACTION,
-  SIZING_RULE_DC_FULL_CYCLES,
+  SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
   type SizingRuleId,
 } from "@/lib/speicherRecommendation";
 import {
@@ -32,6 +32,10 @@ export type FrozenSpeicherPresentation = {
   recommendedPlanningSize: number;
   /** Usable capacity whose stored energy figures were read. Absent on v2. */
   energyKpiCapacityKwh?: number;
+  /**
+   * v3: `dc-full-cycles-v1` (reserve inside the sizing sweep) on reports
+   * before C1, `dc-full-cycles-reserve-additive-v1` afterwards.
+   */
   sizingRule?: SizingRuleId;
   planningRemainingFraction?: number;
   /**
@@ -95,7 +99,7 @@ export function freezeSpeicherPresentation(args: {
     recommendedTechnicalSize: metrics.recommendedTechnicalSize,
     recommendedPlanningSize: metrics.recommendedPlanningSize,
     energyKpiCapacityKwh: metrics.energyKpiCapacityKwh,
-    sizingRule: SIZING_RULE_DC_FULL_CYCLES,
+    sizingRule: SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
     planningRemainingFraction: PLANNING_REMAINING_CAPACITY_FRACTION,
     ...(capacitySweepId ? { capacitySweepId } : {}),
   };

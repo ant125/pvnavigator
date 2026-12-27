@@ -17,6 +17,12 @@ export const DEFAULT_TIME_STEP_HOURS = 1;
 /** Average hours per calendar month for self-discharge compounding. */
 const HOURS_PER_MONTH_AVG = (365 * 24) / 12;
 
+/**
+ * Stored-energy deficits below this (kWh) count as restored. Far above
+ * double-precision noise on a few kWh, far below any physical flow.
+ */
+const RESERVE_DEFICIT_EPS_KWH = 1e-12;
+
 /** Default stage efficiencies when `efficiencyModel === "hybrid"` and fields are omitted. */
 const HYBRID_EFFICIENCY_DEFAULTS = {
   pvToBatteryEfficiency: 0.98,
@@ -73,8 +79,45 @@ export const DEFAULT_BATTERY_SPEC: BatterySpec = {
  * 1.1.0: production SpeicherGrenze uses Δt = 0.25 h (35040 steps/year).
  * Power limits and self-discharge compound per quarter-hour step.
  * Efficiencies and dispatch priority are unchanged from 1.0.0.
+ *
+ * 1.3.0: automatic maintenance of the protected backup reserve. After each
+ * self-discharge step, the internal energy deficit below the effective
+ * reserve is restored from PV surplus first, then from the grid, inside the
+ * one charging-power budget shared with normal charging. Before 1.3.0 the
+ * reserve only acted as a discharge floor and decayed by self-discharge
+ * (1.2.0 stays the model of every stored report made before). Without a
+ * reserve nothing changes: reserve-free runs are numerically identical to
+ * 1.2.0. 1.2.0 itself is not reproducible with this code (no switch).
  */
-export const BATTERY_MODEL_VERSION = "1.2.0" as const;
+export const BATTERY_MODEL_VERSION = "1.3.0" as const;
+
+/**
+ * Model versions a stored report may carry: the current one and the earlier
+ * ones that stay readable as historical snapshots (never recalculated).
+ */
+export type StoredBatteryModelVersion = typeof BATTERY_MODEL_VERSION | "1.2.0";
+
+/** First model version with automatic reserve maintenance. */
+export const RESERVE_MAINTENANCE_MODEL_VERSION = "1.3.0" as const;
+
+/**
+ * True when results of `version` include automatic reserve maintenance
+ * (`gridToReserveKwh` and friends exist and count as grid import).
+ * Versions are `MAJOR.MINOR.PATCH`; anything unparsable is treated as not.
+ */
+export function modelVersionHasReserveMaintenance(version: string): boolean {
+  const parse = (v: string) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const have = parse(version);
+  const need = parse(RESERVE_MAINTENANCE_MODEL_VERSION);
+  if (!have || !need) return false;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] !== need[i]) return have[i] > need[i];
+  }
+  return true;
+}
 
 export type BatterySimulationHourlyOptions = {
   /**
@@ -111,6 +154,11 @@ export type BatterySimulationHourlyOptions = {
 export interface BatterySimulationResult {
   /** SoC fraction after each simulation step (name kept for API compatibility). */
   socHourly: number[];
+  /**
+   * PV surplus (AC, kWh) that entered the charge path: normal charging plus
+   * reserve restoration from PV (`pvToReserveKwh`). Grid energy restoring the
+   * reserve (`gridToReserveKwh`) is not included.
+   */
   totalChargedKwh: number;
   totalDischargedKwh: number;
   /**
@@ -126,8 +174,10 @@ export interface BatterySimulationResult {
   /**
    * Optional per-step series. Present only when `includeHourly: true`.
    * Units: kWh per simulation step (1 h when `timeStepHours` is 1).
-   * Charge = AC surplus into the charge path (`toChargeRaw`);
-   * discharge = AC delivered to household+aux.
+   * Charge = AC surplus into the charge path (`toChargeRaw` plus PV used
+   * for the reserve); discharge = AC delivered to household+aux.
+   * `hourlyGridImportKwh` is household + auxiliary + EV grid-only import;
+   * reserve import is in `hourlyGridToReserveKwh`.
    */
   hourlyChargeKwh?: number[];
   hourlyDischargeKwh?: number[];
@@ -206,14 +256,49 @@ export interface BatterySimulationResult {
   energyBalanceErrorKwh: number;
   /** Σ stored energy removed by per-step self-discharge compounding. */
   totalSelfDischargeLossKwh: number;
+  /**
+   * Reserve maintenance (model 1.3.0). All zero without a reserve.
+   *
+   * Effective reserve `min(R, C · depthOfDischarge)` in stored kWh; the
+   * floor below which ordinary discharge is forbidden and which is
+   * restored after self-discharge.
+   */
+  reserveTargetKwh: number;
+  /**
+   * `R − reserveTargetKwh`: the part of the requested reserve that exceeds
+   * the capacity and can never be held (degraded or small battery).
+   */
+  reserveCapacityShortfallKwh: number;
+  /** Σ PV surplus (AC, kWh) used to restore the reserve. */
+  pvToReserveKwh: number;
+  /**
+   * Σ grid import (AC, kWh) used to restore the reserve. Not household,
+   * auxiliary or EV consumption; counts as purchased electricity.
+   */
+  gridToReserveKwh: number;
+  /** Σ stored energy added by reserve restoration (after charge losses). */
+  reserveRestoredStoredKwh: number;
+  /** Σ charge-path losses of reserve restoration (inside `chargeLossKwh`). */
+  reserveChargeLossKwh: number;
+  /** Stored-energy deficit below the reserve after the last step (kWh). */
+  reserveDeficitEndKwh: number;
+  /** Largest deficit left after any step's restoration (kWh). */
+  reserveDeficitMaxKwh: number;
+  /** Steps that ended with a reserve deficit (charging power limit). */
+  reserveDeficitSteps: number;
+  /** Per-step series (only with `includeHourly`). kWh AC per step. */
+  hourlyPvToReserveKwh?: number[];
+  hourlyGridToReserveKwh?: number[];
   /** Canonical battery physics model version used for this run. */
   batteryModelVersion: typeof BATTERY_MODEL_VERSION;
 }
 
 /**
  * Run battery simulation over `loadKwh.length` steps of duration `timeStepHours`.
- * Dispatch: PV → household → auxiliary → battery charge → export;
- * deficits: battery → household, then battery → auxiliary; then grid (split).
+ * Dispatch: PV → household → auxiliary → reserve restoration → battery
+ * charge → export; reserve deficit left after PV → grid (reserve only);
+ * deficits: battery (above the reserve) → household, then battery →
+ * auxiliary; then grid (split).
  *
  * Production uses 35040 steps at 0.25 h; hourly 8760 / 1 h remains valid.
  * Year-length invariants live in the physical kernel / orchestrator, not here.
@@ -279,6 +364,14 @@ export function calculateBatterySimulation(
   let sumChargeStoredKwh = 0;
   let sumDischargeFromSocKwh = 0;
   let totalSelfDischargeLossKwh = 0;
+  let pvToReserveKwh = 0;
+  let gridToReserveKwh = 0;
+  let reserveRestoredStoredKwh = 0;
+  let reserveChargeLossKwh = 0;
+  let reserveDeficitMaxKwh = 0;
+  let reserveDeficitSteps = 0;
+  const hourlyPvToReserveKwh = collectHourly ? new Array<number>(nSteps) : undefined;
+  const hourlyGridToReserveKwh = collectHourly ? new Array<number>(nSteps) : undefined;
 
   const auxiliaryPowerW = spec.auxiliaryPowerW ?? 0;
   const auxiliaryEnergyKwhPerStep = (auxiliaryPowerW / 1000) * timeStepHours;
@@ -324,6 +417,9 @@ export function calculateBatterySimulation(
     resolveBatteryPowerLimitsKw(usableCapacityKwh, spec);
   const maxChargeEnergyKwh = chargePowerKw * timeStepHours;
   const maxDischargeEnergyKwh = dischargePowerKw * timeStepHours;
+  // Effective reserve (stored kWh). Equals `initialSocKwh`; positive only
+  // with a reserve, so reserve-free runs never enter the maintenance code.
+  const reserveTargetKwh = initialSocKwh;
 
   for (let h = 0; h < nSteps; h++) {
     const pv = pvKwh[h];
@@ -359,13 +455,61 @@ export function calculateBatterySimulation(
     let houseNeedRem = load - directPvToHousehold;
     let auxNeedRem = auxiliaryEnergyKwhPerStep - directPvToAuxiliary;
 
+    // --- Reserve maintenance (model 1.3.0): restore the stored-energy
+    // deficit below the effective reserve, PV surplus first, then grid, out
+    // of the same charging-power budget as normal charging. SoC is never
+    // clamped upwards: every restored kWh enters through the charge path.
+    let chargeBudgetRaw = maxChargeEnergyKwh;
+    let stepPvToReserve = 0;
+    let stepGridToReserve = 0;
+    if (reserveTargetKwh > 0) {
+      let deficitStored = reserveTargetKwh - soc * usableCapacityKwh;
+      if (deficitStored > RESERVE_DEFICIT_EPS_KWH) {
+        for (const source of ["pv", "grid"] as const) {
+          if (deficitStored <= RESERVE_DEFICIT_EPS_KWH) break;
+          const available = source === "pv" ? pvRem : Number.POSITIVE_INFINITY;
+          const rawNeeded = deficitStored / etaChg;
+          const raw = Math.min(available, rawNeeded, chargeBudgetRaw);
+          if (!(raw > 0)) continue;
+          // A complete restoration adds exactly the deficit (no rounding residue).
+          const stored = raw === rawNeeded ? deficitStored : raw * etaChg;
+          if (useHybrid) {
+            const pvPathLoss = raw - raw * etaPvToBatt;
+            chargeLossPvToBatteryKwh += pvPathLoss;
+            chargeLossChemicalKwh += raw - stored - pvPathLoss;
+          }
+          chargeLossKwh += raw - stored;
+          reserveChargeLossKwh += raw - stored;
+          reserveRestoredStoredKwh += stored;
+          sumChargeStoredKwh += stored;
+          soc += stored / usableCapacityKwh;
+          deficitStored -= stored;
+          chargeBudgetRaw -= raw;
+          if (source === "pv") {
+            pvRem -= raw;
+            stepPvToReserve += raw;
+          } else {
+            stepGridToReserve += raw;
+          }
+        }
+        pvToReserveKwh += stepPvToReserve;
+        gridToReserveKwh += stepGridToReserve;
+        // `totalCharged` / `hourlyChargeKwh` count every PV surplus kWh that
+        // enters the charge path, reserve restoration included, so the AC
+        // bus (pv + import + discharge = load + aux + charge + export) keeps
+        // closing for day profiles and year series. Reserve grid import is
+        // a separate meter flow; it enters the battery directly.
+        totalCharged += stepPvToReserve;
+      }
+    }
+
     let toChargeRaw = 0;
     if (pvRem > 0) {
       const chargeRoom = (maxSoc - soc) * usableCapacityKwh;
       toChargeRaw = Math.min(
         pvRem,
         Math.max(0, chargeRoom),
-        maxChargeEnergyKwh
+        chargeBudgetRaw
       );
       let toChargeStored: number;
       if (useHybrid) {
@@ -443,14 +587,24 @@ export function calculateBatterySimulation(
     if (soc < 0) soc = 0;
     if (soc > maxSoc) soc = maxSoc;
 
+    if (reserveTargetKwh > 0) {
+      const leftKwh = reserveTargetKwh - soc * usableCapacityKwh;
+      if (leftKwh > RESERVE_DEFICIT_EPS_KWH) {
+        reserveDeficitSteps += 1;
+        if (leftKwh > reserveDeficitMaxKwh) reserveDeficitMaxKwh = leftKwh;
+      }
+    }
+
     selfConsumptionWithStorage += directPvToHousehold + fromBattH;
     socHourly[h] = soc;
 
     if (collectHourly) {
-      hourlyChargeKwh![h] = toChargeRaw;
+      hourlyChargeKwh![h] = toChargeRaw + stepPvToReserve;
       hourlyDischargeKwh![h] = fromBattH + fromBattA;
       hourlyGridImportKwh![h] = houseNeedRem + auxNeedRem + evGrid;
       hourlyGridExportKwh![h] = pvRem;
+      hourlyPvToReserveKwh![h] = stepPvToReserve;
+      hourlyGridToReserveKwh![h] = stepGridToReserve;
     }
     if (gridExportSeriesKwh) gridExportSeriesKwh[h] = pvRem;
   }
@@ -493,6 +647,18 @@ export function calculateBatterySimulation(
     socEndPct,
     energyBalanceErrorKwh,
     totalSelfDischargeLossKwh,
+    reserveTargetKwh,
+    reserveCapacityShortfallKwh:
+      reserveKwh - reserveTargetKwh > RESERVE_DEFICIT_EPS_KWH
+        ? reserveKwh - reserveTargetKwh
+        : 0,
+    pvToReserveKwh,
+    gridToReserveKwh,
+    reserveRestoredStoredKwh,
+    reserveChargeLossKwh,
+    reserveDeficitEndKwh: Math.max(0, reserveTargetKwh - socEndKwh),
+    reserveDeficitMaxKwh,
+    reserveDeficitSteps,
     batteryModelVersion: BATTERY_MODEL_VERSION,
   };
 
@@ -508,6 +674,8 @@ export function calculateBatterySimulation(
     result.hourlyDischargeKwh = hourlyDischargeKwh;
     result.hourlyGridImportKwh = hourlyGridImportKwh;
     result.hourlyGridExportKwh = hourlyGridExportKwh;
+    result.hourlyPvToReserveKwh = hourlyPvToReserveKwh;
+    result.hourlyGridToReserveKwh = hourlyGridToReserveKwh;
   }
   if (gridExportSeriesKwh) {
     result.gridExportSeriesKwh = gridExportSeriesKwh;

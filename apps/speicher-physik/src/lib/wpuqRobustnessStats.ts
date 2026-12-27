@@ -4,6 +4,7 @@ import {
   type HouseholdLoadPipeline,
 } from "@/lib/householdLoadPipeline";
 import { PV_WEATHER_FORMAT_VERSION } from "@/lib/pvWeatherFormat";
+import { SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE } from "@/lib/speicherRecommendation";
 
 export type WpuqHouseKpis = {
   houseId: string;
@@ -63,6 +64,11 @@ export type RobustnessContinuation = {
    */
   pvWeatherFormat?: string;
   pvWeatherSha256?: string;
+  /**
+   * Sizing rule of the Hauptberechnung. Absent on continuations opened before
+   * C1: their profiles keep the reserve inside the sizing sweep.
+   */
+  sizingRule?: typeof SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE;
 };
 
 export type WpuqRobustnessPayload = {
@@ -276,6 +282,9 @@ export function readRobustnessContinuation(value: unknown): RobustnessContinuati
     ...(format === PV_WEATHER_FORMAT_VERSION ? { pvWeatherFormat: format } : {}),
     ...(typeof sha === "string" && /^[0-9a-f]{64}$/.test(sha)
       ? { pvWeatherSha256: sha }
+      : {}),
+    ...(record.sizingRule === SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE
+      ? { sizingRule: SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE }
       : {}),
   };
 }

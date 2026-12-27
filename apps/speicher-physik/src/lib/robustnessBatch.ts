@@ -58,6 +58,7 @@ import {
   type WwRobustnessProfileKpis,
 } from "@/lib/wpuqWwRobustnessStats";
 import { WPUQ_WW_ROBUSTNESS_SIZE } from "@/lib/wpuqWwRobustnessCohort";
+import { reserveTreatmentOfSizingRule } from "@/lib/speicherRecommendation";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
 
 const WW_PARTIAL_PIPELINE_KEY = "wwHouseholdLoadPipeline";
@@ -296,6 +297,8 @@ export async function computeRobustnessBatchWindow(args: {
     years,
     batterySizes: [...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH],
     backupReserveKwh: input.backupReserveKwh,
+    // A continuation keeps the sizing rule of the run that opened it.
+    reserveTreatment: reserveTreatmentOfSizingRule(continuation.sizingRule),
     profileOffset: args.offset,
     profileLimit: continuation.batchSize,
   };

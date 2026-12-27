@@ -1157,7 +1157,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     }
     // A battery model version other than the source's is refused outright.
     expect(await errorCode(rpcCreateJob(ctx3.writer, sources.pv.id, {
-      ...withBuild3, simulation: { ...withBuild3.simulation, batteryModelVersion: "1.3.0" },
+      ...withBuild3, simulation: { ...withBuild3.simulation, batteryModelVersion: "1.4.0" },
     } as never))).toBe("PVN_SPEICHERWERT_JOB_INPUT");
     // Unfinished jobs are never reused across builds: conflictJob ([3, 6], BUILD_1) stays pending.
     const notReused = await createSpeicherwertJob(ctx3, sources.pv, { nominalCapacitiesKwh: [3, 6] });

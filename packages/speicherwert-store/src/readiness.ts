@@ -3,15 +3,23 @@
  * the real calculation flow is enabled on a deployment:
  * - the simulation build id resolves (on Vercel from VERCEL_DEPLOYMENT_ID);
  * - a service-role key is configured (presence only; never read or logged);
- * - the database has the Speicherwert server schema and accepts the
- *   service-role client (`speicherwert_server_readiness`, service_role only).
+ * - the database has the Speicherwert server schema, its source policy
+ *   accepts this build's battery model, and it accepts the service-role client
+ *   (`speicherwert_server_readiness`, service_role only).
  * Problems are reported as codes; no secret or build detail beyond the
  * build-id source leaves this function.
  */
+import { BATTERY_MODEL_VERSION } from "@pv-core/calculations";
 import { resolveSimulationBuildId } from "./buildId";
 import { callRpc, SpeicherwertStoreError, type SpeicherwertRpcClient } from "./rpc";
 
-export const SPEICHERWERT_SERVER_SCHEMA = "speicherwert-server/2" as const;
+/**
+ * `/3` = migration 20261226120000 (source policy battery model 1.3.0). The
+ * probe also reports the model its source policy accepts; it must equal this
+ * build's `BATTERY_MODEL_VERSION`, so a future model bump without its
+ * migration is detected as well.
+ */
+export const SPEICHERWERT_SERVER_SCHEMA = "speicherwert-server/3" as const;
 
 export type ReadinessProblem =
   | "build-id-unavailable"
@@ -46,8 +54,15 @@ export async function checkSpeicherwertReadiness(args: {
     problems.push("service-role-key-missing");
   }
   try {
-    const probe = (await callRpc(args.serviceClient, "speicherwert_server_readiness", {})) as { schema?: unknown } | null;
-    if (probe?.schema !== SPEICHERWERT_SERVER_SCHEMA) problems.push("database-schema-outdated");
+    const probe = (await callRpc(args.serviceClient, "speicherwert_server_readiness", {})) as
+      | { schema?: unknown; sourceBatteryModelVersion?: unknown }
+      | null;
+    if (
+      probe?.schema !== SPEICHERWERT_SERVER_SCHEMA ||
+      probe.sourceBatteryModelVersion !== BATTERY_MODEL_VERSION
+    ) {
+      problems.push("database-schema-outdated");
+    }
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : "";
     if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_SPEICHERWERT_SERVER_ONLY") {

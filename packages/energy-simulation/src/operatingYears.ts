@@ -15,7 +15,12 @@
  * - Backup reserve is fixed in kWh. When reserve ≥ C_eff · depthOfDischarge
  *   the kernel's minSoc reaches maxSoc: all remaining capacity is reserved
  *   and normal discharge is zero. The row is flagged; its grid flows are the
- *   simulated ones (top-up charging after self-discharge, standby included).
+ *   simulated ones (reserve restoration after self-discharge, standby included).
+ * - Reserve maintenance (battery model ≥ 1.3.0): energy below the effective
+ *   reserve is restored from PV surplus first, then from the grid. That grid
+ *   energy (`gridToReserveKwh`) is purchased electricity in the ledger and
+ *   in `gridImportKwh`; it is neither household consumption nor PV
+ *   self-consumption, and the reserve has no monetary value of its own.
  * - The 0 kWh baseline is the kernel's (corrected zero-storage-baseline/v2
  *   for EV-first). It is taken from the first kernel run and must be
  *   identical in every later run.
@@ -86,6 +91,8 @@ export type OperatingYearWeatherYear = BatteryMeterYear & {
 export type MeterFlowMean = {
   gridToHouseholdKwh: number;
   gridToAuxiliaryKwh: number;
+  /** Purchased electricity that only restores the backup reserve. */
+  gridToReserveKwh: number;
   gridImportKwh: number;
   gridExportKwh: number;
   avoidedImportKwh: number;
@@ -285,6 +292,7 @@ export async function simulateOperatingYears(
         mean: {
           gridToHouseholdKwh: meanOver(rows, (r) => r.gridToHouseholdKwh),
           gridToAuxiliaryKwh: meanOver(rows, (r) => r.gridToAuxiliaryKwh),
+          gridToReserveKwh: meanOver(rows, (r) => r.gridToReserveKwh),
           gridImportKwh: meanOver(rows, (r) => r.gridImportKwh),
           gridExportKwh: meanOver(rows, (r) => r.gridExportKwh),
           avoidedImportKwh: meanOver(rows, (r) => r.avoidedImportKwh),

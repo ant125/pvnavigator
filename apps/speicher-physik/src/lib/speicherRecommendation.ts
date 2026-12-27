@@ -1,3 +1,4 @@
+import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH } from "../../../../packages/pv-core";
 import type { SpeicherChartPoint } from "./speicherChartData";
 
 /**
@@ -8,8 +9,15 @@ import type { SpeicherChartPoint } from "./speicherChartData";
  */
 export const DEFAULT_PLATEAU_DELTA_THRESHOLD_KWH = 50;
 
-/** Upper bound of the battery-size simulation sweep (kWh). */
-export const SIMULATED_BATTERY_MAX_KWH = 30;
+/** Lower bound of the battery-size simulation sweep (kWh), from the sweep itself. */
+export const SIMULATED_BATTERY_MIN_KWH = Math.min(
+  ...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+);
+
+/** Upper bound of the battery-size simulation sweep (kWh), from the sweep itself. */
+export const SIMULATED_BATTERY_MAX_KWH = Math.max(
+  ...DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH,
+);
 
 /**
  * Production planning assumption: usable capacity still available after 10 years.
@@ -30,14 +38,62 @@ export const LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION = 0.75;
  */
 export const DC_FULL_CYCLES_PER_YEAR_MINIMUM = 250;
 
+/**
+ * C250 on the sweep that was simulated with the selected backup reserve;
+ * initial capacity = ⌈C250 / 0.8⌉. Stored v3 reports up to the C1 change.
+ */
 export const SIZING_RULE_DC_FULL_CYCLES = "dc-full-cycles-v1" as const;
+/**
+ * SPEICHERGRENZE planning methodology C1 (owner-approved 2026-12-26).
+ * C250 on a sweep without backup reserve; the reserve R is an additional
+ * capacity requirement: initial capacity = ⌈(C250 + R) / 0.8⌉.
+ * Registry: `speichergrenze-backup-reserve-additive-v1`.
+ * Without a reserve the result equals {@link SIZING_RULE_DC_FULL_CYCLES}.
+ */
+export const SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE =
+  "dc-full-cycles-reserve-additive-v1" as const;
 export const SIZING_RULE_LEGACY_PLATEAU = "marginal-eigenverbrauch-50" as const;
 
 export type SizingRuleId =
   | typeof SIZING_RULE_DC_FULL_CYCLES
+  | typeof SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE
   | typeof SIZING_RULE_LEGACY_PLATEAU;
 
 export type SizingMethodology = "dc-full-cycles" | "legacy-plateau";
+
+/**
+ * How the backup reserve entered the sizing.
+ * `reserve-additive`: C250 without reserve, reserve added before the
+ * planning division (C1). `reserve-in-sweep`: the reserve was part of every
+ * simulated capacity when C250 was determined (stored reports before C1).
+ */
+export type ReserveSizingTreatment = "reserve-additive" | "reserve-in-sweep";
+
+export function reserveTreatmentOfSizingRule(
+  sizingRule: SizingRuleId | undefined
+): ReserveSizingTreatment {
+  return sizingRule === SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE
+    ? "reserve-additive"
+    : "reserve-in-sweep";
+}
+
+export class BackupReserveInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BackupReserveInputError";
+  }
+}
+
+/** Selected reserve in kWh. Absent means none; invalid values fail. Not rounded. */
+export function requireBackupReserveKwh(value: number | undefined): number {
+  const reserve = value ?? 0;
+  if (!Number.isFinite(reserve) || reserve < 0) {
+    throw new BackupReserveInputError(
+      `Backup reserve must be a finite number ≥ 0 kWh, got ${String(value)}`
+    );
+  }
+  return reserve;
+}
 
 export type DcCycleSizingStatus = "selected" | "none" | "incomplete";
 
@@ -151,6 +207,41 @@ export function deriveRecommendedPlanningSize(
     return 0;
   }
   return Math.ceil(recommendedTechnicalSize / remainingFraction);
+}
+
+/**
+ * C1: usable capacity that must remain after the planning horizon,
+ * C_target = C_tech + R. Zero when there is no technical capacity.
+ * The reserve is used as entered (not rounded).
+ */
+export function deriveRequiredRemainingCapacityKwh(
+  technicalSizeKwh: number,
+  backupReserveKwh: number
+): number {
+  if (!(technicalSizeKwh > 0)) return 0;
+  return technicalSizeKwh + requireBackupReserveKwh(backupReserveKwh);
+}
+
+/**
+ * C1: recommended initial usable capacity ⌈(C_tech + R) / f⌉ with the
+ * planning remainder f (0.8). Only this final value is rounded, up to the
+ * next whole kWh. With R = 0 the result is identical to
+ * {@link deriveRecommendedPlanningSize}. No technical capacity → 0: no
+ * capacity is invented for the reserve alone.
+ */
+export function deriveRecommendedInitialCapacityKwh(args: {
+  technicalSizeKwh: number;
+  backupReserveKwh: number;
+  remainingFraction?: number;
+}): number {
+  const required = deriveRequiredRemainingCapacityKwh(
+    args.technicalSizeKwh,
+    args.backupReserveKwh
+  );
+  return deriveRecommendedPlanningSize(
+    required,
+    args.remainingFraction ?? PLANNING_REMAINING_CAPACITY_FRACTION
+  );
 }
 
 export type ReportedEnergyCapacity = {

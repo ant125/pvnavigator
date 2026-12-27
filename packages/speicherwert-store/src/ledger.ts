@@ -11,9 +11,15 @@
  * balance, the avoided-import / lost-export arithmetic against the baseline,
  * capacity curve, power class, reserve flag and all means (bit-exact, same
  * arithmetic as the simulator). Any deviation throws.
+ *
+ * Reserve maintenance: ledgers of battery model ≥ 1.3.0 must carry
+ * `gridToReserveKwh` per row and in the means, and it is part of the import
+ * (`import = household + auxiliary + reserve`). Ledgers of earlier models
+ * have no such flow; they are validated as before and must not carry it.
  */
 import {
   DEFAULT_BATTERY_SPEC,
+  modelVersionHasReserveMaintenance,
   resolveHybridBatteryPowerLimitKw,
 } from "@pv-core/calculations";
 import {
@@ -224,6 +230,7 @@ export function validateLedger(
     fail(`Ledger has ${ledger.results.length} rows, expected ${expected.operatingYears.length * caps.length}`);
   }
   const maxSoc = DEFAULT_BATTERY_SPEC.depthOfDischarge;
+  const reserveMaintained = modelVersionHasReserveMaintenance(ledger.batteryModelVersion);
   let maxAbs = 0;
   let rowsChecked = 0;
   ledger.results.forEach((result, index) => {
@@ -257,7 +264,15 @@ export function validateLedger(
         row.gridImportKwh, row.gridExportKwh,
       ];
       values.forEach((v) => finite(v, `row ${label} ${row.weatherYear}`));
-      if (!Object.is(row.gridImportKwh, row.gridToHouseholdKwh + row.gridToAuxiliaryKwh)) {
+      let expectedImport = row.gridToHouseholdKwh + row.gridToAuxiliaryKwh;
+      if (reserveMaintained) {
+        const reserveImport = finite(row.gridToReserveKwh, `reserve import ${label} ${row.weatherYear}`);
+        if (reserveImport < 0) fail(`Negative reserve import ${label} ${row.weatherYear}`);
+        expectedImport += reserveImport;
+      } else if (row.gridToReserveKwh !== undefined) {
+        fail(`Reserve import on a ledger of battery model ${ledger.batteryModelVersion}`);
+      }
+      if (!Object.is(row.gridImportKwh, expectedImport)) {
         fail(`Import split ${label} ${row.weatherYear}`);
       }
       const balance =
@@ -278,6 +293,14 @@ export function validateLedger(
       rowsChecked += 1;
     });
     const m = result.mean;
+    if (reserveMaintained) {
+      if (!Object.is(finite(m.gridToReserveKwh, `mean reserve import ${label}`),
+        meanOver(rows, (r) => r.gridToReserveKwh))) {
+        fail(`Mean gridToReserve ${label}`);
+      }
+    } else if (m.gridToReserveKwh !== undefined) {
+      fail(`Mean reserve import on a ledger of battery model ${ledger.batteryModelVersion}`);
+    }
     const checks: Array<[number, (r: (typeof rows)[number]) => number, string]> = [
       [m.gridToHouseholdKwh, (r) => r.gridToHouseholdKwh, "gridToHousehold"],
       [m.gridToAuxiliaryKwh, (r) => r.gridToAuxiliaryKwh, "gridToAuxiliary"],

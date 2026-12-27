@@ -37,8 +37,10 @@ export function SpeicherwertAction({
       </h2>
       {outdated ? (
         <p className={`mt-2 ${HINT}`}>
-          Für den finanziellen Speichernutzen in SPEICHERWERT ist eine Neuberechnung nötig: Wählen Sie
-          „Eingaben bearbeiten“ und starten Sie die Berechnung neu.
+          Für den finanziellen Speichernutzen in SPEICHERWERT ist eine Neuberechnung nötig, zum Beispiel
+          weil dieser Bericht mit einer älteren Modellversion erstellt wurde: Wählen Sie „Eingaben
+          bearbeiten“ und starten Sie die Berechnung neu. Sie wird als neue Berechnung gespeichert;
+          dieser Bericht bleibt unverändert.
         </p>
       ) : (
         <>

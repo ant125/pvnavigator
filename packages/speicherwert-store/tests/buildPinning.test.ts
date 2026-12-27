@@ -3,6 +3,7 @@
  * per-instance heavy-simulation slot and the cross-build comparison
  * (structure exact; computed kWh / EUR within 1e-6 absolute).
  */
+import { BATTERY_MODEL_VERSION } from "@pv-core/calculations";
 import { describe, expect, it } from "vitest";
 import {
   checkSpeicherwertReadiness,
@@ -13,6 +14,7 @@ import {
   processHeavySimulationSlot,
   resolveSimulationBuildId,
   SIMULATION_BUILD_ID_ENV,
+  SPEICHERWERT_SERVER_SCHEMA,
   SpeicherwertStoreError,
 } from "../src/index";
 
@@ -180,8 +182,10 @@ describe("server readiness (database answers stubbed)", () => {
     rpc: async () => ({ data: message ? null : data, error: message ? { message } : null }),
   });
 
+  const current = { schema: "speicherwert-server/3", sourceBatteryModelVersion: BATTERY_MODEL_VERSION };
+
   it("is ready only with the current schema, a key and a build id", async () => {
-    expect(await checkSpeicherwertReadiness({ serviceClient: answering({ schema: "speicherwert-server/2" }), env }))
+    expect(await checkSpeicherwertReadiness({ serviceClient: answering(current), env }))
       .toEqual({ ready: true, problems: [], buildIdSource: "vercel", simulationBuildId: expect.stringMatching(/^vercel:dpl_X:node-/) });
     expect((await checkSpeicherwertReadiness({ serviceClient: answering({ schema: "speicherwert-server/1" }), env })).problems)
       .toEqual(["database-schema-outdated"]);
@@ -193,8 +197,37 @@ describe("server readiness (database answers stubbed)", () => {
       .toEqual(["database-unreachable"]);
     // On Vercel without a deployment id the build cannot be identified.
     expect((await checkSpeicherwertReadiness({
-      serviceClient: answering({ schema: "speicherwert-server/2" }),
+      serviceClient: answering(current),
       env: { VERCEL: "1", SUPABASE_SERVICE_ROLE_KEY: "present" },
     })).problems).toEqual(["build-id-unavailable"]);
+  });
+
+  it("detects a missing battery model 1.3.0 migration (marker /2, as before it)", async () => {
+    // Database without migration 20261226120000: marker /2, no model field.
+    const before = await checkSpeicherwertReadiness({
+      serviceClient: answering({ schema: "speicherwert-server/2", migrations: ["20261215130000"] }),
+      env,
+    });
+    expect(before.ready).toBe(false);
+    expect(before.problems).toEqual(["database-schema-outdated"]);
+  });
+
+  it("requires the database source policy to accept this build's battery model", async () => {
+    // Right marker but a policy for another model (e.g. a later bump whose migration is missing).
+    const other = await checkSpeicherwertReadiness({
+      serviceClient: answering({ schema: "speicherwert-server/3", sourceBatteryModelVersion: "1.2.0" }),
+      env,
+    });
+    expect(other.problems).toEqual(["database-schema-outdated"]);
+    const absent = await checkSpeicherwertReadiness({
+      serviceClient: answering({ schema: "speicherwert-server/3" }),
+      env,
+    });
+    expect(absent.problems).toEqual(["database-schema-outdated"]);
+  });
+
+  it("pins the marker to the 1.3.0 migration", () => {
+    expect(SPEICHERWERT_SERVER_SCHEMA).toBe("speicherwert-server/3");
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
   });
 });

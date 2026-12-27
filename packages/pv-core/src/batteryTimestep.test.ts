@@ -190,21 +190,26 @@ describe("self-discharge retention per step", () => {
     expect(rStep ** 4).toBeCloseTo(rHour, 15);
   });
 
+  // 1.3.0: a reserve is maintained after every step, so idle self-discharge
+  // can only be compared on stored energy that is not protected by a reserve:
+  // charge from PV in the first step, then idle.
+  const fastCharge = { ...idleSpec, maxChargePowerKw: 100, maxDischargePowerKw: 100 };
+
   it("four idle dt=0.25 steps match one idle dt=1 step SoC", () => {
     const hour = calculateBatterySimulation(
-      steps(1, 0),
-      steps(1, 0),
+      [0, 0],
+      [3, 0],
       10,
-      idleSpec,
-      2,
+      fastCharge,
+      0,
       { timeStepHours: 1 }
     );
     const qh = calculateBatterySimulation(
-      steps(4, 0),
-      steps(4, 0),
+      steps(5, 0),
+      [3, 0, 0, 0, 0],
       10,
-      idleSpec,
-      2,
+      fastCharge,
+      0,
       { timeStepHours: 0.25 }
     );
     expect(qh.socEndKwh).toBeCloseTo(hour.socEndKwh, 12);
@@ -214,6 +219,24 @@ describe("self-discharge retention per step", () => {
       12
     );
     expect(qh.socStartKwh).toBe(hour.socStartKwh);
+  });
+
+  it("a protected reserve is restored after every step instead of decaying", () => {
+    const qh = calculateBatterySimulation(
+      steps(4, 0),
+      steps(4, 0),
+      10,
+      idleSpec,
+      2,
+      { timeStepHours: 0.25, includeHourly: true }
+    );
+    for (let i = 0; i < 4; i++) {
+      expect(qh.socHourly[i] * 10).toBeCloseTo(2, 12);
+    }
+    expect(qh.socEndKwh).toBeCloseTo(2, 12);
+    expect(qh.reserveDeficitEndKwh).toBe(0);
+    // Grid import restores exactly what self-discharge removed (÷ η_chg).
+    expect(qh.reserveRestoredStoredKwh).toBeCloseTo(qh.totalSelfDischargeLossKwh, 12);
   });
 });
 
@@ -267,27 +290,27 @@ describe("per-step energy balance and sequential SoC at dt=0.25", () => {
     const rHour = Math.pow(1 - 0.01, 1 / HOURS_PER_MONTH_AVG);
     const rStep = Math.pow(rHour, 0.25);
     const result = calculateBatterySimulation(
-      steps(4, 0),
-      steps(4, 0),
+      steps(5, 0),
+      [3, 0, 0, 0, 0],
       10,
       {
         ...DEFAULT_BATTERY_SPEC,
         auxiliaryPowerW: 0,
         selfDischargePerMonth: 0.01,
+        maxChargePowerKw: 100,
+        maxDischargePowerKw: 100,
       },
-      2,
+      0,
       { timeStepHours: 0.25 }
     );
 
-    const startFrac = result.socStartKwh / 10;
-    expect(result.socHourly[0]).toBeCloseTo(startFrac * rStep, 12);
-    for (let i = 1; i < 4; i++) {
+    for (let i = 2; i < 5; i++) {
       expect(result.socHourly[i]).toBeCloseTo(
         result.socHourly[i - 1] * rStep,
         12
       );
     }
-    expect(result.socEndKwh / 10).toBeCloseTo(result.socHourly[3], 12);
+    expect(result.socEndKwh / 10).toBeCloseTo(result.socHourly[4], 12);
   });
 });
 

@@ -193,8 +193,8 @@ describe("0 kWh baseline with EV-first grid-only top-up", () => {
     expect(corrected.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
     expect(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY).toBe("zero-storage-baseline/v2");
     expect("zeroStorageBaselineVersion" in plain).toBe(false);
-    expect(corrected.batteryModelVersion).toBe("1.2.0");
-    expect(plain.batteryModelVersion).toBe("1.2.0");
+    expect(corrected.batteryModelVersion).toBe("1.3.0");
+    expect(plain.batteryModelVersion).toBe("1.3.0");
   });
 
   it("rejects a grid-only series that does not fit the load", () => {

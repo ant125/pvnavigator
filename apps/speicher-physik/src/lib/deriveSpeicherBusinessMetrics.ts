@@ -1,3 +1,4 @@
+import { modelVersionHasReserveMaintenance } from "../../../../packages/pv-core";
 import type { SpeicherGrenzPayload } from "./calculateSpeicherResult";
 import {
   buildSpeicherChartData,
@@ -5,14 +6,20 @@ import {
 } from "./speicherChartData";
 import {
   deriveDcFullCycleTechnicalSize,
+  deriveRecommendedInitialCapacityKwh,
   deriveRecommendedPlanningSize,
   deriveRecommendedTechnicalSize,
   LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION,
   PLANNING_REMAINING_CAPACITY_FRACTION,
+  requireBackupReserveKwh,
+  reserveTreatmentOfSizingRule,
   resolveReportedEnergyCapacity,
   SIMULATED_BATTERY_MAX_KWH,
   type DcCycleSizingStatus,
+  type DcFullCycleSizing,
+  type ReserveSizingTreatment,
   type SizingMethodology,
+  type SizingRuleId,
 } from "./speicherRecommendation";
 
 /** Matches VerifiedResult from verifiedResultStore — structural, no store import. */
@@ -53,7 +60,7 @@ export type DeriveSpeicherBusinessMetricsInput = {
     recommendedPlanningSize: number;
     energyKpiCapacityKwh?: number;
     planningRemainingFraction?: number;
-    sizingRule?: "dc-full-cycles-v1" | "marginal-eigenverbrauch-50";
+    sizingRule?: SizingRuleId;
   } | null;
   /**
    * Live calculations use the DC full-cycle rule.
@@ -68,6 +75,22 @@ export type DeriveSpeicherBusinessMetricsOutput = {
   recommendedPlanningSize: number;
   sizingMethodology: SizingMethodology;
   sizingStatus: DcCycleSizingStatus | "legacy";
+  /**
+   * `reserve-additive` (C1): the technical limit is reserve-free and the
+   * reserve is added before the planning division. `reserve-in-sweep`:
+   * stored reports before C1 and legacy reports.
+   */
+  reserveTreatment: ReserveSizingTreatment;
+  /**
+   * C1 only, with a technical limit: usable capacity required after the
+   * planning horizon, technical limit + reserve. Null otherwise.
+   */
+  requiredRemainingCapacityKwh: number | null;
+  /**
+   * C1 only: usable capacity above the reserve after the planning horizon,
+   * planning remainder × initial capacity − reserve. Null otherwise.
+   */
+  remainingOperatingKwh: number | null;
   planningRemainingFraction: number;
   /** Usable capacity left after the planning horizon. Null when there is no purchase size. */
   remainingUsableKwh: number | null;
@@ -114,6 +137,22 @@ export type DeriveSpeicherBusinessMetricsOutput = {
   ledgerGridImportAvgKwh: number | undefined;
   ledgerGridExportAvgKwh: number | undefined;
   netzbezugMitSpeicherKwhYear: number | null;
+  /** Battery model ≥ 1.3.0: the reserve is maintained automatically (PV first, then grid). */
+  reserveMaintenance: boolean;
+  /**
+   * Model grid energy that restores the reserve (`averageGridToReserveKwh` at
+   * the KPI capacity). Null without reserve, for older models or when the
+   * KPI capacity is not simulated.
+   */
+  reserveGridImportKwhYear: number | null;
+  /**
+   * Total modelled grid import = household + auxiliary + reserve, each a
+   * separate model flow at the KPI capacity (counted once). Set for every
+   * report of model ≥ 1.3.0 (the reserve term is 0 without a reserve).
+   * Null for older models, when the KPI capacity is not simulated or when a
+   * stored flow is missing (never filled with zero).
+   */
+  meterGridImportKwhYear: number | null;
   /** Explicit multi-year ledger export at technical Speichergrenze; null if unavailable. */
   einspeisungRechnerischKwhYear: number | null;
   eigenverbrauchsquoteMitSpeicherPct: number | null;
@@ -142,12 +181,33 @@ export function deriveSpeicherBusinessMetrics(
     typeof frozenPlanning === "number" &&
     Number.isFinite(frozenPlanning);
 
-  const dcSizing = deriveDcFullCycleTechnicalSize({
-    batterySizes: speicherGrenz?.batterySizes ?? [],
-    averageBatteryDischargedKwh: speicherGrenz?.averageBatteryDischargedKwh,
-    averageDischargeLossBatteryToAcKwh:
-      speicherGrenz?.averageDischargeLossBatteryToAcKwh,
-  });
+  const reserveKwh = requireBackupReserveKwh(
+    verifiedResult?.backupReserveKwh ?? input.backupReserveKwh
+  );
+  const reserveTreatment: ReserveSizingTreatment = hasFrozenSizes
+    ? reserveTreatmentOfSizingRule(input.presentationOverride?.sizingRule)
+    : sizingMethodology === "legacy-plateau"
+      ? "reserve-in-sweep"
+      : "reserve-additive";
+
+  // C1: with a reserve the technical limit comes from the reserve-free sizing
+  // sweep. A payload without it yields no limit; the sweep with reserve is
+  // never used as a substitute.
+  const sizingSweep =
+    reserveKwh > 0 && reserveTreatment === "reserve-additive"
+      ? speicherGrenz?.technicalSizingSweep?.backupReserveKwh === 0
+        ? speicherGrenz.technicalSizingSweep
+        : null
+      : speicherGrenz;
+  const dcSizing: DcFullCycleSizing =
+    speicherGrenz && !sizingSweep
+      ? { status: "incomplete", technicalSizeKwh: 0, cyclesBySize: {} }
+      : deriveDcFullCycleTechnicalSize({
+          batterySizes: sizingSweep?.batterySizes ?? [],
+          averageBatteryDischargedKwh: sizingSweep?.averageBatteryDischargedKwh,
+          averageDischargeLossBatteryToAcKwh:
+            sizingSweep?.averageDischargeLossBatteryToAcKwh,
+        });
   const legacyTechnicalSize = deriveRecommendedTechnicalSize({
     data: chart.data,
   });
@@ -167,10 +227,16 @@ export function deriveSpeicherBusinessMetrics(
       : PLANNING_REMAINING_CAPACITY_FRACTION;
   const recommendedPlanningSize = hasFrozenSizes
     ? frozenPlanning
-    : deriveRecommendedPlanningSize(
-        recommendedTechnicalSize,
-        planningRemainingFraction
-      );
+    : sizingMethodology === "legacy-plateau"
+      ? deriveRecommendedPlanningSize(
+          recommendedTechnicalSize,
+          planningRemainingFraction
+        )
+      : deriveRecommendedInitialCapacityKwh({
+          technicalSizeKwh: recommendedTechnicalSize,
+          backupReserveKwh: reserveKwh,
+          remainingFraction: planningRemainingFraction,
+        });
   const sizingStatus: DcCycleSizingStatus | "legacy" = hasFrozenSizes
     ? sizingMethodology === "legacy-plateau"
       ? "legacy"
@@ -205,6 +271,17 @@ export function deriveSpeicherBusinessMetrics(
   const remainingUsableKwh =
     recommendedPlanningSize > 0
       ? recommendedPlanningSize * planningRemainingFraction
+      : null;
+  const reserveAdditive =
+    reserveTreatment === "reserve-additive" &&
+    sizingMethodology === "dc-full-cycles";
+  const requiredRemainingCapacityKwh =
+    reserveAdditive && recommendedTechnicalSize > 0
+      ? recommendedTechnicalSize + reserveKwh
+      : null;
+  const remainingOperatingKwh =
+    reserveAdditive && remainingUsableKwh !== null
+      ? remainingUsableKwh - reserveKwh
       : null;
   const boundaryEigenverbrauchKwh =
     recommendedTechnicalSize > 0
@@ -345,8 +422,7 @@ export function deriveSpeicherBusinessMetrics(
         )
       : null;
 
-  const resolvedBackupReserveKwh =
-    verifiedResult?.backupReserveKwh ?? input.backupReserveKwh ?? 0;
+  const resolvedBackupReserveKwh = reserveKwh;
 
   const pvYieldKwhAnnual = verifiedResult?.energy.year.pvYieldKwhAnnual;
 
@@ -378,6 +454,35 @@ export function deriveSpeicherBusinessMetrics(
           Number.isFinite(autarkieDenominatorKwh)
         ? autarkieDenominatorKwh - eigenverbrauchMitSpeicher
         : null;
+
+  const storedModel = speicherGrenz?.batteryModelVersion;
+  const reserveMaintenance =
+    typeof storedModel === "string" && modelVersionHasReserveMaintenance(storedModel);
+  const reserveFlowAt = (map: Record<number, number> | undefined): number | null => {
+    const v = map?.[physicalKpiLookupSize];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const reserveGridImportKwhYear =
+    reserveMaintenance && reserveKwh > 0 && speicherGrenz && physicalKpiLookupSize > 0
+      ? reserveFlowAt(speicherGrenz.averageGridToReserveKwh)
+      : null;
+  const auxGridKwhYear =
+    speicherGrenz && physicalKpiLookupSize > 0
+      ? reserveFlowAt(speicherGrenz.averageGridToAuxiliaryKwh)
+      : null;
+  // The reserve flow is a stored model flow in every 1.3.0 result (zero
+  // without a reserve); a missing field means no total, not a zero.
+  const reserveFlowForTotalKwhYear =
+    reserveMaintenance && speicherGrenz && physicalKpiLookupSize > 0
+      ? reserveFlowAt(speicherGrenz.averageGridToReserveKwh)
+      : null;
+  const meterGridImportKwhYear =
+    reserveFlowForTotalKwhYear !== null &&
+    auxGridKwhYear !== null &&
+    typeof ledgerGridImportAvgKwh === "number" &&
+    Number.isFinite(ledgerGridImportAvgKwh)
+      ? ledgerGridImportAvgKwh + auxGridKwhYear + reserveFlowForTotalKwhYear
+      : null;
 
   /** Ledger-only: never reconstruct as PV − Eigenverbrauch. */
   const einspeisungRechnerischKwhYear =
@@ -414,6 +519,9 @@ export function deriveSpeicherBusinessMetrics(
     recommendedPlanningSize,
     sizingMethodology,
     sizingStatus,
+    reserveTreatment,
+    requiredRemainingCapacityKwh,
+    remainingOperatingKwh,
     planningRemainingFraction,
     remainingUsableKwh,
     energyKpiCapacityKwh: energyCapacity.capacityKwh,
@@ -448,6 +556,9 @@ export function deriveSpeicherBusinessMetrics(
     ledgerGridImportAvgKwh,
     ledgerGridExportAvgKwh,
     netzbezugMitSpeicherKwhYear,
+    reserveMaintenance,
+    reserveGridImportKwhYear,
+    meterGridImportKwhYear,
     einspeisungRechnerischKwhYear,
     eigenverbrauchsquoteMitSpeicherPct,
   };

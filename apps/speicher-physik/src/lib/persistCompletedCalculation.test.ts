@@ -226,7 +226,8 @@ describe("mapCompletedCalculation", () => {
       recommendedTechnicalSize: expect.any(Number),
       recommendedPlanningSize: expect.any(Number),
       energyKpiCapacityKwh: expect.any(Number),
-      sizingRule: "dc-full-cycles-v1",
+      // C1 (owner-approved 2026-12-26) identifies every new calculation.
+      sizingRule: "dc-full-cycles-reserve-additive-v1",
       planningRemainingFraction: 0.8,
     });
     const presentation = row.result_snapshot.presentation as {

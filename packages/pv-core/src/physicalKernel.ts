@@ -57,8 +57,13 @@ export const DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH: ReadonlyArray<number> =
  * efficiencies or dispatch (that is BATTERY_MODEL_VERSION).
  *
  * 1.1.0: meta.timeStepHours / timeStepMinutes / stepsPerYear added.
+ * 1.2.0: reserve-maintenance flows (`gridToReserveKwh`, `pvToReserveKwh`,
+ * `reserveRestoredStoredKwh`, `reserveChargeLossKwh`, deficit fields) per
+ * battery and year, their multi-year averages, and `pvToReserveKwh` /
+ * `gridToReserveKwh` in the hourly series. `gridImportKwh` now includes the
+ * reserve grid import.
  */
-export const PHYSICAL_KERNEL_SCHEMA_VERSION = "1.1.0" as const;
+export const PHYSICAL_KERNEL_SCHEMA_VERSION = "1.2.0" as const;
 
 /** Production PVGIS radiation database used by the orchestrator. */
 export const DEFAULT_WEATHER_DATABASE = "PVGIS-SARAH2" as const;
@@ -80,6 +85,10 @@ export type PhysicalKernelHourlySeries = {
   gridImportKwh: number[];
   /** PV surplus not stored → export, kWh per step. */
   gridExportKwh: number[];
+  /** PV surplus (AC) used to restore the backup reserve, kWh per step. */
+  pvToReserveKwh?: number[];
+  /** Grid import (AC) used only to restore the backup reserve, kWh per step. */
+  gridToReserveKwh?: number[];
 };
 
 /**
@@ -91,7 +100,31 @@ export type PhysicalKernelBatteryYearResult = {
   selfConsumptionWithStorageKwh: number;
   gridToHouseholdKwh: number;
   gridToAuxiliaryKwh: number;
-  /** gridToHouseholdKwh + gridToAuxiliaryKwh */
+  /**
+   * Grid import used only to restore the protected backup reserve
+   * (model 1.3.0). Not household, auxiliary or EV consumption.
+   */
+  gridToReserveKwh: number;
+  /** PV surplus (AC) used to restore the backup reserve. */
+  pvToReserveKwh: number;
+  /** Stored energy added by reserve restoration (after charge losses). */
+  reserveRestoredStoredKwh: number;
+  /** Charge-path losses of reserve restoration (inside `chargeLossKwh`). */
+  reserveChargeLossKwh: number;
+  /** Effective reserve (stored kWh): min(R, C · depthOfDischarge). */
+  reserveTargetKwh: number;
+  /** Requested reserve beyond the capacity; can never be held. */
+  reserveCapacityShortfallKwh: number;
+  /** Stored-energy deficit below the reserve after the last step. */
+  reserveDeficitEndKwh: number;
+  /** Largest deficit left after any step. */
+  reserveDeficitMaxKwh: number;
+  /** Steps that ended with a deficit (charging-power limit). */
+  reserveDeficitSteps: number;
+  /**
+   * Total purchased electricity:
+   * gridToHouseholdKwh + gridToAuxiliaryKwh + gridToReserveKwh.
+   */
   gridImportKwh: number;
   gridExportKwh: number;
   batteryChargedKwh: number;
@@ -214,6 +247,12 @@ export type PhysicalKernelAggregates = {
   averageSocEndPct: Record<number, number>;
   averageEnergyBalanceErrorKwh: Record<number, number>;
   averageSelfDischargeLossKwh: Record<number, number>;
+  /** Reserve maintenance (model 1.3.0); all 0 without a backup reserve. */
+  averageGridToReserveKwh: Record<number, number>;
+  averagePvToReserveKwh: Record<number, number>;
+  averageReserveRestoredStoredKwh: Record<number, number>;
+  averageReserveChargeLossKwh: Record<number, number>;
+  averageReserveDeficitEndKwh: Record<number, number>;
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
@@ -354,7 +393,9 @@ function toBatteryYearResult(
   hourly?: PhysicalKernelHourlySeries
 ): PhysicalKernelBatteryYearResult {
   const gridImportKwh =
-    result.gridToHouseholdKwh + result.gridToAuxiliaryKwh;
+    result.gridToHouseholdKwh +
+    result.gridToAuxiliaryKwh +
+    result.gridToReserveKwh;
   const batteryLossesKwh =
     result.chargeLossKwh +
     result.dischargeLossKwh +
@@ -365,6 +406,15 @@ function toBatteryYearResult(
     selfConsumptionWithStorageKwh: result.selfConsumptionWithStorage,
     gridToHouseholdKwh: result.gridToHouseholdKwh,
     gridToAuxiliaryKwh: result.gridToAuxiliaryKwh,
+    gridToReserveKwh: result.gridToReserveKwh,
+    pvToReserveKwh: result.pvToReserveKwh,
+    reserveRestoredStoredKwh: result.reserveRestoredStoredKwh,
+    reserveChargeLossKwh: result.reserveChargeLossKwh,
+    reserveTargetKwh: result.reserveTargetKwh,
+    reserveCapacityShortfallKwh: result.reserveCapacityShortfallKwh,
+    reserveDeficitEndKwh: result.reserveDeficitEndKwh,
+    reserveDeficitMaxKwh: result.reserveDeficitMaxKwh,
+    reserveDeficitSteps: result.reserveDeficitSteps,
     gridImportKwh,
     gridExportKwh: result.gridExportKwh,
     batteryChargedKwh: result.totalChargedKwh,
@@ -527,6 +577,12 @@ function pickHourly(
     batteryDischargeKwh: result.hourlyDischargeKwh,
     gridImportKwh: result.hourlyGridImportKwh,
     gridExportKwh: result.hourlyGridExportKwh,
+    ...(result.hourlyPvToReserveKwh
+      ? { pvToReserveKwh: result.hourlyPvToReserveKwh }
+      : {}),
+    ...(result.hourlyGridToReserveKwh
+      ? { gridToReserveKwh: result.hourlyGridToReserveKwh }
+      : {}),
   };
 }
 
@@ -890,6 +946,31 @@ export function runPhysicalKernel(
       yearResults,
       batterySizes,
       (b) => b.selfDischargeLossKwh
+    ),
+    averageGridToReserveKwh: averageBySize(
+      yearResults,
+      batterySizes,
+      (b) => b.gridToReserveKwh
+    ),
+    averagePvToReserveKwh: averageBySize(
+      yearResults,
+      batterySizes,
+      (b) => b.pvToReserveKwh
+    ),
+    averageReserveRestoredStoredKwh: averageBySize(
+      yearResults,
+      batterySizes,
+      (b) => b.reserveRestoredStoredKwh
+    ),
+    averageReserveChargeLossKwh: averageBySize(
+      yearResults,
+      batterySizes,
+      (b) => b.reserveChargeLossKwh
+    ),
+    averageReserveDeficitEndKwh: averageBySize(
+      yearResults,
+      batterySizes,
+      (b) => b.reserveDeficitEndKwh
     ),
     averageSelfConsumptionWithoutStorageKwh: averageFiniteYears(
       years,

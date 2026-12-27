@@ -64,6 +64,7 @@ import {
   dcMeasuredProfileSentence,
   dcReportedEnergySentence,
   dcEnergyUnavailableSentence,
+  dcLargestInvestigatedSentence,
   dcIncompleteSentence,
   dcNoneSentence,
   dcOverviewNote,
@@ -80,6 +81,19 @@ import {
   legacyTechnicalLead,
   planningCapacityCaption,
   technicalBoundaryCaption,
+  dcReserveAvailabilityNote,
+  dcReserveRemainingSentence,
+  dcReserveSizingParagraph,
+  formatCapacityKwh,
+  RESERVE_RESULT_TITLE,
+  reserveResultCaption,
+  reserveSimulationNote,
+  METER_GRID_IMPORT_HELP_NO_RESERVE,
+  METER_GRID_IMPORT_LABEL,
+  meterGridImportPdfHelp,
+  PV_CHARGE_HELP,
+  PV_CHARGE_HELP_WITH_RESERVE,
+  type ReserveCopyContext,
 } from "@/lib/speicherSizingCopy";
 import { LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION } from "@/lib/speicherRecommendation";
 import { buildSpeicherBenefitComparison } from "@/lib/speicherBenefitComparison";
@@ -524,6 +538,10 @@ export function buildSpeicherPdfModel(
     planningExceedsSimulatedRange,
     sizingMethodology,
     sizingStatus,
+    reserveTreatment,
+    requiredRemainingCapacityKwh,
+    remainingOperatingKwh,
+    resolvedBackupReserveKwh,
     remainingUsableKwh,
     energyKpiAvailable,
     eigenverbrauchOhneSpeicher,
@@ -534,6 +552,9 @@ export function buildSpeicherPdfModel(
     pvYieldKwhAnnual,
     specificYieldKwhPerKwp,
     netzbezugMitSpeicherKwhYear,
+    reserveMaintenance,
+    reserveGridImportKwhYear,
+    meterGridImportKwhYear,
     einspeisungRechnerischKwhYear,
     eigenverbrauchsquoteMitSpeicherPct,
     batteryGeladenAvgKwh,
@@ -592,6 +613,16 @@ export function buildSpeicherPdfModel(
     : `${formatQuantityWithUnit(recommendedTechnicalSize, "kWh")} / ${fractionLabel} = ${formatQuantityWithUnit(planningQuotient, "kWh", 2)} → ${formatQuantityWithUnit(recommendedPlanningSize, "kWh")}`;
 
   const dcCopy = sizingMethodology === "dc-full-cycles";
+  // Same reserve rules as the result page (SpeicherReportView).
+  const hasActiveBackupReserve = resolvedBackupReserveKwh > 0;
+  const reserveCopy: ReserveCopyContext = hasActiveBackupReserve
+    ? { reserveKwh: resolvedBackupReserveKwh, treatment: reserveTreatment }
+    : null;
+  const additiveReserveKwh =
+    dcCopy && hasActiveBackupReserve && reserveTreatment === "reserve-additive"
+      ? resolvedBackupReserveKwh
+      : 0;
+  const energyReserveKwh = hasActiveBackupReserve ? resolvedBackupReserveKwh : 0;
   const heatPump = heatPumpCitation(snapshot);
   const sources = getCitedReportSources(
     sizingMethodology,
@@ -623,8 +654,15 @@ export function buildSpeicherPdfModel(
         recommendedPlanningSize,
       )
     : null;
-  const formulaExpression = dcCopy
-    ? dcPlanningFormula(recommendedTechnicalSize, recommendedPlanningSize)
+  const dcFormula = dcCopy
+    ? dcPlanningFormula(
+        recommendedTechnicalSize,
+        recommendedPlanningSize,
+        additiveReserveKwh,
+      )
+    : null;
+  const formulaExpression = dcFormula
+    ? dcFormula.expression
     : legacyFormulaExpression;
 
   const lookup = physicalKpiLookupSize;
@@ -775,12 +813,20 @@ export function buildSpeicherPdfModel(
     technical: {
       value: formatQuantityDe(recommendedTechnicalSize),
       unit: "kWh",
-      caption: technicalBoundaryCaption(sizingMethodology),
+      caption: technicalBoundaryCaption(sizingMethodology, reserveCopy),
     },
+    reserve:
+      additiveReserveKwh > 0
+        ? {
+            title: RESERVE_RESULT_TITLE,
+            value: formatCapacityKwh(additiveReserveKwh),
+            caption: reserveResultCaption(),
+          }
+        : null,
     planning: {
       value: formatQuantityDe(recommendedPlanningSize),
       unit: "kWh",
-      caption: planningCapacityCaption(sizingMethodology),
+      caption: planningCapacityCaption(sizingMethodology, reserveCopy),
       title: dcCopy
         ? "Empfohlene Anfangskapazität"
         : "Planerische Anfangskapazität",
@@ -828,8 +874,8 @@ export function buildSpeicherPdfModel(
       recommendedTechnicalSize > 0
         ? dcCopy
           ? energyKpiAvailable
-            ? dcOverviewNote(recommendedPlanningSize)
-            : dcEnergyUnavailableSentence(recommendedPlanningSize)
+            ? dcOverviewNote(recommendedPlanningSize, energyReserveKwh)
+            : dcEnergyUnavailableSentence()
           : "Eigenverbrauch und Autarkie beziehen sich auf die technische Speichergrenze."
         : null,
     basisNote: dcCopy
@@ -908,12 +954,39 @@ export function buildSpeicherPdfModel(
         : "Oberhalb dieser Kapazität nimmt der zusätzliche Eigenverbrauch nur noch langsam zu.",
       ageing: dcCopy
         ? [
+            // Same condition and wording as the web report: the technical limit
+            // is the largest simulated capacity, so nothing above it is known.
+            sizingStatus === "selected" &&
+            recommendedTechnicalSize > 0 &&
+            recommendedTechnicalSize ===
+              Math.max(
+                ...((report.speicherGrenz as unknown as { batterySizes: number[] })
+                  .batterySizes ?? []),
+                0,
+              )
+              ? dcLargestInvestigatedSentence(recommendedTechnicalSize)
+              : null,
             dcAgeingParagraph(),
-            remainingUsableKwh !== null
-              ? dcRemainingCapacitySentence(
-                  recommendedPlanningSize,
-                  remainingUsableKwh
+            additiveReserveKwh > 0 && requiredRemainingCapacityKwh !== null
+              ? dcReserveSizingParagraph(
+                  recommendedTechnicalSize,
+                  additiveReserveKwh,
+                  requiredRemainingCapacityKwh,
                 )
+              : null,
+            remainingUsableKwh !== null
+              ? additiveReserveKwh > 0 && remainingOperatingKwh !== null
+                ? dcReserveRemainingSentence({
+                    planningKwh: recommendedPlanningSize,
+                    remainingKwh: remainingUsableKwh,
+                    reserveKwh: additiveReserveKwh,
+                    operatingKwh: remainingOperatingKwh,
+                    technicalKwh: recommendedTechnicalSize,
+                  })
+                : dcRemainingCapacitySentence(
+                    recommendedPlanningSize,
+                    remainingUsableKwh
+                  )
               : null,
           ]
             .filter((line): line is string => line !== null)
@@ -921,19 +994,32 @@ export function buildSpeicherPdfModel(
         : legacyAgeingParagraph(),
       formulaLabel: dcCopy ? "Empfohlene Anfangskapazität" : "Planerische Anfangskapazität",
       formulaExpression: recommendedTechnicalSize > 0 ? formulaExpression : "",
-      formulaRounding: dcCopy
-        ? "Auf volle kWh aufgerundet. Kein weiterer Sicherheitsaufschlag."
+      formulaRounding: dcFormula
+        ? `${dcFormula.rounding}. Kein weiterer Sicherheitsaufschlag.`
         : "Auf volle kWh aufgerundet.",
       xAxisLabel: "Speicherkapazität (kWh)",
       yAxisLabel: "Eigenverbrauch (kWh/Jahr)",
-      caveat: dcCopy
-        ? dcReportedEnergySentence(
-            recommendedTechnicalSize,
-            recommendedPlanningSize,
-            energyKpiAvailable,
-            sizingStatus === "incomplete",
-          )
-        : legacyCaveat(recommendedTechnicalSize),
+      caveat: [
+        dcCopy
+          ? dcReportedEnergySentence(
+              recommendedTechnicalSize,
+              recommendedPlanningSize,
+              energyKpiAvailable,
+              sizingStatus === "incomplete",
+              energyReserveKwh,
+            )
+          : legacyCaveat(recommendedTechnicalSize),
+        hasActiveBackupReserve
+          ? reserveSimulationNote(
+              resolvedBackupReserveKwh,
+              reserveCopy?.treatment ?? "reserve-in-sweep",
+              reserveMaintenance,
+            )
+          : null,
+        dcCopy && hasActiveBackupReserve ? dcReserveAvailabilityNote(reserveMaintenance) : null,
+      ]
+        .filter((line): line is string => line !== null)
+        .join(" "),
       planningExceedsSimulatedRange,
     },
     robustness,
@@ -944,6 +1030,7 @@ export function buildSpeicherPdfModel(
             recommendedPlanningSize,
             energyKpiAvailable,
             sizingStatus === "incomplete",
+            energyReserveKwh,
           )
         : `Alle technischen Kennzahlen beziehen sich auf die technische Speichergrenze von ${recommendedTechnicalSize} kWh und nicht auf die planerische Kaufempfehlung.`,
       rowsLeft: [
@@ -971,7 +1058,10 @@ export function buildSpeicherPdfModel(
         },
         {
           label: "PV-Energie zur Batterieladung",
-          help: "PV-Überschuss vor den modellierten Ladeverlusten.",
+          help:
+            reserveGridImportKwhYear !== null
+              ? PV_CHARGE_HELP_WITH_RESERVE
+              : PV_CHARGE_HELP,
           value: formatRoundedKwhPerYear(batteryGeladenAvgKwh),
         },
         {
@@ -991,6 +1081,22 @@ export function buildSpeicherPdfModel(
           help: "Nur Netzbezug des Haushalts; Netzbezug des Speichersystems ist nicht enthalten.",
           value: formatKwhPerYear(netzbezugMitSpeicherKwhYear, 0),
         },
+        // One compact PDF row: the reserve share is named in its help line.
+        // The web report keeps two separate rows.
+        ...(meterGridImportKwhYear !== null
+          ? [
+              {
+                label: METER_GRID_IMPORT_LABEL,
+                help:
+                  reserveGridImportKwhYear !== null
+                    ? meterGridImportPdfHelp(
+                        formatKwhPerYear(reserveGridImportKwhYear, 2),
+                      )
+                    : METER_GRID_IMPORT_HELP_NO_RESERVE,
+                value: formatKwhPerYear(meterGridImportKwhYear, 0),
+              },
+            ]
+          : []),
         {
           label: "Modellierte Netzeinspeisung",
           help: "Verbleibender PV-Überschuss am AC-Bus nach Haushaltsverbrauch, Systemverbrauch und Batterieladung. Keine Abbildung von EEG-Abrechnung oder realem Zählerverhalten.",

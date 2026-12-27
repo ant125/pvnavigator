@@ -116,6 +116,12 @@ export type SpeicherwertReport = {
     weatherYears: { first: number; last: number; count: number };
     loadProfile: string;
     batteryModelVersion: string;
+    /**
+     * Battery model ≥ 1.3.0: grid energy that restores the backup reserve is
+     * part of the import (set by the server from the ledger; absent in
+     * samples and older reports).
+     */
+    reserveMaintenance?: boolean;
     capacityCurveId: string;
   };
   inputs: {

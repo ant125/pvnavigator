@@ -36,8 +36,23 @@ import {
   legacyCaveat,
   legacyPlanningFormula,
   legacyTechnicalLead,
+  dcReserveAvailabilityNote,
+  dcReserveRemainingSentence,
+  dcReserveSizingParagraph,
+  formatCapacityKwh,
   planningCapacityCaption,
+  RESERVE_RESULT_TITLE,
+  reserveResultCaption,
+  reserveSimulationNote,
+  METER_GRID_IMPORT_HELP,
+  METER_GRID_IMPORT_HELP_NO_RESERVE,
+  METER_GRID_IMPORT_LABEL,
+  PV_CHARGE_HELP,
+  PV_CHARGE_HELP_WITH_RESERVE,
+  RESERVE_GRID_IMPORT_HELP,
+  RESERVE_GRID_IMPORT_LABEL,
   technicalBoundaryCaption,
+  type ReserveCopyContext,
 } from "@/lib/speicherSizingCopy";
 import { citationNumbersOf, cite } from "@/lib/reportCitations";
 import { robustnessEnergyMatchesCapacity } from "@/lib/robustnessSimHelpers";
@@ -352,6 +367,7 @@ export function SpeicherReportView({
     sizingMethodologyProp ??
     (presentationOverride &&
     presentationOverride.sizingRule !== "dc-full-cycles-v1" &&
+    presentationOverride.sizingRule !== "dc-full-cycles-reserve-additive-v1" &&
     typeof presentationOverride.energyKpiCapacityKwh !== "number"
       ? "legacy-plateau"
       : "dc-full-cycles");
@@ -383,6 +399,9 @@ export function SpeicherReportView({
     physicalKpiLookupSize,
     planningExceedsSimulatedRange,
     sizingStatus,
+    reserveTreatment,
+    requiredRemainingCapacityKwh,
+    remainingOperatingKwh,
     remainingUsableKwh,
     energyKpiAvailable,
     batteryGeladenAvgKwh,
@@ -399,6 +418,9 @@ export function SpeicherReportView({
     pvYieldKwhAnnual,
     specificYieldKwhPerKwp,
     netzbezugMitSpeicherKwhYear,
+    reserveMaintenance,
+    reserveGridImportKwhYear,
+    meterGridImportKwhYear,
     einspeisungRechnerischKwhYear,
     eigenverbrauchsquoteMitSpeicherPct,
   } = metrics;
@@ -465,6 +487,15 @@ export function SpeicherReportView({
     typeof resolvedBackupReserveKwh === "number" &&
     Number.isFinite(resolvedBackupReserveKwh) &&
     resolvedBackupReserveKwh > 0;
+  const reserveCopy: ReserveCopyContext = hasActiveBackupReserve
+    ? { reserveKwh: resolvedBackupReserveKwh, treatment: reserveTreatment }
+    : null;
+  // C1 with a reserve: technical limit without reserve, reserve added before
+  // the planning division. Stored reports before C1 keep their own copy.
+  const additiveReserveKwh =
+    dcCopy && hasActiveBackupReserve && reserveTreatment === "reserve-additive"
+      ? resolvedBackupReserveKwh
+      : 0;
 
   const formatKwh = (value: number | null | undefined) =>
     typeof value === "number" && Number.isFinite(value)
@@ -583,7 +614,7 @@ export function SpeicherReportView({
                       <p className="sg-result-caption">
                         {dcCopy ? (
                           <CitedText
-                            text={technicalBoundaryCaption(sizingMethodology)}
+                            text={technicalBoundaryCaption(sizingMethodology, reserveCopy)}
                             numbers={citationNumbers}
                           />
                         ) : (
@@ -608,7 +639,7 @@ export function SpeicherReportView({
                       <p className="sg-result-caption">
                         {dcCopy ? (
                           <CitedText
-                            text={planningCapacityCaption(sizingMethodology)}
+                            text={planningCapacityCaption(sizingMethodology, reserveCopy)}
                             numbers={citationNumbers}
                           />
                         ) : (
@@ -617,6 +648,15 @@ export function SpeicherReportView({
                       </p>
                     </div>
                   </div>
+
+                  {additiveReserveKwh > 0 ? (
+                    <div className="mt-4 border-t border-line-soft pt-3">
+                      <p className="sg-result-title">
+                        {RESERVE_RESULT_TITLE}: {formatCapacityKwh(additiveReserveKwh)}
+                      </p>
+                      <p className="sg-result-caption">{reserveResultCaption()}</p>
+                    </div>
+                  ) : null}
 
                   {dcCopy ? (
                     <p className="mt-4 max-w-reading text-xs leading-relaxed text-ink-muted">
@@ -737,7 +777,7 @@ export function SpeicherReportView({
       missingMessage={
         dcCopy && !(recommendedTechnicalSize > 0 && energyKpiAvailable)
           ? recommendedTechnicalSize > 0
-            ? dcEnergyUnavailableSentence(recommendedPlanningSize)
+            ? dcEnergyUnavailableSentence()
             : "Es wurde keine Jahresansicht gespeichert, weil keine untersuchte Kapazität empfohlen wird."
           : null
       }
@@ -1192,7 +1232,9 @@ export function SpeicherReportView({
                           <span
                             className={`block ${SPEICHER_REPORT_HELPER_TEXT} mt-0.5`}
                           >
-                            PV-Überschuss vor den modellierten Ladeverlusten.
+                            {reserveGridImportKwhYear !== null
+                              ? PV_CHARGE_HELP_WITH_RESERVE
+                              : PV_CHARGE_HELP}
                           </span>
                         </dt>
                         <dd className={REPORT_METRIC_VALUE}>
@@ -1270,6 +1312,44 @@ export function SpeicherReportView({
                             : PLACEHOLDER}
                         </dd>
                       </div>
+
+                      {reserveGridImportKwhYear !== null ? (
+                        <div className={REPORT_METRIC_ROW}>
+                          <dt className={REPORT_METRIC_LABEL}>
+                            <span className="block leading-snug">
+                              {RESERVE_GRID_IMPORT_LABEL}
+                            </span>
+                            <span
+                              className={`block ${SPEICHER_REPORT_HELPER_TEXT} mt-0.5`}
+                            >
+                              {RESERVE_GRID_IMPORT_HELP}
+                            </span>
+                          </dt>
+                          <dd className={REPORT_METRIC_VALUE}>
+                            {formatKwhPerYear(reserveGridImportKwhYear, 2)}
+                          </dd>
+                        </div>
+                      ) : null}
+
+                      {meterGridImportKwhYear !== null ? (
+                        <div className={REPORT_METRIC_ROW}>
+                          <dt className={REPORT_METRIC_LABEL}>
+                            <span className="block leading-snug">
+                              {METER_GRID_IMPORT_LABEL}
+                            </span>
+                            <span
+                              className={`block ${SPEICHER_REPORT_HELPER_TEXT} mt-0.5`}
+                            >
+                              {reserveGridImportKwhYear !== null
+                                ? METER_GRID_IMPORT_HELP
+                                : METER_GRID_IMPORT_HELP_NO_RESERVE}
+                            </span>
+                          </dt>
+                          <dd className={REPORT_METRIC_VALUE}>
+                            {formatKwhPerYear(meterGridImportKwhYear, 0)}
+                          </dd>
+                        </div>
+                      ) : null}
 
                       <div className={REPORT_METRIC_ROW}>
                         <dt className={REPORT_METRIC_LABEL}>
@@ -1434,6 +1514,11 @@ export function SpeicherReportView({
   const afterBoundaryText = afterBoundaryGain
     ? formatAfterBoundaryEigenverbrauch(afterBoundaryGain)
     : null;
+  const dcFormula = dcPlanningFormula(
+    recommendedTechnicalSize,
+    recommendedPlanningSize,
+    additiveReserveKwh,
+  );
   const largestInvestigated =
     dcCopy &&
     sizingStatus === "selected" &&
@@ -1500,23 +1585,44 @@ export function SpeicherReportView({
                           legacyAgeingParagraph()
                         )}
                       </p>
+                      {additiveReserveKwh > 0 &&
+                      requiredRemainingCapacityKwh !== null ? (
+                        <p>
+                          {dcReserveSizingParagraph(
+                            recommendedTechnicalSize,
+                            additiveReserveKwh,
+                            requiredRemainingCapacityKwh,
+                          )}
+                        </p>
+                      ) : null}
                       <p className="rounded-sm border border-line-soft bg-surface-muted px-4 py-3 font-mono font-medium tabular-nums text-ink">
                         {dcCopy
-                          ? dcPlanningFormula(
-                              recommendedTechnicalSize,
-                              recommendedPlanningSize,
-                            )
+                          ? `Empfohlene Anfangskapazität = ${dcFormula.expression}`
                           : legacyPlanningFormula(
                               recommendedTechnicalSize,
                               recommendedPlanningSize,
                             )}
+                        {dcCopy ? (
+                          <>
+                            <br />
+                            {dcFormula.rounding}
+                          </>
+                        ) : null}
                       </p>
                       {dcCopy && remainingUsableKwh !== null ? (
                         <p>
-                          {dcRemainingCapacitySentence(
-                            recommendedPlanningSize,
-                            remainingUsableKwh,
-                          )}
+                          {additiveReserveKwh > 0 && remainingOperatingKwh !== null
+                            ? dcReserveRemainingSentence({
+                                planningKwh: recommendedPlanningSize,
+                                remainingKwh: remainingUsableKwh,
+                                reserveKwh: additiveReserveKwh,
+                                operatingKwh: remainingOperatingKwh,
+                                technicalKwh: recommendedTechnicalSize,
+                              })
+                            : dcRemainingCapacitySentence(
+                                recommendedPlanningSize,
+                                remainingUsableKwh,
+                              )}
                         </p>
                       ) : null}
                       <p className="text-xs italic leading-relaxed text-ink-muted">
@@ -1525,24 +1631,32 @@ export function SpeicherReportView({
                             ? dcEnergyBasisSentence(
                                 recommendedPlanningSize,
                                 recommendedTechnicalSize,
+                                hasActiveBackupReserve ? resolvedBackupReserveKwh : 0,
                               )
-                            : dcEnergyUnavailableSentence(recommendedPlanningSize)
+                            : dcEnergyUnavailableSentence()
                           : legacyCaveat(recommendedTechnicalSize)}
                       </p>
                       {planningExceedsSimulatedRange && (
                         <p className="rounded-sm border border-warning/40 bg-warning-soft px-4 py-3 text-sm leading-relaxed text-warning">
                           {dcCopy
-                            ? dcEnergyUnavailableSentence(recommendedPlanningSize)
+                            ? dcEnergyUnavailableSentence()
                             : "Die planerische Anfangskapazität liegt außerhalb des simulierten Speicherbereichs von 5–30 kWh."}
                         </p>
                       )}
                       {hasActiveBackupReserve && (
                         <>
                           <p className="text-xs leading-relaxed text-ink-muted">
-                            Durch die aktivierte Notstromreserve steht ein Teil
-                            des Speichers im Alltag nicht zur Verfügung. Dadurch
-                            sinken Eigenverbrauch und Autarkie leicht.
+                            {reserveSimulationNote(
+                              resolvedBackupReserveKwh,
+                              reserveCopy?.treatment ?? "reserve-in-sweep",
+                              reserveMaintenance,
+                            )}
                           </p>
+                          {dcCopy ? (
+                            <p className="text-xs leading-relaxed text-ink-muted">
+                              {dcReserveAvailabilityNote(reserveMaintenance)}
+                            </p>
+                          ) : null}
                         </>
                       )}
                     </div>
@@ -1571,14 +1685,17 @@ export function SpeicherReportView({
         <p className="text-sm leading-relaxed text-ink-secondary">
           {dcCopy
             ? energyKpiAvailable
-              ? dcOverviewNote(recommendedPlanningSize)
-              : dcEnergyUnavailableSentence(recommendedPlanningSize)
+              ? dcOverviewNote(
+                  recommendedPlanningSize,
+                  hasActiveBackupReserve ? resolvedBackupReserveKwh : 0,
+                )
+              : dcEnergyUnavailableSentence()
             : `Eigenverbrauch und Autarkie beziehen sich auf die technische Speichergrenze${
                 hasActiveBackupReserve
                   ? ` und berücksichtigen eine Notstromreserve von ${formatQuantityWithUnit(resolvedBackupReserveKwh, "kWh")}`
                   : ""
               }.`}
-          {dcCopy && hasActiveBackupReserve
+          {dcCopy && hasActiveBackupReserve && !energyKpiAvailable
             ? ` Die Notstromreserve von ${formatQuantityWithUnit(resolvedBackupReserveKwh, "kWh")} bleibt in der Simulation berücksichtigt.`
             : null}
         </p>
@@ -1663,6 +1780,17 @@ export function SpeicherReportView({
                       "Die planerische Kaufempfehlung berücksichtigt zusätzlich eine einheitliche Alterungsreserve. Sie ist keine Prognose der tatsächlichen Batteriealterung und keine Herstellergarantie."
                     )}
                   </p>
+                  {additiveReserveKwh > 0 &&
+                  requiredRemainingCapacityKwh !== null ? (
+                    <p className={REPORT_NOTE}>
+                      {dcReserveSizingParagraph(
+                        recommendedTechnicalSize,
+                        additiveReserveKwh,
+                        requiredRemainingCapacityKwh,
+                      )}{" "}
+                      {dcReserveAvailabilityNote()}
+                    </p>
+                  ) : null}
                   <p className={REPORT_NOTE}>
                     {dcCopy
                       ? `Die Berechnung basiert auf einer Simulation in 15-Minuten-Schritten (${formatQuantityDe(35040)} Zeitschritte pro Jahr). Die 15 Wetterjahre sind ein Klimamittel und kein zehnjähriger Alterungsverlauf.`

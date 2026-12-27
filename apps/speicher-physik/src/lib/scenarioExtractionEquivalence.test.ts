@@ -17,6 +17,7 @@ import {
 import {
   calculateSpeicherResult,
   toSpeicherGrenzPayload,
+  toTechnicalSizingSweep,
 } from "./calculateSpeicherResult";
 import { householdLoadPipelineFromOption } from "./householdLoadPipeline";
 import { commuterEvInput } from "@/test/evFixtures";
@@ -103,7 +104,16 @@ describe("B4 extraction: package API equals SpeicherGrenze entry point", () => {
           backupReserveKwh: BASE.backupReserveKwh,
         });
 
-        expect(toSpeicherGrenzPayload(kernel)).toStrictEqual(viaApp.speicherGrenz);
+        // C1: with a reserve the app adds the reserve-free sizing sweep; the
+        // main sweep (battery with reserve) is unchanged.
+        const { technicalSizingSweep, ...mainSweep } = viaApp.speicherGrenz;
+        expect(toSpeicherGrenzPayload(kernel)).toStrictEqual(mainSweep);
+        const sizingKernel = await runScenarioKernel(scenario, {
+          batterySizes: BASE.batterySizes,
+          backupReserveKwh: 0,
+          retainStorageFirst: false,
+        });
+        expect(technicalSizingSweep).toStrictEqual(toTechnicalSizingSweep(sizingKernel));
         expect(stages).toEqual(testCase.ev ? ["pv", "load", "ev"] : ["pv", "load"]);
 
         // Zero-storage baseline marker: EV-first PV-surplus only, same value

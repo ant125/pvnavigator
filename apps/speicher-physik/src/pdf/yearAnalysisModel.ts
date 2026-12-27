@@ -31,7 +31,7 @@
  * quarter-hours / 1 h. Charge and discharge are summed separately.
  */
 
-import { BATTERY_MODEL_VERSION, resolveHybridBatteryPowerLimitKw } from "../../../../packages/pv-core";
+import { powerLimitCurveForModelVersion, resolveHybridBatteryPowerLimitKw } from "../../../../packages/pv-core";
 import {
   aggregateIntervalsToHourRows,
   scaleForRows,
@@ -179,7 +179,7 @@ const FLOW_DEFS: {
     key: "gridImportKwh",
     label: "Netzbezug",
     definition:
-      "Netzbezug für den verbleibenden Verbrauch einschließlich der Hilfsleistung des Speichers, kWh.",
+      "Netzbezug für den verbleibenden Verbrauch einschließlich der Hilfsleistung des Speichers, ohne Netzstrom zur Reservenerhaltung (separat bilanziert), kWh.",
     pattern: "solid",
     storage: false,
   },
@@ -564,7 +564,7 @@ export function buildPdfYearPages(args: BuildArgs): PdfYearPages | null {
   const dummyLimit = showStorage
     ? resolveHybridBatteryPowerLimitKw(
         document.technicalCapacityKwh,
-        document.batteryModelVersion === BATTERY_MODEL_VERSION ? "current" : "legacy",
+        powerLimitCurveForModelVersion(document.batteryModelVersion),
       )
     : 0;
   const scaleRows = prepared.flatMap((entry) => entry.rows);

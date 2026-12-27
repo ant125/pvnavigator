@@ -16,6 +16,9 @@ export {
   DEFAULT_BATTERY_SPEC,
   DEFAULT_TIME_STEP_HOURS,
   BATTERY_MODEL_VERSION,
+  RESERVE_MAINTENANCE_MODEL_VERSION,
+  modelVersionHasReserveMaintenance,
+  type StoredBatteryModelVersion,
   type BatterySpec,
   type BatterySimulationResult,
   type BatterySimulationHourlyOptions,
@@ -24,6 +27,7 @@ export {
 
 export {
   resolveHybridBatteryPowerLimitKw,
+  powerLimitCurveForModelVersion,
   resolveBatteryPowerLimitsKw,
   type BatteryPowerLimitFields,
 } from "./batteryPowerLimit";

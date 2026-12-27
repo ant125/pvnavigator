@@ -12,7 +12,7 @@ import {
   type SpeicherwertEvaluationRef,
 } from "@pv-auth/session";
 
-import { RECALCULATION_REQUIRED_MESSAGE } from "@speicherwert/store";
+import { recalculationRequiredMessage } from "@speicherwert/store";
 
 import { CalculationFlow } from "@/calculation/CalculationFlow";
 import { FLOW_MESSAGES } from "@/calculation/messages";
@@ -231,7 +231,9 @@ export default async function BerechnungPage({
       <MessagePage
         title={assessment.status === "invalid" ? "Nicht verwendbar" : "Neuberechnung nötig"}
         message={
-          assessment.status === "invalid" ? FLOW_MESSAGES.sourceInvalid : RECALCULATION_REQUIRED_MESSAGE
+          assessment.status === "invalid"
+            ? FLOW_MESSAGES.sourceInvalid
+            : recalculationRequiredMessage(assessment.reason)
         }
       >
         <p>

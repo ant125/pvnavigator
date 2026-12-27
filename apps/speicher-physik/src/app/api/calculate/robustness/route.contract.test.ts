@@ -19,6 +19,12 @@ describe("split calculation routes", () => {
     expect(route).toContain('record.mode === "status"');
     expect(route).toContain("readRobustnessCalculationStatus");
     expect(route).not.toMatch(/\.update\(\{\s*result_snapshot/);
+    // A saved report's analysis is never finished with another battery model.
+    expect(route).toContain("battery_model_version");
+    expect(route.indexOf("robustnessContinuationModelGuard(loaded.data)")).toBeGreaterThan(0);
+    expect(route.indexOf("robustnessContinuationModelGuard(loaded.data)")).toBeLessThan(
+      route.indexOf("await runPersistedRobustnessBatch"),
+    );
     expect(route).not.toMatch(/loadHourlyPvByYear|geocodeAddress|seriescalc/);
     expect(config).toContain('"/api/calculate/robustness": ["./data/wpuq/**/*"]');
     const batch = source("src/lib/robustnessBatch.ts");

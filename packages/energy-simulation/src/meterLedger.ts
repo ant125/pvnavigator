@@ -11,9 +11,14 @@
  * - storage-first PV-surplus: Σ min(pv, load) + EV surplus without storage;
  *   `evHome_0` is the EV home charging without storage (surplus + grid).
  *
- * Battery rows: import = gridToHousehold + gridToAuxiliary, export =
- * gridExport, exactly as simulated. Conversion losses, self-discharge,
- * standby, ΔSoC and storage-first EV charging are already inside them.
+ * Battery rows: import = gridToHousehold + gridToAuxiliary + gridToReserve,
+ * export = gridExport, exactly as simulated. Conversion losses,
+ * self-discharge, standby, ΔSoC and storage-first EV charging are already
+ * inside them. `gridToReserve` (battery model ≥ 1.3.0) is electricity bought
+ * only to restore the protected backup reserve: a meter import that is not
+ * household, auxiliary or EV consumption. PV used for the reserve is not
+ * exported, so it shows up as lost export. The charge-path losses of both
+ * are inside `batteryLossesKwh`; the restored energy is inside ΔSoC.
  */
 import type {
   PhysicalKernelBatteryYearResult,
@@ -62,6 +67,9 @@ export type BatteryMeterYear = {
   batteryDischargedKwh: number;
   gridToHouseholdKwh: number;
   gridToAuxiliaryKwh: number;
+  /** Purchased electricity that only restores the protected backup reserve. */
+  gridToReserveKwh: number;
+  /** gridToHousehold + gridToAuxiliary + gridToReserve */
   gridImportKwh: number;
   gridExportKwh: number;
   /**
@@ -124,7 +132,8 @@ export function batteryMeterYear(
     assertFinite(battery.socStartKwh, `socStart ${label}`);
   const gridToHouseholdKwh = assertFinite(battery.gridToHouseholdKwh, `grid→household ${label}`);
   const gridToAuxiliaryKwh = assertFinite(battery.gridToAuxiliaryKwh, `grid→auxiliary ${label}`);
-  const gridImportKwh = gridToHouseholdKwh + gridToAuxiliaryKwh;
+  const gridToReserveKwh = assertFinite(battery.gridToReserveKwh, `grid→reserve ${label}`);
+  const gridImportKwh = gridToHouseholdKwh + gridToAuxiliaryKwh + gridToReserveKwh;
   const gridExportKwh = assertFinite(battery.gridExportKwh, `export ${label}`);
   const meterBalanceErrorKwh =
     pvKwh +
@@ -147,6 +156,7 @@ export function batteryMeterYear(
     batteryDischargedKwh: assertFinite(battery.batteryDischargedKwh, `discharged ${label}`),
     gridToHouseholdKwh,
     gridToAuxiliaryKwh,
+    gridToReserveKwh,
     gridImportKwh,
     gridExportKwh,
     meterBalanceErrorKwh,

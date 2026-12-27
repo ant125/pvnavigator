@@ -125,8 +125,8 @@ async function snapshotRow(ev: HouseholdCalculationInput["ev"]) {
 }
 
 describe("zero-storage baseline marker: write path", () => {
-  it("keeps BATTERY_MODEL_VERSION at 1.2.0 and names the marker v2", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.2.0");
+  it("names the marker v2 independently of BATTERY_MODEL_VERSION (1.3.0)", () => {
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
     expect(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY).toBe(V2);
     expect(ZERO_STORAGE_BASELINE_SNAPSHOT_KEY).toBe("zero_storage_baseline_version");
   });
@@ -136,7 +136,7 @@ describe("zero-storage baseline marker: write path", () => {
     async (mode, ev) => {
       const { output, row } = await snapshotRow(ev);
       const snapshot = row.result_snapshot as Record<string, unknown>;
-      expect(row.battery_model_version).toBe("1.2.0");
+      expect(row.battery_model_version).toBe(BATTERY_MODEL_VERSION);
       if (mode === "EV-first PV-surplus") {
         expect(output.zeroStorageBaselineVersion).toBe(V2);
         expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V2);

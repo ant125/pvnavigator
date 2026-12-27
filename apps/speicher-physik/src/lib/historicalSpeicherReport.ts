@@ -26,7 +26,11 @@ import {
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V1,
   SPEICHER_GRENZE_RESULT_SCHEMA_VERSION_V2,
 } from "@/lib/persistCompletedCalculation";
-import type { SizingMethodology } from "@/lib/speicherRecommendation";
+import {
+  SIZING_RULE_DC_FULL_CYCLES,
+  SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
+  type SizingMethodology,
+} from "@/lib/speicherRecommendation";
 import {
   ZeroStorageBaselineError,
   readZeroStorageBaselineVersion,
@@ -262,10 +266,13 @@ function parsePresentation(
       snapshot.presentation.planningRemainingFraction,
     );
     const sizingRule = snapshot.presentation.sizingRule;
+    // Both v3 rules keep their own frozen sizes; an unknown rule is not
+    // read under either one.
     if (
       energyKpiCapacityKwh === undefined ||
       planningRemainingFraction === undefined ||
-      sizingRule !== "dc-full-cycles-v1"
+      (sizingRule !== SIZING_RULE_DC_FULL_CYCLES &&
+        sizingRule !== SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE)
     ) {
       return null;
     }
@@ -342,6 +349,16 @@ export function parseHistoricalSpeicherReport(
   const verifiedResult = parseVerifiedResult(row.result_snapshot.verifiedResult);
   const speicherGrenz = row.result_snapshot.speicherGrenz;
   if (!verifiedResult || !isRecord(speicherGrenz)) {
+    return incompatibleFromRow(row);
+  }
+  // A negative stored reserve cannot be read under any sizing rule: refuse
+  // the report explicitly instead of failing while its figures are derived.
+  const storedReserveKwh = asFiniteNumber(row.input.backupReserveKwh);
+  if (
+    (storedReserveKwh !== undefined && storedReserveKwh < 0) ||
+    (verifiedResult.backupReserveKwh !== undefined &&
+      verifiedResult.backupReserveKwh < 0)
+  ) {
     return incompatibleFromRow(row);
   }
 

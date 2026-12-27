@@ -528,6 +528,9 @@ export function ReportResult({ report }: { report: Report }) {
           <p className={`mt-4 max-w-reading ${NOTE}`}>
             Lade- und Entladeverluste, Selbstentladung und der Eigenverbrauch des Speichers sind in
             den Netzflüssen bereits enthalten und werden nicht zusätzlich abgezogen.
+            {report.source.reserveMaintenance === true && report.source.backupReserveKwh > 0
+              ? " Der Netzstrom, der Selbstentladungsverluste der Notstromreserve ausgleicht, ist im Netzbezug enthalten und wird wie anderer Strombezug bewertet. Die Notstromfähigkeit selbst wird nicht in Euro bewertet."
+              : null}
           </p>
 
           <details className="mt-5">

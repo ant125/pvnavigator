@@ -6,7 +6,14 @@
 import { describe, expect, it } from "vitest";
 import { SOURCE_REUSE_POLICY_V1 } from "@energy-simulation/core";
 
-import { assessSourceCalculations, MAX_SOURCE_BATCH, type AssessableSource, type TrustedWriter } from "../src/index";
+import {
+  assessSourceCalculations,
+  MAX_SOURCE_BATCH,
+  RECALCULATION_REQUIRED_MESSAGE,
+  recalculationRequiredMessage,
+  type AssessableSource,
+  type TrustedWriter,
+} from "../src/index";
 
 const V3 = SOURCE_REUSE_POLICY_V1.resultSchemaVersion;
 const MODEL = SOURCE_REUSE_POLICY_V1.batteryModelVersion;
@@ -116,5 +123,16 @@ describe("assessSourceCalculations", () => {
     const { writer, calls } = writerOf(() => ({ data: [], error: null }));
     await assessSourceCalculations(writer, [source("old", { battery_model_version: "1.0.0" })]);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("recalculation messages (battery model 1.3.0)", () => {
+  it("names the older battery model, the route and that the old report stays", () => {
+    const text = recalculationRequiredMessage("battery-model-version");
+    expect(text).toContain("älteren Batteriemodell");
+    expect(text).toContain("„Eingaben bearbeiten“");
+    expect(text).toContain("als neue Berechnung gespeichert");
+    expect(text).toContain("bleibt unverändert");
+    expect(recalculationRequiredMessage("source-pv-missing")).toBe(RECALCULATION_REQUIRED_MESSAGE);
   });
 });

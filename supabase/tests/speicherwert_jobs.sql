@@ -227,26 +227,26 @@ begin
     snapshot jsonb, schema_version text, model text, has_pv boolean
   ) on commit drop;
   insert into sw_src values
-    ('ok',            gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.2.0', true),
-    ('nopv',          gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.2.0', false),
-    ('evfirst',       gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst, v_snap_evfirst, 'speicher-grenze-result/v3', '1.2.0', true),
+    ('ok',            gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.3.0', true),
+    ('nopv',          gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.3.0', false),
+    ('evfirst',       gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst, v_snap_evfirst, 'speicher-grenze-result/v3', '1.3.0', true),
     ('storage_first', gen_random_uuid(), v_a, 'speicher_grenze', v_input_storage_first,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true,"phaseMode":"automatic"}}', 'speicher-grenze-result/v3', '1.2.0', true),
-    ('schema',        gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v2', '1.2.0', true),
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true,"phaseMode":"automatic"}}', 'speicher-grenze-result/v3', '1.3.0', true),
+    ('schema',        gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v2', '1.3.0', true),
     ('model',         gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.1.0', true),
     ('nomodel',       gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', null, true),
     ('legacy',        gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true}}', 'speicher-grenze-result/v3', '1.2.0', true),
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true}}', 'speicher-grenze-result/v3', '1.3.0', true),
     ('unknown',       gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true},"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.2.0', true),
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true},"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.3.0', true),
     ('marker_plain',  gen_random_uuid(), v_a, 'speicher_grenze', v_input_plain,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":false},"zero_storage_baseline_version":"zero-storage-baseline/v2"}', 'speicher-grenze-result/v3', '1.2.0', true),
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":false},"zero_storage_baseline_version":"zero-storage-baseline/v2"}', 'speicher-grenze-result/v3', '1.3.0', true),
     ('contra',        gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":false},"zero_storage_baseline_version":"zero-storage-baseline/v2"}', 'speicher-grenze-result/v3', '1.2.0', true),
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":false},"zero_storage_baseline_version":"zero-storage-baseline/v2"}', 'speicher-grenze-result/v3', '1.3.0', true),
     ('null_marker',   gen_random_uuid(), v_a, 'speicher_grenze', v_input_evfirst,
-       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true},"zero_storage_baseline_version":null}', 'speicher-grenze-result/v3', '1.2.0', true),
-    ('product',       gen_random_uuid(), v_a, 'other_product', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.2.0', true),
-    ('b',             gen_random_uuid(), v_b, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.2.0', true);
+       '{"householdLoadPipeline":"h25-dynamised","ev":{"enabled":true},"zero_storage_baseline_version":null}', 'speicher-grenze-result/v3', '1.3.0', true),
+    ('product',       gen_random_uuid(), v_a, 'other_product', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.3.0', true),
+    ('b',             gen_random_uuid(), v_b, 'speicher_grenze', v_input_plain, v_snap_plain, 'speicher-grenze-result/v3', '1.3.0', true);
 
   insert into public.calculations (
     id, user_id, product_key, name, input, result_snapshot,
@@ -285,7 +285,7 @@ begin
         'latitude', 52.52, 'longitude', 13.405),
       'simulation', jsonb_build_object(
         'buildId', v_build,
-        'batteryModelVersion', '1.2.0',
+        'batteryModelVersion', '1.3.0',
         'zeroStorageBaselineVersion', 'zero-storage-baseline/v2',
         'operatingYears', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]'::jsonb,
         'weatherYears', '[2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020]'::jsonb,
@@ -338,7 +338,7 @@ begin
      or (v_result ->> 'source_ev_first')::boolean
      or v_result -> 'source_zero_storage_baseline_version' <> 'null'::jsonb
      or v_result ->> 'zero_storage_baseline_version' <> 'zero-storage-baseline/v2'
-     or v_result ->> 'battery_model_version' <> '1.2.0'
+     or v_result ->> 'battery_model_version' <> '1.3.0'
      or v_result -> 'source_input' <> v_input_plain
      or v_result ->> 'source_household_load_pipeline' <> 'h25-dynamised'
      or v_result ->> 'simulation_build_id' <> v_build
@@ -395,7 +395,7 @@ begin
       ('capacities not ascending', v_a, c_ok, jsonb_set(i_ok, '{simulation,nominalCapacitiesKwh}', '[3,5,4]'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('capacity zero', v_a, c_ok, jsonb_set(i_ok, '{simulation,nominalCapacitiesKwh}', '[0,3]'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('capacity string', v_a, c_ok, jsonb_set(i_ok, '{simulation,nominalCapacitiesKwh}', '["3",4]'), 'PVN_SPEICHERWERT_JOB_INPUT'),
-      ('battery model in input differs', v_a, c_ok, jsonb_set(i_ok, '{simulation,batteryModelVersion}', '"1.3.0"'), 'PVN_SPEICHERWERT_JOB_INPUT'),
+      ('battery model in input differs', v_a, c_ok, jsonb_set(i_ok, '{simulation,batteryModelVersion}', '"1.4.0"'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('legacy baseline requested', v_a, c_ok, jsonb_set(i_ok, '{simulation,zeroStorageBaselineVersion}', '"zero-storage-baseline/v1"'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('negative reserve', v_a, c_ok, jsonb_set(i_ok, '{simulation,backupReserveKwh}', '-1'), 'PVN_SPEICHERWERT_JOB_INPUT'),
       ('chunk 0', v_a, c_ok, jsonb_set(i_ok, '{simulation,chunkOperatingYears}', '0'), 'PVN_SPEICHERWERT_JOB_INPUT'),
@@ -809,8 +809,16 @@ begin
   end if;
 
   -- Readiness probe (service_role).
-  if public.speicherwert_server_readiness() ->> 'schema' <> 'speicherwert-server/2' then
+  if public.speicherwert_server_readiness() ->> 'schema' <> 'speicherwert-server/3' then
     raise exception 'readiness probe reports another schema';
+  end if;
+  -- The probe reports the battery model the source policy accepts; it must
+  -- match the application (BATTERY_MODEL_VERSION) and the policy literal.
+  if public.speicherwert_server_readiness() ->> 'sourceBatteryModelVersion' <> '1.3.0' then
+    raise exception 'readiness probe reports another source battery model';
+  end if;
+  if not (public.speicherwert_server_readiness() -> 'migrations') ? '20261226120000' then
+    raise exception 'readiness probe does not list the battery model 1.3.0 migration';
   end if;
 
   -- Completed reuse: any build gets the completed job for identical inputs.

@@ -12,6 +12,7 @@ import {
 } from "@/lib/pvWeatherFormat";
 import { readRobustnessContinuation } from "@/lib/wpuqRobustnessStats";
 import { readRobustnessCalculationStatus } from "@/lib/robustnessStatus";
+import { robustnessContinuationModelGuard } from "@/lib/robustnessModelGuard";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export async function POST(request: Request): Promise<Response> {
   const supabase = await createServerSupabaseClient();
   const loaded = await supabase
     .from("calculations")
-    .select("id, input, result_snapshot")
+    .select("id, input, result_snapshot, battery_model_version")
     .eq("id", calculationId)
     .maybeSingle();
   if (loaded.error || !loaded.data) {
@@ -65,6 +66,12 @@ export async function POST(request: Request): Promise<Response> {
   const offset = record.offset;
   if (!isKind(record.kind) || typeof offset !== "number") {
     return Response.json({ message: "Ungültige Anfrage." }, { status: 400 });
+  }
+
+  // Never finish a saved report's analysis with a different battery model.
+  const modelGuard = robustnessContinuationModelGuard(loaded.data);
+  if (modelGuard.status === "refused") {
+    return Response.json({ message: modelGuard.message }, { status: 409 });
   }
 
   try {

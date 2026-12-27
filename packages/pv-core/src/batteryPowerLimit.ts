@@ -32,6 +32,22 @@ export function resolveHybridBatteryPowerLimitKw(
   return 5.0;
 }
 
+/**
+ * Power-limit curve of the model that produced a stored result.
+ * Models before 1.2.0 used the former limits ("legacy"); 1.2.0 and every
+ * later model use the current ones (the 1.3.0 reserve maintenance does not
+ * change power limits). Unparsable versions are treated as legacy.
+ */
+export function powerLimitCurveForModelVersion(
+  version: string
+): "current" | "legacy" {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!m) return "legacy";
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  return major > 1 || (major === 1 && minor >= 2) ? "current" : "legacy";
+}
+
 function resolveChargePowerKw(
   usableCapacityKwh: number,
   spec: BatteryPowerLimitFields

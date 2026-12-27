@@ -164,7 +164,9 @@ function RecalculationReports({ entries, open }: { entries: SourceEntry[]; open:
       <div className="border-t border-line-soft px-4 py-4">
         <p className={BODY}>
           Diese Berechnungen müssen Sie in SPEICHERGRENZE einmal neu berechnen. Öffnen Sie dazu den Bericht, wählen Sie
-          „Eingaben bearbeiten“ und starten Sie die Berechnung neu. Ihre gespeicherten Eingaben werden übernommen.
+          „Eingaben bearbeiten“ und starten Sie die Berechnung neu. Ihre gespeicherten Eingaben werden übernommen. Ein
+          häufiger Grund ist eine ältere Modellversion. Die Neuberechnung wird als neue Berechnung gespeichert; die
+          bisherigen Berichte bleiben unverändert.
         </p>
         <PlainReports entries={entries} openInSpeicherGrenze />
       </div>

@@ -25,7 +25,13 @@ import {
   type EvProfileMeta,
 } from "@/load/resolveEvLoadComponent";
 import type { PvSurfaceInput } from "@/app/(speicher)/types/speicher";
-import { deriveDcFullCycleTechnicalSize, deriveRecommendedPlanningSize, resolveReportedEnergyCapacity } from "@/lib/speicherRecommendation";
+import {
+  deriveDcFullCycleTechnicalSize,
+  deriveRecommendedInitialCapacityKwh,
+  requireBackupReserveKwh,
+  resolveReportedEnergyCapacity,
+  SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
+} from "@/lib/speicherRecommendation";
 import { runWpuqHouseholdRobustness } from "@/lib/wpuqRobustness";
 import { WPUQ_COHORT_SIZE } from "@/lib/wpuqCohort";
 import {
@@ -42,8 +48,8 @@ import {
   type SolarDaysPreparation,
 } from "@/lib/prepareHorizontalSolarDays";
 import {
-  BATTERY_MODEL_VERSION,
   type PhysicalKernelResult,
+  type StoredBatteryModelVersion,
 } from "../../../../packages/pv-core";
 import {
   captureTechnicalYearDetail,
@@ -67,7 +73,20 @@ export type {
   EvCalculationMeta,
 } from "@/load/resolveEvLoadComponent";
 
+/**
+ * C1 sizing basis: the same capacity sweep without backup reserve, reduced
+ * to the two maps the C250 rule reads. Not a physical result of the battery
+ * with reserve; energy figures always come from the main sweep.
+ */
+export type TechnicalSizingSweep = {
+  backupReserveKwh: 0;
+  batterySizes: number[];
+  averageBatteryDischargedKwh: Record<number, number>;
+  averageDischargeLossBatteryToAcKwh: Record<number, number>;
+};
+
 export type SpeicherGrenzPayload = {
+  /** Capacities of the main sweep, simulated with the selected reserve. */
   batterySizes: number[];
   average: Record<number, number>;
   averageBatteryChargedKwh: Record<number, number>;
@@ -91,6 +110,17 @@ export type SpeicherGrenzPayload = {
   averageSocEndPct: Record<number, number>;
   averageEnergyBalanceErrorKwh: Record<number, number>;
   averageSelfDischargeLossKwh: Record<number, number>;
+  /**
+   * Reserve maintenance (battery model ≥ 1.3.0; absent on earlier reports,
+   * which then did not maintain the reserve). Purchased electricity for the
+   * reserve is NOT part of `averageGridToHouseholdKwh` and not household
+   * consumption; it is a separate meter import.
+   */
+  averageGridToReserveKwh?: Record<number, number>;
+  averagePvToReserveKwh?: Record<number, number>;
+  averageReserveRestoredStoredKwh?: Record<number, number>;
+  averageReserveChargeLossKwh?: Record<number, number>;
+  averageReserveDeficitEndKwh?: Record<number, number>;
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
@@ -102,7 +132,13 @@ export type SpeicherGrenzPayload = {
     averageHomeWithoutStorageKwh: number;
     averageHomeKwh: Record<number, number>;
   };
-  batteryModelVersion: typeof BATTERY_MODEL_VERSION;
+  batteryModelVersion: StoredBatteryModelVersion;
+  /**
+   * Present only when a backup reserve > 0 was selected and the run used
+   * sizing rule `dc-full-cycles-reserve-additive-v1`. Without a reserve the
+   * main sweep is the sizing basis. Absent on reports before that rule.
+   */
+  technicalSizingSweep?: TechnicalSizingSweep;
 };
 
 export type CalculateSpeicherResultInput = {
@@ -173,7 +209,7 @@ export type CalculateSpeicherResultOutput = {
       };
     };
     backupReserveKwh?: number;
-    batteryModelVersion: typeof BATTERY_MODEL_VERSION;
+    batteryModelVersion: StoredBatteryModelVersion;
   };
   speicherGrenz: SpeicherGrenzPayload;
   robustness: WpuqRobustnessPayload | null;
@@ -261,6 +297,11 @@ export function toSpeicherGrenzPayload(
     averageSocEndPct: kernel.averageSocEndPct,
     averageEnergyBalanceErrorKwh: kernel.averageEnergyBalanceErrorKwh,
     averageSelfDischargeLossKwh: kernel.averageSelfDischargeLossKwh,
+    averageGridToReserveKwh: kernel.averageGridToReserveKwh,
+    averagePvToReserveKwh: kernel.averagePvToReserveKwh,
+    averageReserveRestoredStoredKwh: kernel.averageReserveRestoredStoredKwh,
+    averageReserveChargeLossKwh: kernel.averageReserveChargeLossKwh,
+    averageReserveDeficitEndKwh: kernel.averageReserveDeficitEndKwh,
     averageSelfConsumptionWithoutStorageKwh:
       kernel.averageSelfConsumptionWithoutStorageKwh,
     averagePvYieldKwhAnnual: kernel.averagePvYieldKwhAnnual,
@@ -275,6 +316,18 @@ export function toSpeicherGrenzPayload(
         }
       : {}),
     batteryModelVersion: kernel.batteryModelVersion,
+  };
+}
+
+export function toTechnicalSizingSweep(
+  kernel: PhysicalKernelResult
+): TechnicalSizingSweep {
+  return {
+    backupReserveKwh: 0,
+    batterySizes: kernel.batterySizes,
+    averageBatteryDischargedKwh: kernel.averageBatteryDischargedKwh,
+    averageDischargeLossBatteryToAcKwh:
+      kernel.averageDischargeLossBatteryToAcKwh,
   };
 }
 
@@ -297,7 +350,7 @@ export async function calculateSpeicherResult(
 export async function calculateSpeicherResult(
   input: CalculateSpeicherResultInput,
 ): Promise<CalculateSpeicherResultOutput> {
-  const reserveKwh = input.backupReserveKwh ?? 0;
+  const reserveKwh = requireBackupReserveKwh(input.backupReserveKwh);
   const report = input.onProgress;
 
   // Shared scenario preparation (B4: @energy-simulation/core). Stage names
@@ -359,16 +412,32 @@ export async function calculateSpeicherResult(
     backupReserveKwh: reserveKwh,
     retainStorageFirst: true,
   });
+  // C1: the technical Speichergrenze is determined without backup reserve.
+  // With a reserve, the same prepared scenario (PV and load reused, no
+  // further PVGIS request) is simulated once more at R = 0. That run keeps
+  // no storage-first state, so EV metadata and day profiles stay those of
+  // the battery with reserve. Without a reserve the main sweep is the basis.
+  const sizingKernel =
+    reserveKwh > 0
+      ? await runScenarioKernel(scenario, {
+          batterySizes: input.batterySizes,
+          backupReserveKwh: 0,
+          retainStorageFirst: false,
+        })
+      : kernel;
   await report?.({ stage: "physics" });
 
   const dcSizing = deriveDcFullCycleTechnicalSize({
-    batterySizes: kernel.batterySizes,
-    averageBatteryDischargedKwh: kernel.averageBatteryDischargedKwh,
+    batterySizes: sizingKernel.batterySizes,
+    averageBatteryDischargedKwh: sizingKernel.averageBatteryDischargedKwh,
     averageDischargeLossBatteryToAcKwh:
-      kernel.averageDischargeLossBatteryToAcKwh,
+      sizingKernel.averageDischargeLossBatteryToAcKwh,
   });
   const bdewTechnicalSizeKwh = dcSizing.technicalSizeKwh;
-  const planningSizeKwh = deriveRecommendedPlanningSize(bdewTechnicalSizeKwh);
+  const planningSizeKwh = deriveRecommendedInitialCapacityKwh({
+    technicalSizeKwh: bdewTechnicalSizeKwh,
+    backupReserveKwh: reserveKwh,
+  });
   const energyCapacity = resolveReportedEnergyCapacity({
     sizingMethodology: "dc-full-cycles",
     recommendedTechnicalSize: bdewTechnicalSizeKwh,
@@ -472,6 +541,7 @@ export async function calculateSpeicherResult(
         years,
         batterySizes: input.batterySizes,
         backupReserveKwh: reserveKwh,
+        reserveTreatment: "reserve-additive",
         onHouseholdComplete: async (completed, total) => {
           await report?.({ stage: "smartmeter", completed, total });
         },
@@ -501,6 +571,7 @@ export async function calculateSpeicherResult(
         years,
         batterySizes: input.batterySizes,
         backupReserveKwh: reserveKwh,
+        reserveTreatment: "reserve-additive",
         onProfileComplete: async (completed, total) => {
           await report?.({ stage: "wwprofiles", completed, total });
         },
@@ -515,6 +586,7 @@ export async function calculateSpeicherResult(
         energyCapacityKwh: reportedEnergyCapacityKwh,
         productionTechnicalSizeKwh: runWwRobustness ? bdewTechnicalSizeKwh : null,
         householdLoadPipeline,
+        sizingRule: SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
       }
     : null;
 
@@ -593,7 +665,12 @@ export async function calculateSpeicherResult(
 
   return {
     verifiedResult,
-    speicherGrenz: toSpeicherGrenzPayload(kernel),
+    speicherGrenz: {
+      ...toSpeicherGrenzPayload(kernel),
+      ...(reserveKwh > 0
+        ? { technicalSizingSweep: toTechnicalSizingSweep(sizingKernel) }
+        : {}),
+    },
     robustness,
     robustnessContinuation,
     wasserWasserRobustness,

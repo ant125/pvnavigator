@@ -88,22 +88,22 @@ begin
   select id, owner, product, 'Kontoübersicht', input, snap,
          'speicher-grenze-input/v1', schema, model
     from (values
-      (c_eval, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_pending, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_unpriced, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_valid, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_schema, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v2', '1.2.0'),
+      (c_eval, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_pending, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_unpriced, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_valid, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_schema, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v2', '1.3.0'),
       (c_model, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.1.0'),
-      (c_legacy, v_a, 'speicher_grenze', v_ev_input, v_ev_snap, 'speicher-grenze-result/v3', '1.2.0'),
+      (c_legacy, v_a, 'speicher_grenze', v_ev_input, v_ev_snap, 'speicher-grenze-result/v3', '1.3.0'),
       (c_unknown, v_a, 'speicher_grenze', v_input,
-        v_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.2.0'),
+        v_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.3.0'),
       (c_unknown_norecord, v_a, 'speicher_grenze', v_input,
-        v_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.2.0'),
-      (c_missing, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_edited, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_no_pv, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_other_product, v_a, 'wirtschaftlichkeit', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0'),
-      (c_foreign, v_b, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.2.0')
+        v_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.3.0'),
+      (c_missing, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_edited, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_no_pv, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_other_product, v_a, 'wirtschaftlichkeit', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0'),
+      (c_foreign, v_b, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.3.0')
     ) as t(id, owner, product, input, snap, schema, model);
 
   insert into private.calculation_pv_weather (
@@ -129,8 +129,8 @@ begin
     header_content_sha256, header_uncompressed_bytes, ledger_sha256, validation, completed_at, created_at
   )
   select id, owner, source, status, jsonb_build_object('n', n), md5(n::text) || md5(n::text), v_hex,
-         'speicherwert-source-reuse/v1', 'speicher-grenze-result/v3', '1.2.0', null, false, v_input,
-         'h25-dynamised', v_hex, '1.2.0', 'zero-storage-baseline/v2', 'linear-100-80-70/v1', 'fixed',
+         'speicherwert-source-reuse/v1', 'speicher-grenze-result/v3', '1.3.0', null, false, v_input,
+         'h25-dynamised', v_hex, '1.3.0', 'zero-storage-baseline/v2', 'linear-100-80-70/v1', 'fixed',
          0, '{3}', array[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
          array[2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020], 5, v_sha,
          case when status = 'complete' then 'speicherwert-ledger-header/v1' end,

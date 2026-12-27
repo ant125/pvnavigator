@@ -1,5 +1,8 @@
 import type { PhysicalKernelResult } from "../../../../packages/pv-core";
-import { deriveDcFullCycleTechnicalSize } from "@/lib/speicherRecommendation";
+import {
+  deriveDcFullCycleTechnicalSize,
+  type ReserveSizingTreatment,
+} from "@/lib/speicherRecommendation";
 
 /**
  * Shared helpers for household and Wasser/Wasser robustness runners.
@@ -135,6 +138,67 @@ export function robustnessMetricsAtEnergyCapacity(
   }
   return {
     technicalSpeichergrenzeKwh: technical.technicalSpeichergrenzeKwh,
+    dcFullCyclesPerYear: technical.dcFullCyclesPerYear,
+    ...energy,
+  };
+}
+
+export type RobustnessKernelRun = (options: {
+  batterySizes: readonly number[] | undefined;
+  backupReserveKwh: number;
+}) => Promise<PhysicalKernelResult>;
+
+/**
+ * One robustness profile.
+ *
+ * `reserve-in-sweep` (and every run without reserve): one sweep with the
+ * reserve, unchanged from the reports before C1.
+ *
+ * `reserve-additive` (C1) with a reserve: the technical limit and its DC full
+ * cycles come from the sweep without reserve. Energy KPIs come from a
+ * separate run of the battery with the reserve, at `energyCapacityKwh`, or at
+ * the profile's technical limit when that capacity is not simulated (null).
+ * Reserve-free energies are never reported for the battery with reserve.
+ */
+export async function simulateRobustnessProfile(args: {
+  run: RobustnessKernelRun;
+  batterySizes: readonly number[] | undefined;
+  backupReserveKwh: number | undefined;
+  reserveTreatment: ReserveSizingTreatment;
+  energyCapacityKwh: number | null | undefined;
+}): Promise<RobustnessMetricKpis> {
+  const reserve = args.backupReserveKwh ?? 0;
+  if (!(reserve > 0) || args.reserveTreatment === "reserve-in-sweep") {
+    const kernel = await args.run({
+      batterySizes: args.batterySizes,
+      backupReserveKwh: reserve,
+    });
+    return args.energyCapacityKwh != null
+      ? robustnessMetricsAtEnergyCapacity(kernel, args.energyCapacityKwh)
+      : kpisAtTechnicalSize(kernel);
+  }
+
+  const sizingKernel = await args.run({
+    batterySizes: args.batterySizes,
+    backupReserveKwh: 0,
+  });
+  const technical = dcCyclesAtTechnicalSize(sizingKernel);
+  const energySizeKwh = args.energyCapacityKwh ?? technical.technicalSizeKwh;
+  const energyKernel =
+    energySizeKwh > 0
+      ? await args.run({
+          batterySizes: [energySizeKwh],
+          backupReserveKwh: reserve,
+        })
+      : sizingKernel;
+  const energy = energyKpisAtSize(energyKernel, energySizeKwh);
+  if (!energy) {
+    throw new Error(
+      `Robustness run has no simulated point at ${energySizeKwh} kWh`,
+    );
+  }
+  return {
+    technicalSpeichergrenzeKwh: technical.technicalSizeKwh,
     dcFullCyclesPerYear: technical.dcFullCyclesPerYear,
     ...energy,
   };

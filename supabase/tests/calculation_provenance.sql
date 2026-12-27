@@ -138,7 +138,7 @@ begin
     input_schema_version, result_schema_version, battery_model_version
   )
   select id, owner, 'speicher_grenze', 'Provenienz-Test ' || tag, v_input, snapshot,
-         'speicher-grenze-input/v1', 'speicher-grenze-result/v3', '1.2.0'
+         'speicher-grenze-input/v1', 'speicher-grenze-result/v3', '1.3.0'
     from pv_src;
   insert into private.calculation_pv_weather (
     calculation_id, format_version, payload, sha256, uncompressed_bytes, compressed_bytes
@@ -174,7 +174,7 @@ begin
         'latitude', 52.52, 'longitude', 13.405),
       'simulation', jsonb_build_object(
         'buildId', 'local:sql-build-1:node-test',
-        'batteryModelVersion', '1.2.0',
+        'batteryModelVersion', '1.3.0',
         'zeroStorageBaselineVersion', 'zero-storage-baseline/v2',
         'operatingYears', '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]'::jsonb,
         'weatherYears', '[2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020]'::jsonb,
@@ -237,7 +237,7 @@ begin
         'result_snapshot', (select snapshot from pv_src where tag = v_fn),
         'input_schema_version', 'speicher-grenze-input/v1',
         'result_schema_version', 'speicher-grenze-result/v3',
-        'battery_model_version', '1.2.0',
+        'battery_model_version', '1.3.0',
         'pv_weather_format', case when (select has_pv from pv_src where tag = v_fn) then v_pv_format end,
         'pv_weather_sha256', case when (select has_pv from pv_src where tag = v_fn) then v_sha_a end));
     if v_result ->> 'status' <> 'recorded' or v_result ->> 'issued_by' <> 'calculate' then
@@ -267,7 +267,7 @@ begin
       'result_snapshot', v_snap,
       'input_schema_version', 'speicher-grenze-input/v1',
       'result_schema_version', 'speicher-grenze-result/v3',
-      'battery_model_version', '1.2.0',
+      'battery_model_version', '1.3.0',
       'pv_weather_format', v_pv_format, 'pv_weather_sha256', v_sha_a));
     raise exception 'provenance issued for a row the server did not write';
   exception when others then
@@ -278,7 +278,7 @@ begin
       'input', v_input, 'result_snapshot', v_snap,
       'input_schema_version', 'speicher-grenze-input/v1',
       'result_schema_version', 'speicher-grenze-result/v3',
-      'battery_model_version', '1.2.0',
+      'battery_model_version', '1.3.0',
       'pv_weather_format', v_pv_format, 'pv_weather_sha256', v_sha_b));
     raise exception 'provenance issued for a PV the server did not write';
   exception when others then

@@ -73,6 +73,7 @@ function continuationJson(continuation: RobustnessContinuation): Record<string, 
     ...(continuation.pvWeatherSha256
       ? { pvWeatherSha256: continuation.pvWeatherSha256 }
       : {}),
+    ...(continuation.sizingRule ? { sizingRule: continuation.sizingRule } : {}),
   };
 }
 

@@ -89,6 +89,12 @@ const SP_AFTER_H2 = 9;
 const SP_SECTION = 18; // above the section rule
 const SP_SECTION_INNER = 14; // below the section rule
 
+/** Gap under the planning caveat; larger values push the tight typical page over. */
+const CAVEAT_GAP_PT = 10;
+
+/** Free room (pt) on a page below which the Robustheit section starts a new page. */
+const ROBUSTNESS_MIN_ROOM_PT = 500;
+
 const ink = "#2c2c28";
 const secondary = "#5c5a52";
 const muted = "#6f6c63";
@@ -727,6 +733,8 @@ export type PdfModel = {
   attribution: { companyName: string; clientName: string } | null;
   hasRecommendation: boolean;
   technical: { value: string; unit: string; caption: string };
+  /** C1 only, with a reserve: the reserve as its own capacity requirement. */
+  reserve?: { title: string; value: string; caption: string } | null;
   planning: { value: string; unit: string; caption: string; title: string };
   robustnessOverviewTitle: string;
   householdSummary: string;
@@ -2045,6 +2053,14 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
               />
             </View>
           </View> : null}
+          {model.hasRecommendation && model.reserve ? (
+            <View style={{ marginTop: 8 }}>
+              <Text style={styles.kpiTitle}>
+                {model.reserve.title}: {t(model.reserve.value)}
+              </Text>
+              <Text style={[styles.note, { marginTop: 2 }]}>{model.reserve.caption}</Text>
+            </View>
+          ) : null}
 
           <View style={{ marginTop: 18, flexDirection: "row", gap: 10 }}>
             <View style={{ width: 3, height: 40, backgroundColor: accent }} />
@@ -2153,36 +2169,41 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           <SectionHeading eyebrow="Speichergröße" title="Eigenverbrauch vs Speichergröße" />
           <View style={styles.blocks}>
             <Chart chart={model.chart} />
-            {model.chart.planningStep ? (
-              <Text style={styles.body}>{t(model.chart.planningStep)}</Text>
-            ) : null}
-            {model.chart.aboveRecommendation ? (
-              <Text style={styles.note}>{model.chart.aboveRecommendation}</Text>
-            ) : null}
-            {model.chart.afterBoundary ? (
-              <Text style={model.chart.planningStep ? styles.note : styles.body}>
-                {t(model.chart.afterBoundary)}
+            {/* Captions and explanation share the tighter text rhythm. */}
+            <View style={styles.textBlock}>
+              {model.chart.planningStep ? (
+                <Text style={styles.body}>{t(model.chart.planningStep)}</Text>
+              ) : null}
+              {model.chart.aboveRecommendation ? (
+                <Text style={styles.note}>{model.chart.aboveRecommendation}</Text>
+              ) : null}
+              {model.chart.afterBoundary ? (
+                <Text style={model.chart.planningStep ? styles.note : styles.body}>
+                  {t(model.chart.afterBoundary)}
+                </Text>
+              ) : null}
+              <CitedPdfText
+                text={model.chart.lead}
+                numbers={model.citationNumbers}
+                style={styles.body}
+              />
+              <Text style={styles.body}>
+                {"Die genauen Eigenverbrauchswerte für alle tatsächlich simulierten Speichergrößen stehen in "}
+                <Link
+                  src="#anhang-1"
+                  style={[styles.body, { color: accent, textDecoration: "underline" }]}
+                >
+                  {`Anhang 1 (Seite ${model.appendix.eigenverbrauchPage})`}
+                </Link>
+                .
               </Text>
-            ) : null}
-            <CitedPdfText
-              text={model.chart.lead}
-              numbers={model.citationNumbers}
-              style={styles.body}
-            />
-            <Text style={styles.body}>
-              {"Die genauen Eigenverbrauchswerte für alle tatsächlich simulierten Speichergrößen stehen in "}
-              <Link
-                src="#anhang-1"
-                style={[styles.body, { color: accent, textDecoration: "underline" }]}
-              >
-                {`Anhang 1 (Seite ${model.appendix.eigenverbrauchPage})`}
-              </Link>
-              .
-            </Text>
+            </View>
           </View>
         </View>
-        {/* Planning explanation: one short block (paragraph, formula, caveat). */}
-        {model.hasRecommendation ? <View style={[styles.blocks, { marginTop: SP_BLOCK }]} wrap={false}>
+        {/* Planning explanation. The ageing text may start on the chart page;
+            formula and caveat stay together (the formula View is wrap={false}),
+            so a reserve-enabled report does not leave the chart page half empty. */}
+        {model.hasRecommendation ? <View style={[styles.blocks, { marginTop: SP_TEXT }]}>
           <CitedPdfText
             text={model.chart.ageing}
             numbers={model.citationNumbers}
@@ -2190,11 +2211,14 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
           />
           <View style={styles.textBlock}>
             <Formula chart={model.chart} />
-            <CitedPdfText
-              text={model.chart.caveat}
-              numbers={model.citationNumbers}
-              style={styles.caveat}
-            />
+            {/* One block: a caveat split over two pages leaves a few orphan lines. */}
+            <View wrap={false} style={{ marginBottom: CAVEAT_GAP_PT }}>
+              <CitedPdfText
+                text={model.chart.caveat}
+                numbers={model.citationNumbers}
+                style={styles.caveat}
+              />
+            </View>
             {model.chart.planningExceedsSimulatedRange &&
             model.planning.title === "Planerische Anfangskapazität" ? (
               <Text style={[styles.callout, { backgroundColor: "#fdf4e7", color: chartMarker }]}>
@@ -2206,7 +2230,12 @@ export function SpeicherGrenzePdfDocument({ model }: { model: PdfModel }) {
         </View> : null}
 
         {/* 5 · Robustheit ------------------------------------------------------- */}
-        <View break style={styles.sectionStart}>
+        {/* Robustheit normally starts a new page. The zero-height probe moves to the
+            next page unless that much room is left; the section follows the probe.
+            Only a page that holds nothing but the spilled planning caveat has this
+            much room, so that caveat no longer fills a page of its own. */}
+        <View minPresenceAhead={ROBUSTNESS_MIN_ROOM_PT} style={{ height: 0 }} />
+        <View style={styles.sectionStart}>
           <SectionHeading eyebrow="Robustheit" title="Haushaltsprofile" />
           <View style={styles.blocks}>
             <View style={styles.textBlock}>

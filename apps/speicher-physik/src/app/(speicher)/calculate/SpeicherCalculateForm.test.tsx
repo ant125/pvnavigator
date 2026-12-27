@@ -667,4 +667,17 @@ describe("quantity fields ignore wheel and trackpad scroll", () => {
       true
     );
   });
+
+  it("offers the reserve sizes without marking one as recommended", () => {
+    const html = renderForm({ formOverrides: { backupReserveKwh: 2 } });
+    for (const label of ["1.5 kWh", "2.0 kWh", "3.0 kWh"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain("(empfohlen)");
+    expect(html).not.toMatch(/\bleicht\b/);
+    expect(html).toContain(
+      "Die technische Speichergrenze wird deshalb unabhängig von der gewählten Notstromreserve bestimmt",
+    );
+    expect(html).toContain("Notstrom- oder Ersatzstromfunktion wird in dieser Simulation nicht");
+  });
 });
