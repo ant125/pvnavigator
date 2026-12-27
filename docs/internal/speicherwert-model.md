@@ -41,7 +41,7 @@ Speicherwert uses the SpeicherGrenze scenario engine. It has no physics of its o
 **Model details:**
 - 15-minute grid, 35 040 steps per weather year, weather years 2006–2020 (N = 15);
 - PVGIS PVGIS-SARAH2;
-- battery spec `DEFAULT_BATTERY_SPEC`, model version `1.2.0`;
+- battery spec `DEFAULT_BATTERY_SPEC`, model version `1.3.0` (automatic backup-reserve maintenance; `speicher-physics-model.md`, „Automatische Reservenerhaltung“);
 - the only overrides are capacity, the power limit and the backup reserve (§4).
 
 Registry: `speicherwert-shared-scenario-engine-v1`.
@@ -115,7 +115,7 @@ The EV-first row is the corrected rule from B2 (`packages/pv-core/src/physicalKe
 - pv-core constant `ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY = "zero-storage-baseline/v2"`.
 - It is set on `PhysicalKernelResult.zeroStorageBaselineVersion` only when `getEvGridOnlyForYear` was supplied, i.e. only for EV-first.
 - SpeicherGrenze writes it as `result_snapshot.zero_storage_baseline_version`. Other EV modes carry no marker.
-- `BATTERY_MODEL_VERSION` stays `1.2.0` and cannot tell the two baseline rules apart.
+- `BATTERY_MODEL_VERSION` (1.2.0 when this rule was introduced; now 1.3.0) cannot tell the two baseline rules apart.
 
 **Reuse rule** for a stored SpeicherGrenze row. Gate: `assessZeroStorageBaselineReuse` in `packages/energy-simulation/src/zeroStorageBaseline.ts`.
 
@@ -165,6 +165,8 @@ K_10(C) = Σ_{t=1..10} B_t(C)        K_15(C) = Σ_{t=1..15} B_t(C)
 - There is no discounting (Barwert is open, §9).
 - `f_t` is the applicable feed-in remuneration. Its scope is open (§9).
 - Registry: `speicherwert-cumulative-benefit-10-15-v1`.
+
+**Reserve maintenance (model 1.3.0).** `Imp_{C,t,w}` is the total purchased electricity: household + auxiliary + grid energy that restores the backup reserve after self-discharge (`gridToReserveKwh`, ledger row and mean; validator: import = household + auxiliary + reserve for ledgers ≥ 1.3.0, field absent for older ones). It is priced like any other purchase (`p_t`). It is not household consumption and not PV self-consumption. The reserve stays fixed in absolute kWh over the ageing years; the benefit remains avoided import cost minus lost feed-in, with no monetary value for emergency power. Effect on a 2 kWh reserve: tens of Wh per year (offline check, fixtures of `research/battery-model-validation/common.ts`: B household-only, D EV Standardladen, E EV PV-Überschuss with storage-first allocation; see the final validation report). The report states for ≥ 1.3.0 ledgers with a reserve that this grid energy is inside the import and priced like any purchase (`source.reserveMaintenance`, set by `buildReport` from the ledger). A 1.2.0 source gets the reason-specific text `RECALCULATION_REQUIRED_BATTERY_MODEL_MESSAGE` (older battery model, route via „Eingaben bearbeiten“, saved as a new calculation, old report unchanged).
 
 **No double counting:**
 - Conversion losses, self-discharge, the 15 W standby (131.4 kWh/a at 15 W × 8760 h) and ΔSoC are already inside `Imp_C` and `Exp_C`.
@@ -311,7 +313,7 @@ Migration `supabase/migrations/20261213120000_speicherwert_jobs.sql` (applied to
 **Trust boundary.** Browser credentials (user JWT or anon key) cannot execute any write: PostgREST returns `permission denied`. Writes happen only on a trusted server path: the server verifies the session with Supabase Auth (`auth.getUser()`), then calls the write RPC with a service-role client and that verified user id (`createSpeicherwertServerContext` / `callWrite` in `@speicherwert/store`; the user id cannot be overridden by call arguments). Reads stay on the user's session client and remain owner-scoped. The service-role key is a server-only secret; it is **not** configured for any deployed app yet (B10).
 
 **Rules enforced in the database:**
-- **Source compatibility** (policy `speicherwert-source-reuse/v1`, same order of checks as `assessSourceReuseV1`): product `speicher_grenze`; `result_schema_version` = `speicher-grenze-result/v3`; `battery_model_version` = `1.2.0`; EV-first PV-surplus requires the `zero-storage-baseline/v2` marker; unknown marker, marker on another mode, EV metadata contradicting the input, or missing versions → `PVN_SPEICHERWERT_SOURCE_INVALID`; legacy EV-first → `…_SOURCE_LEGACY_BASELINE`. A TS test checks TS/DB agreement on ten source rows.
+- **Source compatibility** (policy `speicherwert-source-reuse/v1`, same order of checks as `assessSourceReuseV1`): product `speicher_grenze`; `result_schema_version` = `speicher-grenze-result/v3`; `battery_model_version` = the current model version (`1.3.0`; sources saved with `1.2.0` are not reusable since migration `20261226120000`); EV-first PV-surplus requires the `zero-storage-baseline/v2` marker; unknown marker, marker on another mode, EV metadata contradicting the input, or missing versions → `PVN_SPEICHERWERT_SOURCE_INVALID`; legacy EV-first → `…_SOURCE_LEGACY_BASELINE`. A TS test checks TS/DB agreement on ten source rows.
 - **Source pinning:** the job input must contain the source `input` and pipeline token exactly as stored (`…_SOURCE_CHANGED` otherwise); the copy is frozen in the job, so later edits of the source row do not change the job.
 - **PV (v1):** the source calculation must have its PV profile stored (`private.calculation_pv_weather`, `speicher-grenze-pv-weather/v1`); otherwise `…_SOURCE_PV_MISSING` (checked after the source gate and the job-input checks). The job input must name `source-calculation` with exactly that SHA-256 (`…_PV_SOURCE` otherwise); it is pinned at create. There is no job-side PVGIS fetch and no caller-supplied location: the scenario coordinates are taken from the stored PV document (`locationProvenance = "source-pv-weather"`). Years carry the pinned PV SHA-256; a year with another PV or header digest is refused.
 - **Idempotency and concurrency:** every write locks the job row (`FOR UPDATE`). Same content (content SHA-256) again → `unchanged`; different content for an occupied slot → `PVN_SPEICHERWERT_CONFLICT`. Create is idempotent on the job-input digest.
@@ -327,7 +329,7 @@ Migration `supabase/migrations/20261213120000_speicherwert_jobs.sql` (applied to
 - `finalizeJob` (decodes all years, validates without physics, finalizes; sends the build id, which the database checks only for pending jobs).
 - Build id: `resolveSimulationBuildId` — on Vercel `vercel:<VERCEL_DEPLOYMENT_ID>:node-<version>-<arch>` (each deployment is its own build, also for the same commit); elsewhere `local:<SPEICHERWERT_SIMULATION_BUILD_ID>:node-<version>-<arch>`; missing → explicit error, no fallback. The context may also carry it explicitly (`simulationBuildId`). Reading and repricing never need it.
 - Cross-build comparison: `compareAcrossBuilds` checks structure exactly (keys, array lengths, types, non-numeric values, and axis/input numbers: years, nominal/effective/usable capacity, reserve, SoH, power limit, prices per kWh, growth rates) and, separately, computed `…Kwh` / `…Eur` values with absolute tolerances `CROSS_BUILD_TOLERANCE` = 1e-6 kWh / 1e-6 EUR. Within one build, persisted retries stay exact (content SHA-256, insert-once).
-- Readiness: `checkSpeicherwertReadiness({ serviceClient, env })` (`src/readiness.ts`) → `{ ready, problems, buildIdSource, simulationBuildId }`. Problems: `build-id-unavailable`, `service-role-key-missing` (presence only, the key is never read out), `database-schema-missing` / `database-schema-outdated` (probe `speicherwert_server_readiness()`, `service_role` only, expects `speicherwert-server/2` = migrations `20261213120000`, `20261214120000`, `20261215120000`, `20261215130000`), `service-role-rejected` (the client is not service role), `database-unreachable`. The calculation flow must not be enabled unless `ready` is true and, on Vercel, `buildIdSource` is `vercel` (rollout gate, item 6).
+- Readiness: `checkSpeicherwertReadiness({ serviceClient, env })` (`src/readiness.ts`) → `{ ready, problems, buildIdSource, simulationBuildId }`. Problems: `build-id-unavailable`, `service-role-key-missing` (presence only, the key is never read out), `database-schema-missing` / `database-schema-outdated` (probe `speicherwert_server_readiness()`, `service_role` only, expects `speicherwert-server/3` and `sourceBatteryModelVersion` = the build's `BATTERY_MODEL_VERSION` (1.3.0) = migrations `20261213120000`, `20261214120000`, `20261215120000`, `20261215130000`, `20261226120000`; `/2` is the schema before the battery model 1.3.0 migration), `service-role-rejected` (the client is not service role), `database-unreachable`. The calculation flow must not be enabled unless `ready` is true and, on Vercel, `buildIdSource` is `vercel` (rollout gate, item 6).
 - `loadCompletedLedger` (owner read) / `priceCompletedJob` (economics only; the pricing is computed on the server and written through the trusted writer).
 
 **Ledger validation** (`validateLedger`, no physics): parameters against the job input, coverage and order, baseline import/export arithmetic, per-row meter balance (≤ 1e-6 kWh), import split, `ΔI`/`ΔE` against the baseline, SoH from the curve, effective capacity, power class, reserve flag, and all means — bit-exact with the simulator's arithmetic.
@@ -510,6 +512,14 @@ Decided in B6 and removed from this list:
     - whether to also highlight the technical size;
     - behaviour when the planning size is above 30 kWh.
     - The simulated axis is decided: 3–30 kWh nominal.
+    - Since SPEICHERGRENZE sizing rule `dc-full-cycles-reserve-additive-v1` (2026-12-26,
+      `docs/internal/speicher-physics-model.md` §10) the transferred sizes mean: technical size
+      without reserve, planning size ⌈(technical size + reserve) / 0.8⌉. SPEICHERWERT code is
+      unchanged: it still simulates every nominal size with the fixed kWh reserve and shows a
+      transferred size only when it lies on the axis (`sizeOnAxis`). With a reserve the
+      planning size leaves the axis earlier: from technical size 23 kWh at 1.5 or 2 kWh reserve,
+      22 kWh at 3 kWh (25 kWh without reserve); it is then shown as „nicht verfügbar“. Sources
+      saved before that rule keep their frozen sizes (reserve inside the C250 sweep).
 
 **Not modelled in v1 (disclose):**
 - the heat pump is not weather-coupled;

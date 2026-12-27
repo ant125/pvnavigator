@@ -81,7 +81,7 @@ export const METHODIK_STEPS: readonly MethodikStep[] = [
     step: 4,
     title: "Speichergrenze und Anfangskapazität",
     sectionId: "technische-speichergrenze-und-empfohlene-anfangskapazitaet",
-    text: "Die Speichergrenze ist die größte Kapazität, die das Auslastungskriterium erfüllt. Die Anfangskapazität rechnet eine Annahme zur Alterung ein.",
+    text: "Die Speichergrenze ist die größte Kapazität, die das Auslastungskriterium erfüllt. Die Anfangskapazität rechnet eine Annahme zur Alterung und eine gewählte Notstromreserve ein.",
     figure: {
       value: `≥\u202f${DC_FULL_CYCLES_PER_YEAR_MINIMUM}`,
       label: "äquivalente DC-Vollzyklen pro Jahr (Orientierungswert)",

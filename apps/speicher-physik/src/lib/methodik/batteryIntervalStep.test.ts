@@ -178,8 +178,31 @@ describe("simulateBatteryIntervalStep", () => {
     });
     expect(belowReserve.minSoc).toBeCloseTo(0.2, 12);
     expect(belowReserve.dischargeAcKwh).toBe(0);
-    expect(belowReserve.socAfter).toBeCloseTo(0.1, 12);
+    // Battery model 1.3.0: the 1 kWh deficit is restored from the grid (no PV),
+    // through the charge path (η = 0.9702), not by setting the SoC.
+    expect(belowReserve.pvToReserveKwh).toBe(0);
+    expect(belowReserve.gridToReserveKwh).toBeCloseTo(1 / 0.9702, 12);
+    expect(belowReserve.storedKwh).toBeCloseTo(1, 12);
+    expect(belowReserve.socAfter).toBeCloseTo(0.2, 12);
+    expect(belowReserve.gridToHouseholdKwh).toBeCloseTo(0.75, 12);
+    expect(belowReserve.gridImportTotalKwh).toBeCloseTo(
+      belowReserve.gridToHouseholdKwh + belowReserve.gridToAuxiliaryKwh + belowReserve.gridToReserveKwh,
+      12,
+    );
     expect(Math.abs(belowReserve.energyBalanceErrorKwh)).toBeLessThan(TOL);
+    expect(Math.abs(belowReserve.acBalanceErrorKwh)).toBeLessThan(TOL);
+
+    // PV first: enough surplus restores the reserve without grid energy.
+    const pvRestore = simulateBatteryIntervalStep({
+      pvPowerKw: 8,
+      loadPowerKw: 0,
+      usableCapacityKwh: 10,
+      socAfterSelfDischarge: 0.19,
+      reserveKwh: 2,
+    });
+    expect(pvRestore.gridToReserveKwh).toBe(0);
+    expect(pvRestore.pvToReserveKwh).toBeCloseTo(0.1 / 0.9702, 12);
+    expect(Math.abs(pvRestore.acBalanceErrorKwh)).toBeLessThan(TOL);
 
     const reserveGtCapacity = simulateBatteryIntervalStep({
       pvPowerKw: 4,
@@ -266,8 +289,14 @@ describe("simulateBatteryIntervalStep", () => {
       socAfterSelfDischarge: 0.05,
       reserveKwh: 2,
     });
-    expect(result.socAfter).toBeCloseTo(0.05, 12);
+    // Battery model 1.3.0: the 1.5 kWh deficit exceeds the 5 kW · 0.25 h
+    // charge budget, so only η · 1.25 kWh is restored; the rest stays a
+    // deficit (no upward clamp, no invented energy).
+    expect(result.gridToReserveKwh).toBeCloseTo(1.25, 12);
+    expect(result.socAfter).toBeCloseTo(0.05 + (1.25 * 0.9702) / 10, 12);
+    expect(result.socAfter).toBeLessThan(result.minSoc);
     expect(result.dischargeAcKwh).toBe(0);
     expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(TOL);
+    expect(Math.abs(result.acBalanceErrorKwh)).toBeLessThan(TOL);
   });
 });

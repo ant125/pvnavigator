@@ -74,6 +74,7 @@ export const REFERENZ_GLOSSARY_TERMS: readonly ReferenzGlossaryTerm[] = [
     paragraphs: [
       "Nutzbare Speicherkapazität, die bei der Neuanschaffung unter Berücksichtigung der planerisch angenommenen Restkapazität vorgesehen wird.",
       "Sie ist von der technischen Speichergrenze zu unterscheiden.",
+      "Eine gewählte Notstromreserve ist in der empfohlenen Anfangskapazität zusätzlich zur technischen Speichergrenze enthalten.",
     ],
     see: [
       {
@@ -462,8 +463,9 @@ export const REFERENZ_GLOSSARY_TERMS: readonly ReferenzGlossaryTerm[] = [
     title: "Netzbezug",
     paragraphs: [
       "Elektrische Energie, die aus dem öffentlichen Stromnetz bezogen wird.",
-      "In SPEICHERGRENZE ist zwischen dem Netzbezug der betrachteten Verbraucher und dem gesamten Netzbezug einschließlich Hilfsenergie zu unterscheiden.",
+      "In SPEICHERGRENZE ist zwischen dem Netzbezug der betrachteten Verbraucher und dem gesamten Netzbezug einschließlich Hilfsenergie und Reservenerhaltung zu unterscheiden.",
     ],
+    see: [{ href: "#f-03-2", label: "F-03.2" }],
   },
   {
     id: "fb-netzeinspeisung",
@@ -488,7 +490,16 @@ export const REFERENZ_GLOSSARY_TERMS: readonly ReferenzGlossaryTerm[] = [
     title: "Notstromreserve",
     paragraphs: [
       "Konfigurierte untere Entladegrenze des Heimspeichers, die den für den regulären Betrieb verfügbaren Entladebereich reduziert.",
+      "Bei der Bemessung ist sie ein zusätzlicher Kapazitätsbedarf: Die technische Speichergrenze wird ohne Reserve bestimmt, die empfohlene Anfangskapazität enthält die Reserve zusätzlich.",
+      "Selbstentladungsverluste der Reserve werden im Modell automatisch ausgeglichen, vorrangig durch PV-Überschuss, bei Bedarf durch Netzstrom (Reservenerhaltung).",
       "Die Reserve allein weist keine technische Notstrom- oder Ersatzstromfähigkeit eines konkreten Geräts nach.",
+    ],
+    see: [
+      {
+        href: "#empfohlene-anfangskapazitaet",
+        label: "Kennzahlen – Empfohlene Anfangskapazität",
+      },
+      { href: "#f-09-3", label: "F-09.3" },
     ],
   },
   {
@@ -563,6 +574,16 @@ export const REFERENZ_GLOSSARY_TERMS: readonly ReferenzGlossaryTerm[] = [
     ],
   },
   {
+    id: "fb-reservenerhaltung",
+    letter: "R",
+    title: "Reservenerhaltung",
+    paragraphs: [
+      "Ausgleich der Selbstentladungsverluste einer Notstromreserve über den Ladepfad, vorrangig aus PV-Überschuss, bei Bedarf aus dem Netz.",
+      "Der dafür bezogene Netzstrom wird separat bilanziert und ist kein Haushaltsverbrauch; er ist im gesamten Netzbezug enthalten.",
+    ],
+    see: [{ href: "#f-07-3", label: "F-07.3" }],
+  },
+  {
     id: "fb-restkapazitaet",
     letter: "R",
     title: "Restkapazität",
@@ -605,6 +626,7 @@ export const REFERENZ_GLOSSARY_TERMS: readonly ReferenzGlossaryTerm[] = [
     title: "Selbstentladung",
     paragraphs: [
       "Abnahme der gespeicherten Energie unabhängig von einer beabsichtigten Energieabgabe an Verbraucher.",
+      "Sie wirkt auf den gesamten Energieinhalt einschließlich einer Notstromreserve.",
     ],
     see: [{ href: "#f-07-2", label: "F-07.2" }],
   },

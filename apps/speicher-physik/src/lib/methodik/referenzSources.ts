@@ -160,6 +160,19 @@ export const REFERENZ_SOURCES: readonly ReferenzSource[] = [
       usage: "Umrechnung elektrischer Energieeinheiten.",
     },
   },
+  {
+    number: 13,
+    registryId: "orth-2022-auslegung-solarstromspeicher",
+    bibliographic: {
+      heading:
+        "Orth, N.; Weniger, J.; Meissner, L. (2022): Empfehlungen zur Auslegung von Solarstromspeichern. Sonnenenergie 02/2022, Seiten 16–17.",
+      lines: [
+        "Seite 17: zusätzliche Kapazitätsreserve ersatzstromfähiger PV-Speichersysteme, die im Normalbetrieb nicht genutzt wird.",
+      ],
+      usage:
+        "begriffliche Unterscheidung zwischen täglicher Betriebskapazität und zusätzlicher Notstromreserve. Reservegröße, 250-Zyklen-Kriterium und Formel F-09.3 stammen nicht aus dieser Quelle.",
+    },
+  },
 ] as const;
 
 export function referenzSourceAnchor(number: number): string {

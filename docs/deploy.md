@@ -210,6 +210,136 @@ function log of a request to `/berechnung` before the flag is set (`/` is the
 public landing page and runs no readiness check). There is no separate
 readiness route.
 
+### Battery model 1.3.0 (reserve maintenance): migration and release order
+
+**Status: not released.** Nothing below has been applied to production. Migration
+`20261226120000_speicherwert_source_battery_model_1_3_0.sql` is applied to the
+local stack only (recorded in the local `supabase_migrations.schema_migrations`;
+the readiness part was added afterwards and re-applied locally with `psql`,
+the version row is unchanged). Every step needs its own approval. No temporary
+dual-version source policy exists or is planned: the source policy stays strict.
+
+**What the migration changes (one transaction).**
+1. `private.speicherwert_assess_source`: literal `'1.2.0'` → `'1.3.0'`; body
+   otherwise identical to `20261213120000`, `revoke` repeated. Called only by
+   `create_speicherwert_job` and `check_speicherwert_eligibility` (Hub). Block
+   writes, lease, finalize, pricing, loading a priced job and
+   `list_speicherwert_evaluations` do not call it.
+2. `public.speicherwert_server_readiness()`: marker `speicherwert-server/2` →
+   `/3`, new field `sourceBatteryModelVersion: "1.3.0"`, migration list extended.
+   Same attributes, `revoke`/`grant` repeated (`service_role` only).
+
+No table, row, policy or other grant changes.
+
+**Readiness behaviour (`checkSpeicherwertReadiness`).** `ready` needs marker `/3`
+**and** `sourceBatteryModelVersion` = the build's `BATTERY_MODEL_VERSION`.
+Otherwise the problem is `database-schema-outdated`. Consequences:
+
+| Database | SPEICHERWERT build | Readiness | Calculation flow (`/berechnung*`, `/api/jobs*`) | Saved evaluations |
+|---|---|---|---|---|
+| without migration (`/2`) | 1.3.0 | not ready: `database-schema-outdated` | unavailable (503 / „nicht verfügbar“, retry button) | open (served before the gate) |
+| with migration (`/3`) | 1.2.0 (deployed today, expects `/2`) | not ready: `database-schema-outdated` | unavailable | open |
+| with migration (`/3`) | 1.3.0 | ready | normal | open |
+| without migration (`/2`) | 1.2.0 | ready (today) | normal | open |
+
+The previous probe (`/2` only) reported `ready` for a 1.3.0 build on a database
+without the migration; that gap is closed. A failing result is cached 10 s, a
+passing one 60 s per instance, so the log line `[speicherwert] readiness {…}`
+changes within about a minute of the last step. Unfinished jobs of the old build
+cannot continue while the flow is unavailable; after the final step they
+answer `restart-required` (pinned build) and start again on the new build.
+
+**Other applications.** SPEICHERGRENZE and the Hub never call the readiness
+probe. The Hub only calls `check_speicherwert_eligibility` (the DB source
+policy): before the migration it marks new 1.3.0 calculations „Neuberechnung
+nötig“, after the migration 1.2.0 calculations (it never hides a saved
+evaluation). SPEICHERGRENZE reads stored reports/series only; reopening never
+reruns physics.
+
+**Exact sequence (one maintenance window, ideally low traffic).** Each step is
+a separate owner approval; do not start the next before the check passes.
+
+| # | Action | Check before the next step |
+|---|---|---|
+| 0 | Pre-flight: `main` and `feat/speicherwert` carry the reviewed commits; `supabase migration list --linked` ends at `20261217120000`; `supabase db push --linked --dry-run` lists **only** `20261226120000_…`. Full suites, `tsc`, builds green (§ regression in the release report). | dry run shows exactly one migration |
+| 1 | Deploy SPEICHERGRENZE + Hub: fast-forward `main` (also deploys `speicher-physik`; the Hub is unaffected by 1.3.0 but ships from the same branch). From here new reports are 1.3.0; the old SPEICHERWERT can still use old 1.2.0 sources; new 1.3.0 reports show „Neuberechnung nötig“ in the Hub (**window opens**). | `/calculate` produces a report with `battery_model_version 1.3.0`; PDF opens; an old 1.2.0 report still opens unchanged |
+| 2 | Deploy SPEICHERWERT 1.3.0: fast-forward `feat/speicherwert`. Expected: readiness **not ready** (`database-schema-outdated`), flow unavailable, saved evaluations open. This is the intended fail-closed state, and proves the probe detects the missing migration. | log line shows `ready:false`, problems `["database-schema-outdated"]`; a saved evaluation reopens |
+| 3 | `supabase db push --linked` (the single migration). | `speicherwert_server_readiness()` via service role reports `/3`, model `1.3.0`; anonymous call still `42501`; migration list ends at `20261226120000` |
+| 4 | Wait ≤ 60 s (cache), request `/berechnung`. | log: `ready:true`, `problems:[]`, `buildIdSource:"vercel"` (**window closes**) |
+| 5 | Functional check: Hub shows the new 1.3.0 report as usable; start a SPEICHERWERT job on a recalculated 1.3.0 source, finish it, open the saved evaluation; the 1.2.0 source of an old report shows the battery-model text with the route to recalculate; a previously saved evaluation is unchanged. | job completes; ledger validated; saved evaluation reopens |
+
+Steps 2 and 3 can be swapped (migration first): the old SPEICHERWERT is then
+not ready until step 2 (row 2 of the table). The order above is preferred
+because the not-ready state before the migration is observable and nothing runs
+against a half-switched policy. A failed step 3 changes nothing (one transaction),
+leaving SPEICHERWERT closed but all saved data intact; fix forward.
+
+**Temporary incompatibility window.** Between step 1 and step 4: no new
+SPEICHERWERT jobs (existing saved evaluations always open, nothing is written or
+recalculated). Between step 2 and step 4: the whole calculation flow shows
+„nicht verfügbar“. Keep it to minutes by running 1–4 back to back.
+
+**Existing and in-progress jobs.** Stored jobs and ledgers keep
+`battery_model_version = '1.2.0'` and stay readable: a saved evaluation
+reopens read-only (`savedResult.ts`; ledger validated against its own job's
+model, `validateLedger` accepts 1.2.0 ledgers without `gridToReserveKwh`).
+Unfinished jobs are pinned to their simulation build, so the new deployment
+answers `restart-required` before any write; starting again runs the source
+check and, for a 1.2.0 source, ends as „Neuberechnung nötig“ with the German
+battery-model text and the route (SPEICHERGRENZE → „Eingaben bearbeiten“ →
+new calculation; the old report stays unchanged). A completed 1.2.0 job is never
+reused for a 1.3.0 source (different source calculation). SPEICHERGRENZE
+robustness continuations of a 1.2.0 report with a reserve are refused with a
+German message (`robustnessModelGuard.ts`); reserve-free 1.2.0 reports may
+continue because both models are bit-identical without a reserve.
+
+**Rollback requirements.** Never edit the production migration history by hand;
+a rollback is a new forward migration plus an application rollback, done
+together. The database part is prepared and reviewed:
+`supabase/rollback/20261226120000_speicherwert_source_battery_model_1_3_0.rollback.sql`.
+It lies outside `supabase/migrations/` and outside the seed paths of
+`config.toml` (`./post-deploy/*.sql`, `./seed.sql`), so neither `db push` nor
+`db reset` can apply it. It has never been executed. Its two functions are
+verbatim copies of the last pre-1.3.0 definitions (`speicherwert_assess_source`
+from `20261213120000`, `speicherwert_server_readiness` from `20261215130000`;
+checked by diff); against `20261226120000` it differs only in the literal
+`'1.3.0'` → `'1.2.0'`, marker `/3` → `/2` and the removed
+`sourceBatteryModelVersion` field. To use it: copy it into
+`supabase/migrations/` under a new timestamp, roll the applications back first
+(fail-closed), then dry run and `db push`.
+
+What a rollback to the previous builds (`b149a40`) does — verified by reading
+that code, not by running it:
+- *Database:* source policy back to 1.2.0, marker back to `/2`; the previous
+  SPEICHERWERT build is then ready again. No row is deleted or rewritten.
+- *SPEICHERGRENZE reports created after the release cannot be displayed by the
+  previous build.* Every new report carries the C1 sizing rule
+  `dc-full-cycles-reserve-additive-v1`; the previous reader accepts only
+  `dc-full-cycles-v1` and answers „inkompatibel“ (`incompatibleFromRow`),
+  explicitly, without recalculating. They become readable again with a build
+  that knows the rule. Reports from before the release are unaffected.
+- *Saved SPEICHERWERT evaluations created after the release:* with a reserve,
+  the previous build refuses to reopen them (its ledger check requires
+  import = household + auxiliary; 1.3.0 ledgers also carry grid energy for the
+  reserve) — an explicit error, no recomputation. Without a reserve
+  (`gridToReserveKwh` = 0) they reopen. Their sources (1.3.0) cannot start new
+  jobs under the 1.2.0 policy.
+- *Unfinished SPEICHERWERT jobs* of the 1.3.0 build are pinned to it: the previous
+  build answers `restart-required`; a restart on a 1.3.0 source is refused by
+  the source check. Nothing is written.
+- *Robustness continuations:* the previous build has no model guard and no C1
+  sizing in the continuation; continuing a post-release report with a reserve
+  there would add profiles computed under the old model and old sizing to its
+  cohort. Do not continue such reports while rolled back.
+- *Readiness:* the 1.3.0 SPEICHERWERT build on the rolled-back database reports
+  `database-schema-outdated` (fails closed), so roll the app back first.
+
+Consequence: an application rollback to the pre-release build is lossy for
+display (new reports „inkompatibel“, saved evaluations with reserve
+unreadable) although no data is lost. For a defect found after the release,
+prefer a forward fix; use the rollback only if the 1.3.0 results themselves
+must be withdrawn.
+
 ## Account reports: saved SPEICHERWERT evaluations in the Hub (live since 2026-12-22)
 
 The Hub account (`/konto/berechnungen` as default page, `/konto/profil`,

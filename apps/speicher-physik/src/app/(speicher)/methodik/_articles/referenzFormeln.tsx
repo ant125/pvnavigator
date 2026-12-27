@@ -40,6 +40,11 @@ export const REFERENZ_FORMELN_BACKLINKS: readonly MethodikBacklink[] = [
     label: "F-09 Anfangskapazität",
   },
   { sourceNumber: 6, citeId: "f-12-wpuq", label: "F-12 Robustheit" },
+  {
+    sourceNumber: 13,
+    citeId: "f-09-orth-reserve",
+    label: "F-09 Notstromreserve",
+  },
   { sourceNumber: 7, citeId: "f-10-bdew", label: "F-10 H25" },
   { sourceNumber: 8, citeId: "f-11-wallbox", label: "F-11 Elektromobilität" },
 ] as const;
@@ -84,8 +89,8 @@ export function ReferenzFormelnSections() {
         eigene Modellannahmen werden ausdrücklich voneinander unterschieden.
       </MethodikP>
       <MethodikP>
-        Die nachfolgenden Formeln beziehen sich auf das Batteriemodell 1.2.0 und
-        das physikalische Berechnungsschema 1.1.0.
+        Die nachfolgenden Formeln beziehen sich auf das Batteriemodell 1.3.0 und
+        das physikalische Berechnungsschema 1.2.0.
       </MethodikP>
 
       {/* ——— F-01 ——— */}
@@ -384,7 +389,7 @@ export function ReferenzFormelnSections() {
                   key="netz"
                   math={String.raw`E_{\mathrm{Netz,Bezug},i}`}
                 />,
-                "Gesamter Netzbezug einschließlich Hilfsenergie",
+                "Gesamter Netzbezug einschließlich Hilfsenergie und Reservenerhaltung",
               ],
               [
                 <MethodikMath
@@ -409,7 +414,7 @@ export function ReferenzFormelnSections() {
                   key="ch"
                   math={String.raw`E_{\mathrm{Bat,ch},i}`}
                 />,
-                "Energie am Eingang des Batterieladepfades",
+                "Energie am Eingang des Batterieladepfades aus PV-Überschuss und, nur zur Reservenerhaltung, aus dem Netz",
               ],
               [
                 <MethodikMath
@@ -434,19 +439,27 @@ export function ReferenzFormelnSections() {
         >
           <MethodikP>
             Der gesamte Netzbezug setzt sich aus der Versorgung der
-            betrachteten Verbraucher und dem Netzbezug für den Hilfsenergiebedarf
-            zusammen:
+            betrachteten Verbraucher, dem Netzbezug für den Hilfsenergiebedarf
+            und dem Netzbezug zur Erhaltung der Notstromreserve zusammen:
           </MethodikP>
           <MethodikMath
             display
-            math={String.raw`E_{\mathrm{Netz,gesamt}}=E_{\mathrm{Netz,Last}}+E_{\mathrm{Netz,Aux}}`}
+            math={String.raw`E_{\mathrm{Netz,gesamt}}=E_{\mathrm{Netz,Last}}+E_{\mathrm{Netz,Aux}}+E_{\mathrm{Netz,Res}}`}
           />
           <MethodikP>
-            SPEICHERGRENZE unterscheidet diese beiden Energiegrößen.
+            SPEICHERGRENZE unterscheidet diese drei Energiegrößen. Jede wird
+            genau einmal gezählt.{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{Netz,Res}}`} /> ist nur
+            mit Notstromreserve von null verschieden (
+            <DocLink href="#f-07-3">F-07.3</DocLink>); es fließt über den
+            Ladepfad in den Speicher und ist kein Verbrauch der betrachteten
+            Verbraucher.
           </MethodikP>
           <MethodikP>
             Der in den jährlichen Haushaltskennzahlen ausgewiesene Netzbezug
-            enthält nicht den separat bilanzierten Netzbezug des Speichersystems.
+            enthält nicht den separat bilanzierten Netzbezug des Speichersystems
+            (Hilfsenergie und Reservenerhaltung). Eigenverbrauch und
+            Autarkiegrad enthalten keinen Netzstrom.
           </MethodikP>
           <MethodikP>
             Bei der Interpretation von Tagesprofilen und Jahreskennzahlen ist
@@ -609,6 +622,15 @@ export function ReferenzFormelnSections() {
             display
             math={String.raw`E_{\mathrm{ch},i}=\min\left(E_{\mathrm{sur,rest},i},C(s_{\max}-s_i),P_{\mathrm{ch,max}}\Delta t\right)`}
           />
+          <MethodikP>
+            Mit Notstromreserve wird zuvor ein Defizit unterhalb der Reserve
+            ausgeglichen (<DocLink href="#f-07-3">F-07.3</DocLink>). Der dafür
+            eingesetzte PV-Überschuss ist in{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{sur,rest},i}`} /> nicht
+            mehr enthalten, und die Ladeenergie der Reservenerhaltung verringert
+            das gemeinsame Budget{" "}
+            <MethodikMath math={String.raw`P_{\mathrm{ch,max}}\Delta t`} />.
+          </MethodikP>
           <MethodikTable
             columns={SYMBOL_COLUMNS}
             rows={[
@@ -1001,19 +1023,94 @@ export function ReferenzFormelnSections() {
             Die untere reguläre Entladegrenze beträgt somit 20&nbsp;%.
           </MethodikP>
           <MethodikP>
-            Die Notstromreserve ist keine zusätzliche Speicherkapazität. Sie
-            reduziert den für die gewöhnliche Entladung vorgesehenen
-            Energieinhalt.
+            Im Speichermodell ist die Notstromreserve keine zusätzliche
+            Speicherkapazität. Sie ist ein Teil der nutzbaren Kapazität{" "}
+            <MethodikMath math={String.raw`C`} /> und reduziert den für die
+            gewöhnliche Entladung vorgesehenen Energieinhalt auf{" "}
+            <MethodikMath math={String.raw`C-E_{\mathrm{Reserve}}`} />.
           </MethodikP>
+          <MethodikP>
+            Bei der Dimensionierung wird die Reserve deshalb als zusätzlicher
+            Kapazitätsbedarf behandelt: Die technische Speichergrenze wird ohne
+            Reserve bestimmt, die empfohlene Anfangskapazität enthält sie
+            zusätzlich (
+            <DocLink href="#f-09-3">F-09.3</DocLink>).
+          </MethodikP>
+          <MethodikP>
+            <strong>Reservenerhaltung (Batteriemodell 1.3.0).</strong> Die
+            Selbstentladung wirkt auf den gesamten Energieinhalt einschließlich
+            der Reserve (<DocLink href="#f-07-2">F-07.2</DocLink>). Ein dadurch
+            entstehendes Defizit unterhalb der Reserve wird im selben
+            Zeitintervall ausgeglichen – vorrangig durch PV-Überschuss, bei
+            Bedarf durch Netzstrom. Netzstrom wird ausschließlich hierfür
+            geladen, nicht für den regulären Betrieb:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`D_i=\max\left(0,\;E_{\mathrm{Res,eff}}-C\,s_i^*\right),\qquad E_{\mathrm{Res,eff}}=\min\left(E_{\mathrm{Reserve}},\,C\,s_{\max}\right)`}
+          />
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{PV,Res},i}=\min\left(E_{\mathrm{sur,Aux},i},\,\frac{D_i}{\eta_{\mathrm{ch}}},\,P_{\mathrm{ch,max}}\Delta t\right)`}
+          />
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{Netz,Res},i}=\min\left(\frac{D_i}{\eta_{\mathrm{ch}}}-E_{\mathrm{PV,Res},i},\,P_{\mathrm{ch,max}}\Delta t-E_{\mathrm{PV,Res},i}\right)`}
+          />
+          <MethodikMath
+            display
+            math={String.raw`E_{\mathrm{stored,Res},i}=\eta_{\mathrm{ch}}\left(E_{\mathrm{PV,Res},i}+E_{\mathrm{Netz,Res},i}\right)\le D_i`}
+          />
+          <MethodikTable
+            columns={SYMBOL_COLUMNS}
+            rows={[
+              [<MethodikMath key="d" math={String.raw`D_i`} />, "Defizit unterhalb der Reserve nach Selbstentladung", "kWh"],
+              [<MethodikMath key="suraux" math={String.raw`E_{\mathrm{sur,Aux},i}`} />, "PV-Überschuss nach Versorgung der Last und des Hilfsenergiebedarfs", "kWh"],
+              [<MethodikMath key="reff" math={String.raw`E_{\mathrm{Res,eff}}`} />, "Wirksame Reserve, höchstens der modellierte Energieinhalt", "kWh"],
+              [<MethodikMath key="pvres" math={String.raw`E_{\mathrm{PV,Res},i}`} />, "PV-Überschuss zur Reservenerhaltung (Teil der PV-Energie zur Batterieladung)", "kWh"],
+              [<MethodikMath key="netzres" math={String.raw`E_{\mathrm{Netz,Res},i}`} />, "Netzbezug zur Reservenerhaltung (Teil des gesamten Netzbezugs)", "kWh"],
+              [<MethodikMath key="stres" math={String.raw`E_{\mathrm{stored,Res},i}`} />, "Wiederhergestellter Energieinhalt (Teil von E_stored in F-07.1)", "kWh"],
+            ]}
+          />
+          <MethodikP>
+            Für Netzstrom wird derselbe Ladewirkungsgrad{" "}
+            <MethodikMath math={String.raw`\eta_{\mathrm{ch}}`} /> wie für
+            PV-Ladung angenommen (<DocLink href="#f-05-3">F-05.3</DocLink>). Der
+            Ladezustand wird nie nach oben gesetzt; die Energie wird über den
+            Ladepfad zugeführt und mit ihren Verlusten bilanziert. Reicht die
+            Ladeleistung nicht aus, bleibt ein Restdefizit, das in späteren
+            Zeitintervallen ausgeglichen wird. Die äquivalenten Vollzyklen
+            werden weiterhin aus der Entladung bestimmt; die Reservenerhaltung
+            erzeugt keine Vollzyklen.
+          </MethodikP>
+          <MethodikExampleBox>
+            <MethodikP>
+              Reserve 2&nbsp;kWh ohne Last und ohne PV: Je Viertelstunde gehen
+              rund 0,007&nbsp;Wh durch Selbstentladung verloren. Über ein Jahr
+              werden etwa 0,241&nbsp;kWh wiederhergestellt; dafür sind
+              0,241&nbsp;/&nbsp;0,9702&nbsp;≈&nbsp;0,249&nbsp;kWh Netzstrom
+              nötig.
+            </MethodikP>
+          </MethodikExampleBox>
           <MethodikLimitsBox title="Modellgrenze">
             <MethodikP>
               Die Reserve stellt keine Garantie für einen jederzeit tatsächlich
-              vorhandenen Energieinhalt dar.
+              vorhandenen Energieinhalt dar. Die Simulation setzt eine
+              entsprechende Ladefunktion des Speichersystems voraus; die
+              tatsächliche Notstromfähigkeit wird nicht geprüft.
             </MethodikP>
             <MethodikP>
-              Insbesondere wird der Ladezustand nicht künstlich durch eine
-              Energiezuführung erhöht, um Selbstentladungsverluste unterhalb der
-              Reservegrenze auszugleichen.
+              Ist die Reserve größer als der modellierte Energieinhalt (etwa bei
+              gealterter Kapazität), gilt die wirksame Reserve{" "}
+              <MethodikMath math={String.raw`E_{\mathrm{Res,eff}}`} />; eine
+              reguläre Entladung findet dann nicht statt.
+            </MethodikP>
+            <MethodikP>
+              Berichte mit Batteriemodell 1.2.0 oder älter wurden ohne
+              Reservenerhaltung berechnet: Dort konnte der Ladezustand durch
+              Selbstentladung leicht unter die Reserve sinken und wurde nur durch
+              spätere PV-Ladung wieder angehoben. Gespeicherte Berichte werden
+              nicht neu berechnet.
             </MethodikP>
           </MethodikLimitsBox>
         </MethodikMetric>
@@ -1201,6 +1298,12 @@ export function ReferenzFormelnSections() {
             math={String.raw`\mathcal{C}=\{3,4,\ldots,30\}\;\mathrm{kWh}`}
           />
           <MethodikP>
+            Für dieses Kriterium wird jede Kapazität ohne Notstromreserve
+            simuliert (<MethodikMath math={String.raw`E_{\mathrm{Reserve}}=0`} />),
+            auch wenn eine Reserve gewählt ist. Die technische Speichergrenze
+            hängt deshalb nicht von der gewählten Notstromreserve ab.
+          </MethodikP>
+          <MethodikP>
             Die Menge der Kapazitäten, die das Auslastungskriterium erfüllen,
             lautet:
           </MethodikP>
@@ -1249,20 +1352,36 @@ export function ReferenzFormelnSections() {
           title="F-09.3 — Empfohlene Anfangskapazität"
         >
           <MethodikP>
+            Nach zehn Jahren soll die technische Speichergrenze zuzüglich einer
+            gewählten Notstromreserve als nutzbare Kapazität verbleiben:
+          </MethodikP>
+          <MethodikMath
+            display
+            math={String.raw`C_{\mathrm{Ziel}}=C_{\mathrm{tech}}+E_{\mathrm{Reserve}}`}
+          />
+          <MethodikP>
             Für die planerische Berücksichtigung einer verbleibenden nutzbaren
             Kapazität von 80&nbsp;% nach zehn Jahren wird folgende Beziehung
             verwendet:
           </MethodikP>
           <MethodikMath
             display
-            math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{C_{\mathrm{tech}}}{f_{\mathrm{Rest}}}\right\rceil`}
+            math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{C_{\mathrm{tech}}+E_{\mathrm{Reserve}}}{f_{\mathrm{Rest}}}\right\rceil`}
           />
           <MethodikMath
             display
             math={String.raw`f_{\mathrm{Rest}}=0{,}80`}
           />
           <MethodikP>
-            Die Aufrundung erfolgt auf volle Kilowattstunden.
+            Nur dieses Endergebnis wird auf volle Kilowattstunden aufgerundet;
+            die Notstromreserve geht ungerundet ein. Ohne Notstromreserve gilt{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{Reserve}}=0`} />. Damit
+            gilt nach zehn Jahren{" "}
+            <MethodikMath
+              math={String.raw`f_{\mathrm{Rest}}\,C_{\mathrm{Anfang}}-E_{\mathrm{Reserve}}\geq C_{\mathrm{tech}}`}
+            />
+            : Oberhalb der fest in kWh angenommenen Reserve bleibt mindestens
+            die technische Speichergrenze für den täglichen Betrieb.
           </MethodikP>
           <MethodikExampleBox>
             <MethodikMath
@@ -1273,7 +1392,31 @@ export function ReferenzFormelnSections() {
               display
               math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{10}{0{,}80}\right\rceil=13\;\mathrm{kWh}`}
             />
+            <MethodikP>Mit einer Notstromreserve von 2&nbsp;kWh:</MethodikP>
+            <MethodikMath
+              display
+              math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{10+2}{0{,}80}\right\rceil=15\;\mathrm{kWh},\qquad 0{,}80\cdot15-2=10\;\mathrm{kWh}`}
+            />
           </MethodikExampleBox>
+          <MethodikP>
+            Die Trennung von technischer Speichergrenze und zusätzlicher
+            Notstromreserve ist die Planungsmethodik von SPEICHERGRENZE. Sie
+            folgt der Beobachtung, dass ersatzstromfähige PV-Speichersysteme
+            oftmals über eine zusätzliche Kapazitätsreserve verfügen, die im
+            Normalbetrieb nicht genutzt wird.
+            <MethodikCite n={13} citeId="f-09-orth-reserve" note="S. 17" />{" "}
+            Die Reservegröße, das 250-Zyklen-Kriterium und diese Formel stammen
+            nicht aus dieser Veröffentlichung.
+          </MethodikP>
+          <MethodikP>
+            Eigenverbrauch, Autarkie, Netzbezug und Einspeisung werden für den
+            Speicher mit der festen Notstromreserve simuliert. Die äquivalenten
+            DC-Vollzyklen beziehen sich weiterhin auf die gesamte nutzbare
+            Kapazität (<DocLink href="#f-09-1">F-09.1</DocLink>). Ein Speicher
+            mit zusätzlicher Notstromreserve erreicht deshalb oft weniger als
+            250 Vollzyklen pro Jahr; das ist erwartet und stellt die technische
+            Speichergrenze nicht in Frage.
+          </MethodikP>
           <MethodikP>
             Diese Beziehung ist eine planerische Kapazitätskorrektur und keine
             dynamische Simulation der Batteriealterung.

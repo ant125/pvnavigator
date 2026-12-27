@@ -80,7 +80,7 @@ export default function ReferenzPage() {
               <div>
                 <dt className="text-xs text-ink-muted">Batteriemodell</dt>
                 <dd className="methodik-metric mt-0.5 text-sm font-medium">
-                  1.2.0
+                  1.3.0
                 </dd>
               </div>
               <div>
@@ -88,7 +88,7 @@ export default function ReferenzPage() {
                   Physikalisches Berechnungsschema
                 </dt>
                 <dd className="methodik-metric mt-0.5 text-sm font-medium">
-                  1.1.0
+                  1.2.0
                 </dd>
               </div>
               <div>

@@ -89,7 +89,7 @@ Die **Produktionssimulation** erfolgt in 15-Minuten-Schritten. Jedes modellierte
 - Wärmepumpe: Luft/Wasser über gemessene 15-Minuten-Referenzprofile (ThermBuild), Wasser/Wasser über das gemessene WPuQ-Referenzprofil, jeweils gleichmäßig auf die eingegebene Jahres-kWh skaliert. Gemeinsames Skalierungsprinzip: [Load Profile Scaling Principle](#load-profile-scaling-principle).
 - Elektroauto (EV v1): generiertes zustandsbehaftetes Heimladeprofil, separat für jedes Wetterjahr (35.040 Schritte). Nur die Heimladung geht in die Haushaltslast. Arbeitsplatzladung erscheint nicht im Lastprofil. Keine gemessene Template-Skalierung. Siehe [2.4 Electric Vehicle](#24-electric-vehicle).
 - Merge: indexweise, alle Komponenten müssen dieselbe Länge haben (kein Mix 8760 + 35040).
-- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.2.0`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.1.0`.
+- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.3.0`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.2.0`.
 - Stundenhelfer (BDEW hourly, `createHeatPumpComponent` 8760) bleiben für Regression/Rollback.
 
 ---
@@ -824,7 +824,12 @@ Autarkiegrad und Eigenverbrauchsquote sind Quotienten aus diesen Mittelwerten de
 
 Ist eine Wärmepumpe aktiviert, ist ihr Verbrauch Bestandteil der modellierten Haushaltslast. Ist EV v1 aktiviert, ist die Heimladung ebenfalls Bestandteil der modellierten Haushaltslast; Arbeitsplatzladung nicht.
 
-Alle physikalischen Kennzahlen beziehen sich auf die **technische Speichergrenze**. Die planerische Anfangskapazität (75 %-Restkapazitäts-Anpassung) dient nur der Kaufempfehlung und wird **nicht** zur Berechnung der physikalischen Kennzahlen verwendet.
+Neue Berechnungen (`speicher-grenze-result/v3`) lesen die physikalischen Kennzahlen an der
+empfohlenen Anfangskapazität (mit gewählter Notstromreserve simuliert), sofern sie im Sweep
+3–30 kWh liegt; sonst werden sie als nicht verfügbar ausgewiesen. Gespeicherte v2-Berichte
+lesen sie an der eingefrorenen technischen Speichergrenze; die damalige Anfangskapazität
+(75 %-Restkapazitäts-Anpassung) diente dort nur der Kaufempfehlung. (Korrektur 2026-12-26:
+hier stand zuvor die v2-Regel als aktuelle Regel.)
 
 ---
 
@@ -1027,17 +1032,19 @@ Beispiel:
 
 Bei 2 kWh Notstromreserve startet die Jahres-Simulation mit 2 kWh gespeicherter
 Energie. Diese Reserve ist vor aktiver Haushalts- und Auxiliary-Entladung geschützt.
-Selbstentladung kann den SoC leicht unter die konfigurierte Reserve absenken;
-eine automatische Nachfüllung (Netzladung oder unverbuchte SoC-Klemme) findet nicht statt.
-PV-Ladung kann den SoC später wieder über die Reserve anheben.
+Ab Batteriemodell 1.3.0 wird ein durch Selbstentladung entstehendes Defizit unter der
+Reserve in jedem Zeitschritt automatisch wieder aufgefüllt (zuerst PV-Überschuss, dann
+Netz; Abschnitt „Automatische Reservenerhaltung (Modell 1.3.0)“). Modelle bis 1.2.0 füllten
+nicht nach (gespeicherte Berichte behalten diese Semantik).
 
 👉 Auswirkungen:
 
-Reduktion des nutzbaren Speicherbereichs
+Reduktion des für den regulären Betrieb nutzbaren Speicherbereichs bei gegebener Kapazität.
+Die Größe der Wirkung auf Eigenverbrauch und Autarkie hängt vom Fall ab und wird nicht
+pauschal beschrieben (frühere „leicht“-Aussagen wurden entfernt, 2026-12-26).
 
-Leicht geringerer Eigenverbrauch
-
-Leicht geringere Autarkie
+Für die Bemessung ist die Reserve ein zusätzlicher Kapazitätsbedarf
+(Regel `dc-full-cycles-reserve-additive-v1`, Abschnitt 10 „Notstromreserve in der Bemessung“).
 
 👉 Ziel:
 
@@ -1052,7 +1059,9 @@ Keine Umschaltlogik bei Netzausfall
 Keine Priorisierung einzelner Verbraucher
 
 👉 Die Notstromreserve wird als geschützte Startenergie und Entladeboden modelliert
-(keine automatische Nachfüllung nach Selbstentladung).
+und ab Modell 1.3.0 automatisch gehalten (PV zuerst, dann Netz). Das Modell garantiert
+keine Notstromversorgung und unterstellt nicht, dass jede reale Batterie diese
+Betriebsart unterstützt.
 
 ---
 
@@ -1140,7 +1149,7 @@ EV-first PV-surplus (`chargingStrategy: "pv-surplus"` without `phaseMode`, kerne
 
 Baseline grid import `Last − EV₀` therefore contains all grid-only EV energy; baseline export is `PV − EV₀`. Before this correction (B2, 2026-12) the baseline used `Σ min(PV, Last)` on this path, so PV could serve grid-only EV energy; measured effect ≤ 0.86 kWh/a in representative setups and ≤ 8.15 kWh/a in stress setups (`research/ev-first-baseline-discrepancy/REPORT.md`). Stored reports keep their snapshot values. No-EV, unmanaged and storage-first paths are unchanged.
 
-Version marker: `BATTERY_MODEL_VERSION` stays `1.2.0`. The kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
+Version marker (as written for model 1.2.0; the current model is 1.3.0, which does not change this baseline): the kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
 
 In mathematical result formulas, `EV` historically denotes Eigenverbrauch. In section 2.4, EV denotes Electric Vehicle.
 
@@ -1281,9 +1290,10 @@ Dadurch steigt die Bedeutung des Speichers.
 
 Notstromreserve
 
-Eine aktivierte Notstromreserve reduziert den nutzbaren Speicherbereich.
-
-Dies führt zu einem leicht geringeren Eigenverbrauch und geringerer Autarkie.
+Eine aktivierte Notstromreserve reduziert bei gegebener Kapazität den für den regulären
+Betrieb nutzbaren Speicherbereich. Seit der Regel `dc-full-cycles-reserve-additive-v1`
+wird die Reserve zur technischen Speichergrenze addiert; die Energiekennzahlen gelten für
+die empfohlene Anfangskapazität mit Reserve (Abschnitt 10).
 
 👉 Wichtig:
 
@@ -1303,17 +1313,13 @@ Die technisch sinnvolle Speichergrenze ist individuell und hängt unter anderem 
 
 - Ihrem Lastprofil  
 
-👉 In dieser Analyse erkennen Sie die technisch sinnvolle Speichergrenze daran,  
-
-dass der zusätzliche Eigenverbrauch mit wachsender Speichergröße deutlich abnimmt.
-
-Das bedeutet:
-
-- Am Anfang bringt zusätzlicher Speicher viel Nutzen  
-
-- Ab einem bestimmten Punkt steigt der Eigenverbrauch nur noch geringfügig  
-
-👉 Dieser Punkt stellt die technisch sinnvolle Speichergrenze dar.
+👉 Neue Berechnungen (`speicher-grenze-result/v3`) bestimmen die technische Speichergrenze
+über die Auslastung: Sie ist die größte untersuchte nutzbare Kapazität mit im Mittel mindestens
+250 äquivalenten DC-Vollzyklen pro Jahr, ermittelt ohne Notstromreserve (Abschnitt
+„Ermittlung der technischen Speichergrenze“). Der abnehmende Zuwachs des Eigenverbrauchs mit
+wachsender Kapazität wird weiterhin im Diagramm gezeigt, ist aber kein Auswahlkriterium mehr.
+Die frühere 50-kWh-Regel gilt nur für gespeicherte Berichte der Schemaversionen v1 und v2
+(Korrektur 2026-12-26: dieser Absatz beschrieb noch die frühere Regel).
 
 ---
 
@@ -1332,6 +1338,11 @@ Die Analyse unterscheidet drei Begriffe:
    mit `PLANNING_REMAINING_CAPACITY_FRACTION = 0.80` in
    `apps/speicher-physik/src/lib/speicherRecommendation.ts`.
 
+   Mit Notstromreserve \(R > 0\) gilt die Regel `dc-full-cycles-reserve-additive-v1`
+   (siehe „Notstromreserve in der Bemessung“ unten):
+   `Empfohlene Anfangskapazität = Math.ceil((technische Speichergrenze + R) / 0.80)`.
+   Für \(R = 0\) sind beide Formeln identisch.
+
    Aufrundung erfolgt mit `Math.ceil` in ganzen kWh. Bei technischer Größe 0 bleibt die empfohlene Anfangskapazität 0. 80 % von der Anfangskapazität ist die planerische Restkapazität nach 10 Jahren. Das ist keine simulierte Alterung. Die Energiekennzahlen eines neuen Berichts (`speicher-grenze-result/v3`) werden für die Anfangskapazität gelesen, wenn diese Kapazität im Sweep liegt. Liegt sie außerhalb, werden die Kennzahlen nicht durch eine andere Größe ersetzt. Gespeicherte v2-Berichte lesen die Kennzahlen weiter an der eingefrorenen technischen Speichergrenze.
 
 3. **Wirtschaftlich optimale Speichergröße**
@@ -1345,6 +1356,81 @@ Die Analyse unterscheidet drei Begriffe:
 
 👉 **Wichtig:** Eigenverbrauch, Autarkie, Netzbezug und die Speicherflüsse eines neuen Berichts beziehen sich auf die empfohlene Anfangskapazität. Die technische Speichergrenze bleibt das Auslastungsergebnis. Die 15 Wetterjahre sind kein Alterungsverlauf. Die tatsächliche Alterung hängt unter anderem von Hersteller, Batteriechemie, Temperatur, Betriebsstrategie, Zyklenzahl, Entladetiefe und Garantiebedingungen ab.
 
+#### Notstromreserve in der Bemessung (`dc-full-cycles-reserve-additive-v1`, ab 2026-12-26)
+
+Vom Owner freigegebene Planungsmethodik C1 (Forschungsbericht
+`research/battery-model-validation/RESERVE_REPORT.md`, lokal, nicht versioniert).
+Registereintrag: `speichergrenze-backup-reserve-additive-v1` (`@pv-methodology/registry`).
+
+Größen (Code: `apps/speicher-physik/src/lib/speicherRecommendation.ts`):
+
+| Größe | Formel | Funktion |
+|---|---|---|
+| Technische Speichergrenze \(C_{tech}\) | \(\max\{C : \bar n_{DC}(C, R=0) \ge 250\}\) auf der ganzzahligen Achse 3–30 kWh | `deriveDcFullCycleTechnicalSize` auf dem Sweep ohne Reserve |
+| Notstromreserve \(R\) | Eingabe, 0–5 kWh, nicht gerundet | `requireBackupReserveKwh` |
+| Erforderliche Restkapazität \(C_{Ziel}\) | \(C_{tech} + R\) (0, wenn \(C_{tech} = 0\)) | `deriveRequiredRemainingCapacityKwh` |
+| Empfohlene Anfangskapazität \(C_{Anfang}\) | \(\lceil (C_{tech} + R) / 0.80 \rceil\) | `deriveRecommendedInitialCapacityKwh` |
+| Simulierte Kapazität | \(C_{Anfang}\) mit Entladeboden \(R\) | Haupt-Sweep mit `backupReserveKwh = R` |
+| Betriebskapazität oberhalb der Reserve nach 10 Jahren | \(0.80 \cdot C_{Anfang} - R \ge C_{tech}\) | `remainingOperatingKwh` in `deriveSpeicherBusinessMetrics` |
+
+Ablauf in `calculateSpeicherResult` bei \(R > 0\):
+
+1. Haupt-Sweep 0 und 3–30 kWh mit Reserve \(R\) (unverändert; liefert alle physikalischen
+   Ergebnisse, Tagesprofile und EV-Metadaten).
+2. Zusätzlicher Sweep derselben vorbereiteten Szenariodaten (kein weiterer PVGIS-Abruf) mit
+   `backupReserveKwh = 0`, `retainStorageFirst = false`. Er dient nur der Bestimmung von
+   \(C_{tech}\) und wird als `speicherGrenz.technicalSizingSweep` (nur die R=0-Maps,
+   `backupReserveKwh: 0`) gespeichert.
+3. Die Energiekennzahlen werden aus dem Haupt-Sweep an \(C_{Anfang}\) gelesen. Werte ohne
+   Reserve werden nicht für den Speicher mit Reserve verwendet.
+
+Bei \(R = 0\) wird kein zweiter Sweep gerechnet und kein `technicalSizingSweep`
+geschrieben; Payload und Kennzahlen sind identisch mit der vorherigen Regel (nur die
+Kennung `presentation.sizingRule` ist neu).
+
+DC-Vollzyklen bleiben \(n_{DC} = (E_{AC,Entl} + E_{Verl,BAT\to AC}) / C\) mit der
+gesamten nutzbaren Kapazität \(C\) im Nenner. Sie werden nicht mit \(C - R\) umdefiniert.
+Der Speicher \(C_{Anfang}\) mit Reserve erreicht deshalb in der Regel weniger als 250
+DC-Vollzyklen; das ist erwartet.
+
+Liegt \(C_{Anfang}\) außerhalb 3–30 kWh (z. B. \(C_{tech} \ge 23\) bei \(R = 2\)), wird
+nicht auf 30 kWh begrenzt: Die Empfehlung bleibt stehen, die Energiekennzahlen und
+Tagesprofile werden als nicht verfügbar ausgewiesen (wie bisher für R = 0 oberhalb
+24 kWh). Erreicht keine Kapazität 250 Zyklen, bleibt es beim Ergebnis „keine technische
+Speichergrenze“; es wird keine Kapazität erfunden.
+
+Robustheit (WPuQ-Kohorte): `simulateRobustnessProfile`
+(`apps/speicher-physik/src/lib/robustnessSimHelpers.ts`) bestimmt pro Profil
+\(C_{tech}\) ohne Reserve und simuliert die Energiekennzahlen mit \(R\) an der
+Energiekapazität. Die Fortsetzung (`robustnessContinuation.sizingRule`) trägt die
+Regel; ältere Fortsetzungen ohne diese Kennung laufen mit der früheren Regel weiter
+(`reserveTreatmentOfSizingRule`).
+
+Quelle zur begrifflichen Trennung: Orth, Weniger, Meissner (2022), Sonnenenergie 2/2022,
+S. 17 (Registereintrag `orth-2022-auslegung-solarstromspeicher`): Die Notstromreserve ist
+nicht zur Eigenverbrauchsoptimierung vorgesehen und bei der Auslegung zusätzlich zu
+berücksichtigen. Die Quelle stützt weder die Größe der Reserve noch C250 noch die
+konkrete Formel; diese sind die Planungsmethodik von SPEICHERGRENZE.
+
+Versionen und Kompatibilität:
+
+- `presentation.sizingRule` (eingefroren) und `robustnessContinuation.sizingRule`:
+  `dc-full-cycles-reserve-additive-v1` für alle neuen Berechnungen (auch R = 0).
+  `dc-full-cycles-v1` bedeutet: Reserve im Sweep (frühere Regel, \(C_{tech}\) mit Reserve,
+  \(\lceil C_{tech}/0.80 \rceil\)). Gespeicherte v3-Berichte mit dieser Kennung werden
+  unverändert mit ihren eingefrorenen Werten geöffnet und weisen die frühere Regel aus.
+- `result_schema_version` bleibt `speicher-grenze-result/v3`, `BATTERY_MODEL_VERSION`
+  bleibt unverändert; keine DB-Migration. SPEICHERWERT (`SOURCE_REUSE_POLICY_V1` pinnt v3)
+  kann neue Berichte weiter übernehmen.
+- Code vor dieser Änderung kennt die neue Kennung nicht und öffnet neue Berichte als
+  inkompatibel (Rollback-Risiko).
+- v1/v2-Berichte haben keine `sizingRule` und behalten die frühere 50-kWh-Eigenverbrauchsregel.
+  Ein v3-Bericht mit fehlender oder unbekannter Kennung wird als inkompatibel abgewiesen
+  (`parsePresentation` in `historicalSpeicherReport.ts`).
+
+**Beispiel:** \(C_{tech} = 10\) kWh, \(R = 2\) kWh → \(\lceil 12 / 0.80 \rceil = 15\) kWh;
+nach 10 Jahren planerisch 12 kWh, davon 2 kWh Reserve und 10 kWh Betriebskapazität.
+
 #### Herstellerkontext (Beispiele, keine Empfehlung)
 
 Herstellergarantien zeigen, dass eine verbleibende Speicherkapazität häufig über
@@ -1356,10 +1442,14 @@ Tesla Powerwall 2 European Warranty) sowie weitere Herstellerseiten
 Register **Methodik & Quellen** (`packages/pv-methodology`,
 `@pv-methodology/registry`) hinterlegt. Keine offiziellen Quell-URLs in dieser Datei duplizieren.
 
-Die in SpeicherGrenze verwendeten 75 % sind deshalb keine Übernahme einer
+Die in SpeicherGrenze für neue Berechnungen verwendeten 80 %
+(`PLANNING_REMAINING_CAPACITY_FRACTION = 0.8`) sind deshalb keine Übernahme einer
 bestimmten Herstellergarantie, sondern eine einheitliche und vorsichtige
-Planungsannahme. Vor dem Kauf müssen die Garantiebedingungen des konkret
-angebotenen Speichers geprüft werden. Diese Herstellerangaben stellen keine
+Planungsannahme. Gespeicherte Berichte der Schemaversionen v1 und v2 behalten die
+frühere Annahme von 75 % (`LEGACY_PLANNING_REMAINING_CAPACITY_FRACTION = 0.75`);
+v3-Berichte lesen den eingefrorenen Wert `presentation.planningRemainingFraction`
+(Korrektur 2026-12-26: hier stand zuvor 75 % als aktueller Wert). Vor dem Kauf müssen die
+Garantiebedingungen des konkret angebotenen Speichers geprüft werden. Diese Herstellerangaben stellen keine
 Empfehlung oder Endorsement von PVNavigator dar.
 
 Quellenstand: siehe Methodik & Quellen (`@pv-methodology/registry`)
@@ -1368,17 +1458,24 @@ Quellenstand: siehe Methodik & Quellen (`@pv-methodology/registry`)
 
 Als Vergleichspunkt wird zunächst der Betrieb ohne Batteriespeicher mit 0 kWh betrachtet. Anschließend werden nutzbare Speicherkapazitäten von 3 bis 30 kWh simuliert. Zwischen 3 und 30 kWh beträgt die Schrittweite 1 kWh. Neue Berechnungen tragen die Kennung usable-kwh-3-30-v1. Gespeicherte Berichte behalten die Kapazitäten ihrer Berechnung.
 
-Für jede Kapazitätsstufe wird der zusätzliche jährliche Eigenverbrauch gegenüber der vorherigen simulierten Stufe bestimmt:
+**Aktuelle Regel (neue Berechnungen, `speicher-grenze-result/v3`,
+`dc-full-cycles-reserve-additive-v1`):** Für jede Kapazität \(C\) des Sweeps ohne
+Notstromreserve werden die äquivalenten DC-Vollzyklen
+`n_DC(C) = (totalDischargedKwh + dischargeLossBatteryToAcKwh) / C` im Mittel der
+15 Wetterjahre bestimmt. Die technische Speichergrenze ist die größte Kapazität mit
+`n_DC ≥ 250` (`DC_FULL_CYCLES_PER_YEAR_MINIMUM`, genau 250 zählt;
+`deriveDcFullCycleTechnicalSize` in `speicherRecommendation.ts`). Erreicht keine Kapazität
+250 Zyklen, gibt es keine technische Speichergrenze und keine Ersatzgröße. Die Grenze kann
+nicht über 30 kWh liegen, weil nur bis 30 kWh simuliert wird; die empfohlene
+Anfangskapazität kann darüber liegen (siehe „Notstromreserve in der Bemessung“).
 
-`ΔEV(Cᵢ) = EV(Cᵢ) − EV(Cᵢ₋₁)`
-
-Sobald dieser zusätzliche Eigenverbrauch erstmals weniger als 50 kWh pro Jahr beträgt, wird die vorherige Kapazitätsstufe als technische Speichergrenze ausgewiesen.
-
-Ein Wert von genau 50 kWh pro Jahr löst die Grenze noch nicht aus. Wird der Schwellenwert bis 30 kWh nicht unterschritten, liegt das Ergebnis am oberen Rand des simulierten Bereichs bei 30 kWh.
-
-Der Schwellenwert ist ein fester absoluter Wert. Er wird nicht als Prozentsatz des Haushaltsverbrauchs, der PV-Erzeugung oder des Eigenverbrauchs berechnet.
-
-**Beispiel:** Liegt der zusätzliche Eigenverbrauch beim Schritt von 9 auf 10 kWh erstmals unter 50 kWh pro Jahr, beträgt die technische Speichergrenze 9 kWh.
+**Frühere Regel (nur gespeicherte Berichte v1/v2, `marginal-eigenverbrauch-50`):** Für jede
+Kapazitätsstufe wurde der zusätzliche jährliche Eigenverbrauch gegenüber der vorherigen
+simulierten Stufe bestimmt, `ΔEV(Cᵢ) = EV(Cᵢ) − EV(Cᵢ₋₁)`. Lag er erstmals unter 50 kWh pro
+Jahr, wurde die vorherige Stufe als technische Speichergrenze ausgewiesen (genau 50 kWh löste
+die Grenze nicht aus; ohne Unterschreitung bis 30 kWh: 30 kWh). Solche Berichte werden mit
+ihren eingefrorenen Werten geöffnet und nicht nach der aktuellen Regel neu bewertet.
+(Korrektur 2026-12-26: dieser Abschnitt beschrieb die 50-kWh-Regel zuvor als aktuelle Regel.)
 
 ---
 
@@ -1508,7 +1605,9 @@ Auswahl der technischen Speichergrenze für neue Berechnungen:
 
 - Für jede untersuchte nutzbare Kapazität wird die DC-Entladung über die 15 Wetterjahre gemittelt.
 - Vollzyklen = mittlere DC-Entladung / nutzbare Kapazität.
-- Die technische Speichergrenze ist die größte untersuchte Kapazität mit mindestens 250 Vollzyklen.
+- Die technische Speichergrenze ist die größte untersuchte Kapazität mit mindestens 250 Vollzyklen,
+  ermittelt im Sweep ohne Notstromreserve (`dc-full-cycles-reserve-additive-v1`; bei R = 0 ist
+  das der Haupt-Sweep).
 - Exakt 250 zählt. Fehlt die DC-Entladung, gibt es keine Ersatzgrenze. Liegt keine Kapazität bei mindestens 250, wird keine Ersatzgröße empfohlen.
 - Die frühere Regel `ΔEV < 50 kWh/Jahr` gilt nur noch für gespeicherte Berichte ohne die neue Schemaversion.
 - Jahreswerte aus dem Ledger sind arithmetische Mittel der N Jahresergebnisse.
@@ -1528,18 +1627,154 @@ Implementiertes Verhalten (Modellversion 1.0.0):
   noch oberhalb des modellierten Maximums liegen.
 - Die Reserve ist vor aktiver Haushalts- und Auxiliary-Entladung geschützt
   (`soc > minSoc` sowie Entladekopfraum nur oberhalb der Reserve).
-- Selbstentladung ist ein physikalischer Verlust und wird **nicht** durch eine aufwärts gerichtete
-  `minSoc`-Klemme nachgefüllt; SoC darf nach Selbstentladung leicht unter die Reserve fallen.
-- Spätere PV-Ladung kann den SoC wieder über die Reserve anheben.
-- Es gibt **keine** modellierte Netzladung zur Reservennachfüllung und **keine**
-  unverbuchte Ladungsbuchung.
+- Selbstentladung ist ein physikalischer Verlust, wirkt auf die gesamte gespeicherte Energie
+  (Reserve eingeschlossen) und wird **nicht** durch eine aufwärts gerichtete `minSoc`-Klemme
+  ausgeglichen.
+- **Ab Modell 1.3.0** wird das Defizit unter der Reserve physikalisch nachgeladen (PV-Überschuss,
+  dann Netz, mit Ladewirkungsgraden und gemeinsamem Ladeleistungsbudget; siehe
+  „Automatische Reservenerhaltung (Modell 1.3.0)“). Bis 1.2.0 (nur noch in gespeicherten
+  Berichten) fiel der SoC nach Selbstentladung unter die Reserve und wurde nur durch spätere
+  PV-Ladung wieder angehoben; Netzladung gab es nicht.
+- Es gibt **keine** unverbuchte Ladungsbuchung.
 - Numerische Sicherheitsgrenzen bleiben `[0, maxSoc]`.
+- **Anfangs-SoC-Konvention (unverändert):** Jahreslauf beginnt bei `minSoc` (Reserve voll). Das
+  Jahr startet also nie mit Defizit; der Anfangszustand wird nicht aus dem Netz „gekauft“.
 
 > **Behoben in Modellversion 1.0.0.**
 > Die frühere Backup-Reserve-SoC-Klemme (`soc = max(soc, minSoc)` nach Selbstentladung und
 > am Intervallende) erzeugte unverbuchte Energie und erhöhte `energyBalanceErrorKwh`.
 > Mit korrekter Initialisierung und ohne Aufwärtsklemme schließt die Energiebilanz
 > innerhalb der numerischen Toleranz.
+
+### Automatische Reservenerhaltung (Modell 1.3.0)
+
+Eingeführt mit `BATTERY_MODEL_VERSION = "1.3.0"` (2026-12-26); Sizing-Regel
+`dc-full-cycles-reserve-additive-v1` bleibt unverändert. Gilt nur für \(R>0\); für \(R=0\) sind
+alle Simulationsergebnisse gegenüber 1.2.0 **bitgleich** (geprüft: Szenarien A–E, alle
+Kapazitäten, `research/battery-model-validation/s15_compare_m13.mjs`), es kommen nur Felder
+mit dem Wert 0 hinzu.
+
+**Verhalten.** Die gewählte Reserve ist geschützt: keine Entladung in Haushalt, Wärmepumpe,
+EV, Auxiliary oder Netzeinspeisung. Selbstentladung wirkt auf die gesamte gespeicherte
+Energie. Ein Defizit unter der effektiven Reserve wird je Zeitschritt zuerst aus PV-Überschuss,
+dann aus dem Netz wiederhergestellt. Netzladung dient **ausschließlich** der Reservenerhaltung
+(keine allgemeine Netzladung, kein Arbitrage-Betrieb, keine Ladung der Normalkapazität).
+
+**Variablen** (je 15-min-Schritt \(\Delta t=0{,}25\) h): \(C\) nutzbare Kapazität, \(R\) gewählte
+Reserve, \(R_\mathrm{eff}=\min(R,\,C\cdot\mathrm{DoD})\) effektive Reserve (bei Alterung
+\(C=C_\mathrm{eff}\)), \(E\) gespeicherte Energie, \(r=(1-0{,}01)^{\Delta t/730}\) Selbstentladungsfaktor je Schritt,
+\(\eta_\mathrm{in}=\eta_{\mathrm{PV\to Batt}}\cdot\eta_\mathrm{chem}=0{,}98\cdot0{,}99\),
+\(P_\mathrm{chg}\Delta t\) Ladeleistungsbudget (AC-seitig, roh).
+
+**Reihenfolge je Schritt** (`calculateBatterySimulation`, `packages/pv-core/src/battery.ts`):
+
+1. Selbstentladung: \(E \leftarrow rE\) (Verlust wird verbucht).
+2. Direkter PV-Verbrauch Haushalt, dann Auxiliary (unverändert).
+3. Defizit \(D=\max(0,\,R_\mathrm{eff}-E)\); `D < 1e-12` kWh zählt als erfüllt.
+4. PV-Nachfüllung: \(x_\mathrm{pv}=\min(\mathrm{PV}_\mathrm{rest},\,D/\eta_\mathrm{in},\,\text{Budget})\);
+   \(E \mathrel{+}= \eta_\mathrm{in}x_\mathrm{pv}\); Budget \(-= x_\mathrm{pv}\).
+5. Netz-Nachfüllung des Restdefizits: \(x_\mathrm{grid}=\min(D'/\eta_\mathrm{in},\,\text{Budget})\) mit demselben
+   Wirkungsgrad (Annahme: Netzladung nutzt denselben Ladepfad wie PV-Ladung; nicht gemessen).
+6. Normale PV-Ladung mit dem **verbleibenden** Budget (gemeinsames Budget; unveränderte
+   `chargeRoom`-Formel), dann Einspeisung des Rests.
+7. Entladung nur oberhalb \(R_\mathrm{eff}\); Netz für Resthaushalt, Auxiliary und netz-only-EV.
+8. Nicht erfüllbares Defizit bleibt als Zustand stehen und wird in späteren Schritten
+   wiederhergestellt (`reserveDeficitSteps`, `reserveDeficitMaxKwh`, `reserveDeficitEndKwh`).
+   Der SoC wird **nie** nach oben geklemmt.
+
+Bei vollständiger Wiederherstellung wird exakt das Defizit addiert (kein Rundungsrest).
+
+**Isolierte Reserve** (keine Last, kein PV, kein Standby): jährlich wiederhergestellte
+gespeicherte Energie \(N\,R\,(1-r)\) mit \(N=35\,040\) (≈ 12,06 % von \(R\)); Netzbezug
+= gespeichert / \(\eta_\mathrm{in}\): R=1,5 / 2 / 3 kWh → 0,186 / 0,249 / 0,373 kWh/a.
+Produktion und unabhängige Referenz stimmen auf ~1e-9 kWh überein
+(`research/battery-model-validation/s14_reserve_maintenance_unit.ts`, 242 Prüfungen).
+Typisches Haushaltsjahr (C=10 kWh, 4 200 kWh/a): Netz 0,03–0,07 kWh/a, PV 0,001–0,005 kWh/a.
+
+**Buchungsregeln** (jede Energiemenge genau einmal):
+
+| Größe | Bedeutung |
+|---|---|
+| `pvToReserveKwh` | PV-Überschuss (AC-seitig), der das Defizit füllt; Teil von `totalChargedKwh` / `hourlyChargeKwh` |
+| `gridToReserveKwh` | Netzbezug für die Reserve; **nicht** in `gridToHouseholdKwh` / `hourlyGridImportKwh` |
+| `reserveRestoredStoredKwh` | wiederhergestellte gespeicherte Energie (Teil der SoC-Bilanz) |
+| `reserveChargeLossKwh` | Wandlungsverlust der Nachfüllung (Teil von `chargeLossKwh`) |
+| `reserveDeficitEndKwh`, `…MaxKwh`, `…Steps` | verbleibendes/maximales Defizit, Schritte mit Defizit |
+| `reserveTargetKwh`, `reserveCapacityShortfallKwh` | \(R_\mathrm{eff}\); \(R-R_\mathrm{eff}\), falls \(R>C\cdot\mathrm{DoD}\) |
+
+- Gesamter Zählerbezug (Kernel `gridImportKwh`, Meter-Ledger, SPEICHERWERT-Kosten) =
+  Haushalt + Auxiliary + Reserve. Reservennetzbezug ist **kein** Haushaltsverbrauch und wird
+  **nicht** dem PV-Eigenverbrauch zugerechnet; `selfConsumption`, Autarkie und Haushalts-Netzbezug
+  bleiben Haushaltsgrößen.
+- DC-Vollzyklen bleiben entladungsbasiert (`batteryDischarged`); die Nachfüllung erzeugt keine
+  Zyklen.
+- Floor-first-Konvention: Netzenergie füllt nur bis zum Boden; alles darüber Entladene gilt
+  als PV-stammend.
+- Energiebilanz je Schritt (AC-Bus): PV + Netz(Haushalt, Aux) + Entladung = Last + Aux +
+  Ladepfad(inkl. PV→Reserve) + Einspeisung; Reservennetzbezug tritt über die gespeicherte
+  Energie in die SoC-Bilanz ein.
+
+**Reserve nicht erreichbar.** Bei gealterter Kapazität oder \(R\ge C\) ist
+\(R_\mathrm{eff}=C\cdot\mathrm{DoD}\); dann gibt es keine reguläre Entladung, `reserveCapacityShortfallKwh`
+dokumentiert die Lücke. Bei sehr kleiner Ladeleistung bleibt ein Defizit stehen (kein
+heimliches Auffüllen).
+
+**SPEICHERWERT.** Reservennetzbezug zählt als gekaufter Strom (`gridToReserveKwh` je Zeile
+und Mittel im Ledger, Validator: Import = Haushalt + Auxiliary + Reserve für ≥ 1.3.0;
+bei älteren Ledgern darf das Feld nicht vorhanden sein). Nutzen = vermiedener Netzbezug −
+entgangene Einspeisevergütung; kein Geldwert für Notstrom; Reserve bleibt in kWh fest
+(nicht mit der Alterung skaliert). Offline-Lauf B (Standard-EV) und E (Storage-first-EV), R=2 kWh:
+Nutzen nach 10/15 Jahren Δ −0,05 / −0,10 € gegenüber 1.2.0 (B).
+
+**Kompatibilität / Rollback.** Gespeicherte Berichte, Jahresreihen und Ledgers mit Modell
+1.2.0 behalten ihre Semantik und werden nicht neu berechnet
+(`StoredBatteryModelVersion`, `modelVersionHasReserveMaintenance`,
+`powerLimitCurveForModelVersion`; Leistungsgrenze „legacy“ nur vor 1.2.0). Der Code kann
+1.2.0 nicht mehr erzeugen (kein Schalter). SPEICHERWERT-Quellen-Policy v1 verlangt
+`battery_model_version == aktuelle`: 1.2.0-Quellen sind damit nicht mehr wiederverwendbar
+(DB-Funktion `private.speicherwert_assess_source`, Migration
+`20261226120000_speicherwert_source_battery_model_1_3_0.sql`, **vor** dem App-Build
+einspielen). Rollback = Vorgänger-Release plus Migration auf `'1.2.0'` zurücksetzen.
+Freigabefolge und Zwischenzustände: `docs/deploy.md`, „Battery model 1.3.0“.
+
+**Fortsetzungen und Anzeige (2026-12-27).**
+- Robustheitsfortsetzung (`POST /api/calculate/robustness`): Ein gespeicherter Bericht wird
+  nur mit seinem eigenen Batteriemodell fortgesetzt (`robustnessModelGuard.ts`). Ausnahme:
+  1.2.0-Bericht ohne Reserve (ohne Reserve sind 1.2.0 und 1.3.0 bitgleich). Sonst 409 mit
+  deutscher Meldung; der Bericht bleibt unverändert, Neuberechnung legt eine neue Zeile an
+  (`record_completed_calculation` fügt nur ein).
+- Jahresreihe, Sonnentage und PDF lesen nur gespeicherte Daten; PDF-Leistungsgrenze nach
+  `powerLimitCurveForModelVersion`.
+- Bericht/PDF (Modell ≥ 1.3.0, `deriveSpeicherBusinessMetrics`): „Netzbezug gesamt“ =
+  Haushalt + Netzanteil Systemverbrauch + Reservenerhaltung (drei getrennte Modellflüsse, je
+  einmal gezählt) erscheint in **jedem** 1.3.0-Bericht, auch ohne Reserve (Reserveterm 0); fehlt
+  der gespeicherte Reservefluss, entfällt die Zeile (kein Null-Auffüllen). Web: getrennte
+  Zeilen „Netzbezug Haushalt mit Speicher“, „Netzbezug Reservenerhaltung“ (nur R > 0) und
+  „Netzbezug gesamt“. PDF: eine kompakte Zeile „Netzbezug gesamt“ mit Hilfszeile
+  „Haushalt, Systemverbrauch und Reservenerhaltung (x,xx kWh/Jahr).“ (ohne Reserve ohne
+  Reserveanteil). „Netzbezug Haushalt mit Speicher“ bleibt Haushaltsgröße;
+  „PV-Energie zur Batterieladung“ enthält PV→Reserve (Hilfstext „inkl. Reservenerhaltung“).
+  Reservehinweis mit Owner-Wortlaut (`RESERVE_MAINTENANCE_EXPLANATION`,
+  `dcReserveAvailabilityNote(true)`); ältere Berichte (< 1.3.0) behalten Text und Semantik und
+  zeigen keine Gesamtzeile.
+- Methodik-Demo (`batteryIntervalStep.ts`) bildet die Reservenerhaltung für einen Schritt nach.
+- Golden Masters: 2026-12-27 neu erzeugt. Die sechs reservefreien Fälle nach Freigabe des
+  Owners (numerisch bitgleich zu 1.2.0; geändert nur Versionen, Null-Reservefelder,
+  Hashes). Der EV-first-Fall (R = 1,5 kWh) erst nach der geforderten Prüfung gegen 1.2.0 auf
+  identischen Eingaben: jede geänderte Größe erklärt, nur Reservenerhaltung als Ursache,
+  Bilanzen geschlossen (`research/battery-model-validation/golden_audit/`).
+- PDF-Seitenzahl: Die kompakte Gesamtzeile hält die Referenzfälle bei 14 Seiten (B R = 2,
+  B R = 0, D R = 1,5, 35 kWp R = 0; Berichte ohne simulierte Kapazität 9). Auf der Seite
+  „Technische Kennzahlen“ bleibt rund eine Zeile Reserve, bevor „Batterieverluste gesamt“
+  (nicht teilbar) auf eine Folgeseite fiele; neue Zeilen oder längere Hilfstexte dort
+  brauchen eine erneute Seitenprüfung.
+
+**Grenzen.** Annahme gleichen Ladewirkungsgrads für Netzladung; keine Wechselrichter-Standby-
+oder Netzladeverluste außerhalb des Ladepfads; keine Aussage, dass jede reale Batterie
+Reservenerhaltung aus dem Netz unterstützt; keine garantierte Notstromverfügbarkeit
+(kein Netzausfallmodell); Jahreswerte ändern sich für R>0 nur im Bereich weniger
+10–100 Wh/a. Bekannte, hier **nicht** geänderte Eigenheit: `chargeRoom = (maxSoc − soc)·C`
+(Normalladung ignoriert die Reserve).
 
 ### End-SoC
 
@@ -1598,8 +1833,8 @@ Der kostenlose SpeicherGrenze-Pfad ruft das Kernel mit `includeHourly: false` au
 ```
 PhysicalKernelResult
   meta
-    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.2.0)
-    kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.1.0)
+    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.3.0)
+    kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.2.0)
     timeStepHours             (Produktion: 0.25)
     timeStepMinutes           (Produktion: 15)
     stepsPerYear              (Produktion: 35040)
@@ -1704,7 +1939,7 @@ Registrierung und Datenbank sind nicht Teil von Phase 3. `PhysicalKernelResult` 
 | Anfangs-SoC ohne Reserve | 0 | kWh | Kaltstart jedes Wetterjahres |
 | Anfangs-SoC mit Reserve \(R\) | \(\mathrm{minSoc} \times C\) | kWh | `minSoc = clamp(R/C, 0, maxSoc)`; geschützte Startenergie |
 | Standard-Notstromreserve | 0 | kWh | Optional über das Formular veränderbar |
-| Modellversion | `1.2.0` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
+| Modellversion | `1.3.0` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
 
 ### Roundtrip-Produkt (nur Wandlung)
 
@@ -1845,7 +2080,7 @@ Implementierungsdetails:
 
 Aktueller Stand:
 
-- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.2.0"` in
+- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.3.0"` (1.3.0: automatische Reservenerhaltung, 2026-12-26; 1.2.0: Leistungsgrenze 3–5 kWh) in
   `packages/pv-core/src/battery.ts` (einzige Produktions-Literalquelle).
 - Die Version wird mit Simulationsergebnissen zurückgegeben:
   - `BatterySimulationResult.batteryModelVersion`

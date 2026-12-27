@@ -63,7 +63,7 @@ describe("Referenz page", () => {
     expect(html).toContain("/methodik/haushaltslastprofil-h25");
     expect(html).toContain("/methodik/elektroauto-ladeprofil");
     expect(html).toContain("Batteriemodell");
-    expect(html).toContain("1.2.0");
+    expect(html).toContain("1.3.0");
     expect(html).toContain("katex");
     expect(html).not.toContain("(Inhalt folgt.)");
     expect(html).toContain("F-01 — Zeitdiskretisierung");

@@ -291,8 +291,10 @@ npm test --workspace=packages/speicherwert-store
   `private.speicherwert_require_live_lease`). Renewal after expiry is allowed
   while no other token has taken over.
 - `speicherwert_server_readiness()` (`service_role` only) returns
-  `{"schema": "speicherwert-server/2", "migrations": [...]}` for the rollout
-  check in `@speicherwert/store` (`checkSpeicherwertReadiness`).
+  `{"schema": "speicherwert-server/3", "sourceBatteryModelVersion": "1.3.0",
+  "migrations": [...]}` for the rollout check in `@speicherwert/store`
+  (`checkSpeicherwertReadiness`). Marker `/3` and the source-policy battery
+  model come from `20261226120000`; `/2` was the schema before it.
 
 ```bash
 supabase migration up --local

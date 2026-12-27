@@ -11,6 +11,12 @@ import {
  * Mirrors the hybrid path inside `calculateBatterySimulation` for one step,
  * with the SoC already taken as post–self-discharge (retention skipped).
  * Production kernel code is not modified.
+ *
+ * Battery model 1.3.0: a SoC below the reserve is restored before normal
+ * charging, PV surplus first, then grid, from the shared charge budget
+ * (same order and formulas as battery.ts). `chargePathKwh` is the energy at
+ * the charge-path input from PV and, for the reserve only, from the grid;
+ * `gridImportTotalKwh` = household + auxiliary + reserve.
  */
 
 export const BATTERY_INTERVAL_DEMO_TIME_STEP_HOURS = TIME_STEP_HOURS_15;
@@ -37,7 +43,12 @@ export type BatteryIntervalStepResult = {
   directPvToHouseholdKwh: number;
   auxiliaryKwh: number;
   directPvToAuxiliaryKwh: number;
+  /** Charge-path input: PV (incl. PV → reserve) plus grid → reserve. */
   chargePathKwh: number;
+  /** PV surplus used to restore the reserve (part of chargePathKwh). */
+  pvToReserveKwh: number;
+  /** Grid energy used only to restore the reserve (part of chargePathKwh and gridImportTotalKwh). */
+  gridToReserveKwh: number;
   storedKwh: number;
   dischargeAcKwh: number;
   dischargeFromSocKwh: number;
@@ -174,18 +185,48 @@ export function simulateBatteryIntervalStep(
   let chargePathKwh = 0;
   let storedKwh = 0;
   let chargeLossKwh = 0;
+  let chargeBudgetRaw = maxChargeEnergyKwh;
+  let pvToReserveKwh = 0;
+  let gridToReserveKwh = 0;
+  const reserveTargetKwh = minSoc * usableCapacityKwh;
+  let deficitStored = reserveTargetKwh - soc * usableCapacityKwh;
+  if (reserveTargetKwh > 0 && deficitStored > 1e-12) {
+    for (const source of ["pv", "grid"] as const) {
+      if (deficitStored <= 1e-12) break;
+      const available = source === "pv" ? pvRem : Number.POSITIVE_INFINITY;
+      const rawNeeded = deficitStored / etaChg;
+      const raw = Math.min(available, rawNeeded, chargeBudgetRaw);
+      if (!(raw > 0)) continue;
+      const stored = raw === rawNeeded ? deficitStored : raw * etaChg;
+      chargePathKwh += raw;
+      storedKwh += stored;
+      chargeLossKwh += raw - stored;
+      soc += stored / usableCapacityKwh;
+      deficitStored -= stored;
+      chargeBudgetRaw -= raw;
+      if (source === "pv") {
+        pvRem -= raw;
+        pvToReserveKwh += raw;
+      } else {
+        gridToReserveKwh += raw;
+      }
+    }
+  }
   if (pvRem > 0) {
     const chargeRoom = (maxSoc - soc) * usableCapacityKwh;
-    chargePathKwh = Math.min(pvRem, Math.max(0, chargeRoom), maxChargeEnergyKwh);
+    const toChargeRaw = Math.min(pvRem, Math.max(0, chargeRoom), chargeBudgetRaw);
+    let toChargeStored: number;
     if (useHybrid) {
-      const afterPvPath = chargePathKwh * etaPvToBatt;
-      storedKwh = afterPvPath * etaChemChg;
+      const afterPvPath = toChargeRaw * etaPvToBatt;
+      toChargeStored = afterPvPath * etaChemChg;
     } else {
-      storedKwh = chargePathKwh * etaChg;
+      toChargeStored = toChargeRaw * etaChg;
     }
-    chargeLossKwh = chargePathKwh - storedKwh;
-    soc += storedKwh / usableCapacityKwh;
-    pvRem -= chargePathKwh;
+    chargePathKwh += toChargeRaw;
+    storedKwh += toChargeStored;
+    chargeLossKwh += toChargeRaw - toChargeStored;
+    soc += toChargeStored / usableCapacityKwh;
+    pvRem -= toChargeRaw;
   }
 
   const gridExportKwh = pvRem;
@@ -235,7 +276,7 @@ export function simulateBatteryIntervalStep(
 
   const gridToHouseholdKwh = houseNeedRem;
   const gridToAuxiliaryKwh = auxNeedRem;
-  const gridImportTotalKwh = gridToHouseholdKwh + gridToAuxiliaryKwh;
+  const gridImportTotalKwh = gridToHouseholdKwh + gridToAuxiliaryKwh + gridToReserveKwh;
   const dischargeAcKwh = batteryToHouseholdKwh + batteryToAuxiliaryKwh;
 
   const socAfter = soc;
@@ -257,6 +298,8 @@ export function simulateBatteryIntervalStep(
     auxiliaryKwh,
     directPvToAuxiliaryKwh,
     chargePathKwh,
+    pvToReserveKwh,
+    gridToReserveKwh,
     storedKwh,
     dischargeAcKwh,
     dischargeFromSocKwh,

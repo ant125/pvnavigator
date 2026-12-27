@@ -474,12 +474,18 @@ export function ReferenzKennzahlenSections() {
             berücksichtigte Fahrzeugladung.
           </MethodikP>
           <MethodikP>
-            Der Netzbezug für den Eigenbedarf des Batteriespeichersystems wird
-            separat bilanziert.
+            Der Netzbezug für den Eigenbedarf des Batteriespeichersystems und
+            der Netzbezug zur Erhaltung der Notstromreserve werden separat
+            bilanziert.
           </MethodikP>
           <MethodikP>
             Der ausgewiesene Netzbezug Haushalt entspricht deshalb nicht
-            zwangsläufig dem gesamten Netzbezug eines realen Stromzählers.
+            zwangsläufig dem gesamten Netzbezug eines realen Stromzählers. Berichte
+            ab Batteriemodell 1.3.0 weisen deshalb zusätzlich den gesamten
+            Netzbezug aus (Haushalt, Netzanteil des Systemverbrauchs und
+            Reservenerhaltung, jeweils einmal gezählt); mit Notstromreserve
+            ist der Anteil für die Reservenerhaltung benannt. Ältere Berichte
+            behalten ihre ursprüngliche Darstellung.
           </MethodikP>
         </MethodikMetric>
 
@@ -666,7 +672,9 @@ export function ReferenzKennzahlenSections() {
           </MethodikP>
           <MethodikP>
             Die entsprechende zeitabhängige Verringerung des gespeicherten
-            Energieinhalts wird innerhalb der Simulation berücksichtigt.
+            Energieinhalts wird innerhalb der Simulation berücksichtigt. Sie
+            betrifft den gesamten Energieinhalt einschließlich einer
+            Notstromreserve.
           </MethodikP>
           <MethodikP>
             Der verwendete Wert stellt eine Modellannahme dar und ersetzt keine
@@ -719,13 +727,37 @@ export function ReferenzKennzahlenSections() {
             Der regulär verfügbare Entladebereich umfasst damit höchstens 8 kWh.
           </MethodikP>
           <MethodikP>
-            Die Notstromreserve ist eine modellierte Betriebsgrenze. Sie stellt
-            keine Garantie für einen jederzeit verfügbaren Energieinhalt oder
-            eine bestimmte Dauer der Ersatzstromversorgung dar.
+            Die gewählte Notstromreserve steht für die reguläre
+            Eigenverbrauchsoptimierung nicht zur Verfügung.
           </MethodikP>
           <MethodikP>
-            Die technische Notstromfähigkeit eines konkreten Speichersystems muss
-            separat geprüft werden.
+            Im Modell werden Selbstentladungsverluste der Reserve automatisch
+            ausgeglichen – vorrangig durch PV-Überschüsse, bei Bedarf durch
+            Netzstrom (Batteriemodell 1.3.0;{" "}
+            <DocLink href="#f-07-3">F-07.3</DocLink>).
+          </MethodikP>
+          <MethodikP>
+            Der hierfür erforderliche Netzstrom wird separat bilanziert und bei
+            der wirtschaftlichen Bewertung berücksichtigt. Er ist kein
+            Haushaltsverbrauch und wird nicht dem Eigenverbrauch zugerechnet.
+          </MethodikP>
+          <MethodikP>
+            Die Simulation setzt eine entsprechende Ladefunktion voraus. Die
+            tatsächliche Notstromfähigkeit des Speichersystems wird nicht
+            geprüft. Die Notstromreserve ist eine modellierte Betriebsgrenze und
+            keine Garantie für einen jederzeit verfügbaren Energieinhalt oder
+            eine bestimmte Dauer der Ersatzstromversorgung.
+          </MethodikP>
+          <MethodikP>
+            Für die Dimensionierung ist die Notstromreserve ein zusätzlicher
+            Kapazitätsbedarf, der nicht zur täglichen
+            Eigenverbrauchsoptimierung vorgesehen ist. Die technische
+            Speichergrenze wird ohne Notstromreserve bestimmt; die empfohlene
+            Anfangskapazität enthält die Reserve zusätzlich (
+            <DocLink href="#empfohlene-anfangskapazitaet">
+              Empfohlene Anfangskapazität
+            </DocLink>
+            ).
           </MethodikP>
         </MethodikMetric>
       </MethodikSubSection>
@@ -826,6 +858,12 @@ export function ReferenzKennzahlenSections() {
             math={String.raw`C_{\mathrm{tech}}=\max\{C\in\{3,4,\ldots,30\}:n_{\mathrm{DC}}(C)\geq250\}`}
           />
           <MethodikP>
+            Die DC-Vollzyklen für dieses Kriterium werden ohne Notstromreserve
+            simuliert. Eine gewählte Notstromreserve verändert die technische
+            Speichergrenze deshalb nicht; sie wird bei der empfohlenen
+            Anfangskapazität zusätzlich berücksichtigt.
+          </MethodikP>
+          <MethodikP>
             Erreicht keine der untersuchten Speicherkapazitäten das
             Auslastungskriterium von mindestens 250 äquivalenten DC-Vollzyklen
             pro Jahr, wird keine technische Speichergrenze ausgewiesen. In
@@ -909,11 +947,19 @@ export function ReferenzKennzahlenSections() {
           </MethodikP>
           <MethodikMath
             display
-            math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{C_{\mathrm{tech}}}{0{,}80}\right\rceil`}
+            math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{C_{\mathrm{tech}}+E_{\mathrm{Reserve}}}{0{,}80}\right\rceil`}
           />
           <MethodikP>
-            Die berechnete Kapazität wird auf die nächste volle Kilowattstunde
-            aufgerundet.
+            Ohne Notstromreserve ist{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{Reserve}}=0`} />. Mit
+            Notstromreserve sollen nach zehn Jahren die technische
+            Speichergrenze für den täglichen Betrieb und zusätzlich die fest in
+            kWh angenommene Reserve verbleiben. Die Trennung beider
+            Kapazitätsanteile ist die Planungsmethodik von SPEICHERGRENZE.
+          </MethodikP>
+          <MethodikP>
+            Nur die berechnete Kapazität wird auf die nächste volle
+            Kilowattstunde aufgerundet; die Notstromreserve geht ungerundet ein.
           </MethodikP>
           <MethodikExampleBox>
             <MethodikP>Technische Speichergrenze: 10 kWh</MethodikP>
@@ -924,6 +970,15 @@ export function ReferenzKennzahlenSections() {
             <MethodikP>
               Bei einer verbleibenden Kapazität von 80 % entsprechen 13 kWh
               rechnerisch noch 10,4 kWh nutzbarer Kapazität.
+            </MethodikP>
+            <MethodikP>Mit einer Notstromreserve von 2 kWh:</MethodikP>
+            <MethodikMath
+              display
+              math={String.raw`C_{\mathrm{Anfang}}=\left\lceil\frac{10+2}{0{,}80}\right\rceil=15\;\mathrm{kWh}`}
+            />
+            <MethodikP>
+              Nach zehn Jahren verbleiben rechnerisch 12 kWh: 2 kWh
+              Notstromreserve und 10 kWh für den täglichen Betrieb.
             </MethodikP>
           </MethodikExampleBox>
           <MethodikAssumptionBox title="Modellannahme">
@@ -941,7 +996,11 @@ export function ReferenzKennzahlenSections() {
           <MethodikP>
             Die technischen Kennzahlen der Hauptberechnung werden für den neuen
             Speicher mit der empfohlenen Anfangskapazität ausgewiesen, sofern
-            diese Kapazität innerhalb des simulierten Bereichs liegt.
+            diese Kapazität innerhalb des simulierten Bereichs liegt. Mit
+            Notstromreserve gelten sie für den Speicher mit dieser Reserve. Die
+            DC-Vollzyklen dieses Speichers beziehen sich auf seine gesamte
+            nutzbare Kapazität und können unter 250 liegen; die technische
+            Speichergrenze bleibt davon unberührt.
           </MethodikP>
           <MethodikP>
             Mathematische Herleitung:{" "}

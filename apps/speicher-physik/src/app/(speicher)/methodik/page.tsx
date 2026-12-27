@@ -334,6 +334,32 @@ export default function MethodikIndexPage() {
           Alterungsprognose oder Herstellergarantie.
         </MethodikP>
         <MethodikP>
+          Die Notstromreserve ist ein zusätzlicher Kapazitätsbedarf, der nicht
+          zur täglichen Eigenverbrauchsoptimierung vorgesehen ist. Die
+          technische Speichergrenze wird deshalb unabhängig von der gewählten
+          Notstromreserve bestimmt.
+        </MethodikP>
+        <MethodikP>
+          Ist eine Notstromreserve gewählt, wird sie zur technischen
+          Speichergrenze addiert. Die empfohlene Anfangskapazität ist dann so
+          bemessen, dass nach der planerischen Alterungsannahme die technische
+          Speichergrenze und die Reserve gemeinsam noch nutzbar bleiben. Diese
+          Aufteilung ist die Planungsmethodik von SPEICHERGRENZE; die Formel
+          steht in der Technischen Referenz.
+        </MethodikP>
+        <MethodikP>
+          Die Energiekennzahlen werden für die empfohlene Anfangskapazität mit
+          der gewählten Reserve simuliert. Da die Reserve im regulären Betrieb
+          nicht entladen wird, erreicht dieser Speicher in der Regel weniger
+          als 250 äquivalente DC-Vollzyklen pro Jahr.
+        </MethodikP>
+        <MethodikP>
+          Die tatsächlich verfügbare Notstromenergie hängt unter anderem vom
+          Ladezustand und von den Eigenschaften des Speichersystems ab. Eine
+          Notstrom- oder Ersatzstromfunktion wird in dieser Simulation nicht
+          geprüft.
+        </MethodikP>
+        <MethodikP>
           Beide Werte werden getrennt ausgewiesen, damit die Herleitung der
           Speicherempfehlung nachvollziehbar bleibt.
         </MethodikP>

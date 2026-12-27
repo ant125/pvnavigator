@@ -490,6 +490,10 @@ export function MethodikBatteryIntervalDemo() {
           value={formatBatteryIntervalKwh(result.gridToAuxiliaryKwh)}
         />
         <ResultRow
+          label="Netzbezug Reservenerhaltung"
+          value={formatBatteryIntervalKwh(result.gridToReserveKwh)}
+        />
+        <ResultRow
           label="Gesamter Netzbezug"
           value={formatBatteryIntervalKwh(result.gridImportTotalKwh)}
           emphasize
