@@ -64,7 +64,10 @@ export const METHODIK_STEPS: readonly MethodikStep[] = [
       value: formatMethodikCountDe(METHODIK_TIMESTEPS_PER_YEAR),
       label: "Zeitschritte pro Modelljahr",
     },
-    links: [referenzLink("formeln", "Formeln")],
+    links: [
+      articleLink("physikalisches-speichermodell"),
+      referenzLink("formeln", "Formeln"),
+    ],
   },
   {
     step: 3,

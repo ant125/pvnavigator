@@ -758,7 +758,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "Dimensionierung und Netzintegration von PV-Speichersystemen",
     organization: "Johannes Weniger, HTW Berlin",
     description:
-      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand.",
+      "Gleichung 4.9 auf Seite 31: die jährliche Zyklenzahl ist die DC-seitig entladene Batterieenergie geteilt durch die nutzbare Speicherkapazität. SPEICHERGRENZE bildet die DC-Entladung als AC-Abgabe plus den Verlust der Stufe Speicher zu AC ab, nicht als Entnahme aus dem Ladezustand. Weitere verwendete Stellen: Kapitel 2.1 (Systemtopologie, Druckseiten 9–11), Seite 28 (Abschnitt 3.3.2, Batteriemodelle) und Seite 53 (Abschnitt 4.2, Einfluss der Simulationszeitschrittweite). Die Arbeit dient als wissenschaftlicher Hintergrund der energetischen Simulation von PV-Batteriesystemen. Sie belegt weder das Modell von SPEICHERGRENZE noch die Zeitschrittweite von 15 Minuten, die eigene methodische Festlegungen sind.",
     url: "https://solar.htw-berlin.de/publikationen/dimensionierung-und-netzintegration-von-pv-speichersystemen/",
     official: true,
     sourceType: "research",
@@ -772,9 +772,38 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
         pageNote:
           "Kapitel 4.1, Druckseiten 30–31 (Gleichungen 4.1, 4.2, 4.3 und 4.9). Der PDF-Viewer-Parameter #page=31 öffnet die Druckseite 31 in dieser Ausgabe.",
       },
+      relevantPages: [
+        {
+          id: "kap-2-1-systemtopologie",
+          label: "Kap. 2.1",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=9",
+          printPage: "9–11",
+          pdfPage: 9,
+          pageNote:
+            "Kapitel 2.1 Systemtopologie (2.1.1 PV-Batteriesystem mit DC-Kopplung, 2.1.2 PV-Batteriesystem mit AC-Kopplung), Druckseiten 9–11. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein; #page=9 öffnet den Beginn des Kapitels.",
+        },
+        {
+          id: "s-28-batteriemodelle",
+          label: "S. 28",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=28",
+          printPage: "28",
+          pdfPage: 28,
+          pageNote:
+            "Abschnitt 3.3.2 Batteriespeicher: bilanzielle (ideale), empirische, Ersatzschaltbild- und physikalisch-chemische Batteriemodelle. Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+        {
+          id: "s-53-simulationszeitschrittweite",
+          label: "S. 53",
+          url: "https://solar.htw-berlin.de/wp-content/uploads/WENIGER-2013-Dimensionierung-und-Netzintegration-von-PV-Speichersystemen.pdf#page=53",
+          printPage: "53",
+          pdfPage: 53,
+          pageNote:
+            "Abschnitt 4.2 Sensitivitätsanalyse, Einfluss der Simulationszeitschrittweite auf ein PV-Batteriesystem (Bild 4.33, 4.34). Druck- und PDF-Viewer-Seitenzahl stimmen in dieser Ausgabe überein.",
+        },
+      ],
     },
     addedAt: "2026-11-22",
-    updatedAt: "2026-12-06",
+    updatedAt: "2026-12-27",
   },
   {
     id: "htw-berlin-stromspeicher-inspektion-2026",

@@ -9,9 +9,18 @@ import { MethodikVersionBox } from "./MethodikVersionBox";
 
 export function MethodikArticle({
   article,
+  kicker = "Methodik",
+  lead,
+  headerExtra,
   children,
 }: {
   article: MethodikArticleMeta;
+  /** Category line above the title. Default: "Methodik". */
+  kicker?: string;
+  /** Short description under the title (optional). */
+  lead?: ReactNode;
+  /** Extra block between the title and the version box (optional). */
+  headerExtra?: ReactNode;
   children: ReactNode;
 }) {
   const headings = collectMethodikHeadings(children);
@@ -23,9 +32,12 @@ export function MethodikArticle({
     >
       <article className="methodik-print-wide">
         <header>
-          <p className="methodik-kicker">Methodik</p>
+          <p className="methodik-kicker">{kicker}</p>
           <h1 className="methodik-title mt-2">{article.title}</h1>
+          {lead ? <div className="mt-3 max-w-reading">{lead}</div> : null}
         </header>
+
+        {headerExtra ? <div className="mt-6">{headerExtra}</div> : null}
 
         <div className="mt-6">
           <MethodikVersionBox article={article} />

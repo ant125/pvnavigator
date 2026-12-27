@@ -17,7 +17,18 @@ export type ReferenzSource = {
     heading: string;
     lines: readonly string[];
     usage: string;
+    /**
+     * Scientific classification of the use in this document, e.g.
+     * "Wissenschaftliche Grundlage" or "Datengrundlage". Optional.
+     */
+    classification?: string;
   };
+  /**
+   * Ids of `links.relevantPages` registry entries cited by this document.
+   * When set, these replace the registry's default `relevantPage` link in
+   * this bibliography entry; absent, the default link is shown.
+   */
+  pageRefIds?: readonly string[];
 };
 
 export type ReferenzSourceLink = {
@@ -224,7 +235,8 @@ function relevantPageDetail(
  * Primary registry URL is always labeled Originalpublikation when present.
  */
 export function resolveReferenzSourceLinks(
-  registryId: string
+  registryId: string,
+  pageRefIds?: readonly string[]
 ): ReferenzSourceLink[] {
   const source = getMethodologySourceById(registryId);
   if (!source) return [];
@@ -249,7 +261,22 @@ export function resolveReferenzSourceLinks(
     });
   }
 
-  if (links.relevantPage?.url) {
+  if (pageRefIds) {
+    for (const id of pageRefIds) {
+      const page = links.relevantPages?.find((entry) => entry.id === id);
+      if (!page) {
+        throw new Error(
+          `referenzSources: registry source ${registryId} has no page link "${id}"`
+        );
+      }
+      out.push({
+        kind: "relevantPage",
+        label: `Relevante Seite (${page.label})`,
+        url: page.url,
+        detail: relevantPageDetail(page),
+      });
+    }
+  } else if (links.relevantPage?.url) {
     out.push({
       kind: "relevantPage",
       label: "Relevante Seite",

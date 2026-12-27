@@ -28,7 +28,10 @@ export function MethodikBibliography({
   return (
     <ol className="methodik-bibliography max-w-reading list-none space-y-6 p-0">
       {sources.map((source) => {
-        const resourceLinks = resolveReferenzSourceLinks(source.registryId);
+        const resourceLinks = resolveReferenzSourceLinks(
+          source.registryId,
+          source.pageRefIds
+        );
         const sites = backlinks.filter(
           (link) => link.sourceNumber === source.number
         );
@@ -78,6 +81,11 @@ export function MethodikBibliography({
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {source.bibliographic.classification ? (
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                Einordnung: {source.bibliographic.classification}
+              </p>
             ) : null}
             <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
               Verwendung: {source.bibliographic.usage}

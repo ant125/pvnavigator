@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ElektroautoLadeprofilArticle } from "../_articles/elektroauto-ladeprofil";
 import { HaushaltslastprofilH25Article } from "../_articles/haushaltslastprofil-h25";
+import { PhysikalischesSpeichermodellArticle } from "../_articles/physikalisches-speichermodell";
 import { PvErzeugungArticle } from "../_articles/pv-erzeugung";
 import {
   METHODIK_ARTICLES,
@@ -52,6 +53,10 @@ export default async function MethodikArticlePage({
 
   if (article.slug === "pv-erzeugung") {
     return <PvErzeugungArticle article={article} />;
+  }
+
+  if (article.slug === "physikalisches-speichermodell") {
+    return <PhysikalischesSpeichermodellArticle article={article} />;
   }
 
   notFound();

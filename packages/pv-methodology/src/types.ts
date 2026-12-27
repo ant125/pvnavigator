@@ -44,11 +44,25 @@ export type MethodologyRelevantPageLink = {
   pageNote?: string;
 };
 
+/** A further verified deep link, selectable by `id` where a document cites it. */
+export type MethodologyNamedPageLink = MethodologyRelevantPageLink & {
+  /** Stable id (kebab-case), unique within the source. */
+  id: string;
+  /** Short German locator used as link label, e.g. "S. 28" or "Kap. 2.1". */
+  label: string;
+};
+
 export type MethodologyResourceLinks = {
   /** Full-text PDF from the official publisher, when available. */
   pdf?: string;
   /** Deep link to the cited page or section. */
   relevantPage?: MethodologyRelevantPageLink;
+  /**
+   * Further verified deep links of the same document. Shown only where a
+   * bibliography entry selects them by `id`; `relevantPage` stays the
+   * default link of every existing entry.
+   */
+  relevantPages?: readonly MethodologyNamedPageLink[];
   /** DOI without URL scheme, e.g. 10.1038/…. */
   doi?: string;
   /** Dataset landing page or DOI URL. */

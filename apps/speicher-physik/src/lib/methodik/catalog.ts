@@ -8,6 +8,7 @@ export type MethodikStatus = "aktuell" | "entwurf" | "ersetzt";
 export type MethodikGroupId =
   | "load"
   | "weather"
+  | "storage-model"
   | "simulation"
   | "site"
   | "economics";
@@ -33,9 +34,10 @@ export type MethodikArticleMeta = {
 export const METHODIK_GROUPS: readonly MethodikGroup[] = [
   { id: "load", title: "Lastprofile", order: 1 },
   { id: "weather", title: "Wetter und PV-Erzeugung", order: 2 },
-  { id: "simulation", title: "Speichersimulation", order: 3 },
-  { id: "site", title: "Standort und Dach", order: 4 },
-  { id: "economics", title: "Wirtschaftlichkeit", order: 5 },
+  { id: "storage-model", title: "Speichermodell und Dimensionierung", order: 3 },
+  { id: "simulation", title: "Speichersimulation", order: 4 },
+  { id: "site", title: "Standort und Dach", order: 5 },
+  { id: "economics", title: "Wirtschaftlichkeit", order: 6 },
 ] as const;
 
 export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
@@ -74,6 +76,18 @@ export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
     updatedAt: "2026-12-06",
     status: "aktuell",
     groupId: "weather",
+  },
+  {
+    slug: "physikalisches-speichermodell",
+    title: "Physikalisches Speichermodell",
+    navTitle: "Physikalisches Speichermodell",
+    summary:
+      "Zeitaufgelöste Simulation von Batteriespeichern in PV-Haushaltssystemen unter Berücksichtigung von Energieflüssen, Umwandlungsverlusten, Leistungsgrenzen und Betriebsstrategien.",
+    version: "1.0",
+    publishedAt: "2026-12-27",
+    updatedAt: "2026-12-27",
+    status: "aktuell",
+    groupId: "storage-model",
   },
 ] as const;
 

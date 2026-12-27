@@ -38,11 +38,12 @@ function HeadingSubSection({
 HeadingSubSection.methodikLevel = 3 as const;
 
 describe("methodik catalog", () => {
-  it("publishes the H25, EV and PV-Erzeugung articles", () => {
+  it("publishes the H25, EV, PV-Erzeugung and Speichermodell articles", () => {
     expect(METHODIK_ARTICLES.map((article) => article.slug)).toEqual([
       "haushaltslastprofil-h25",
       "elektroauto-ladeprofil",
       "pv-erzeugung",
+      "physikalisches-speichermodell",
     ]);
     expect(getMethodikArticle("elektroauto-ladeprofil")?.title).toBe(
       "Elektroauto-Ladeprofil (EV v1)"
@@ -63,6 +64,14 @@ describe("methodik catalog", () => {
         }),
       ])
     );
+    expect(getMethodikArticle("physikalisches-speichermodell")?.title).toBe(
+      "Physikalisches Speichermodell"
+    );
+    expect(getMethodikArticlesByGroup().map((entry) => entry.group.title)).toEqual([
+      "Lastprofile",
+      "Wetter und PV-Erzeugung",
+      "Speichermodell und Dimensionierung",
+    ]);
     expect(formatMethodikMonthYear("2026-09-01")).toBe("September 2026");
   });
 });
