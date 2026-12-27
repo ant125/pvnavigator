@@ -5,19 +5,19 @@ import { BATTERY_MODEL_VERSION } from "../../../../packages/pv-core";
  * the running code (battery model {@link BATTERY_MODEL_VERSION}).
  *
  * The continuation merges new profile rows into the stored snapshot, so it
- * must not mix battery models within one report:
- * - same model as the report: allowed;
- * - report from 1.2.0 without backup reserve: allowed. Model 1.3.0 only adds
- *   the reserve maintenance; without a reserve both models are bit-identical
- *   (all reserve-free golden masters and scenarios A–E, 2026-12-26);
- * - any other model, or 1.2.0 with a reserve: refused. The stored report and
- *   its finished profile rows stay unchanged; a new calculation is needed.
+ * must not mix battery models within one report. Only a report from the same
+ * model version may be continued; any other or unreadable version is refused.
+ * The stored report and its finished profile rows stay unchanged; a new
+ * calculation is needed.
+ *
+ * Up to model 1.3.0 a reserve-free 1.2.0 report was allowed, because 1.3.0
+ * only added the reserve maintenance. Model 1.3.1 corrects the normal charging
+ * boundary, which also changes reserve-free results whenever the battery
+ * fills, so that exception no longer holds.
  */
 export type RobustnessModelGuard =
   | { status: "allowed" }
   | { status: "refused"; message: string };
-
-const RESERVE_FREE_EQUIVALENT_MODELS: ReadonlySet<string> = new Set(["1.2.0"]);
 
 export const ROBUSTNESS_MODEL_REFUSED_MESSAGE =
   "Diese Robustheitsanalyse wurde mit einem älteren Batteriemodell begonnen und kann mit dem " +
@@ -30,17 +30,6 @@ export function robustnessContinuationModelGuard(row: {
   battery_model_version: unknown;
   input: unknown;
 }): RobustnessModelGuard {
-  const version = row.battery_model_version;
-  if (version === BATTERY_MODEL_VERSION) return { status: "allowed" };
-  const input =
-    row.input && typeof row.input === "object" && !Array.isArray(row.input)
-      ? (row.input as Record<string, unknown>)
-      : {};
-  const reserve = input.backupReserveKwh;
-  const reserveFree =
-    reserve === undefined || reserve === null || (typeof reserve === "number" && reserve === 0);
-  if (typeof version === "string" && RESERVE_FREE_EQUIVALENT_MODELS.has(version) && reserveFree) {
-    return { status: "allowed" };
-  }
+  if (row.battery_model_version === BATTERY_MODEL_VERSION) return { status: "allowed" };
   return { status: "refused", message: ROBUSTNESS_MODEL_REFUSED_MESSAGE };
 }

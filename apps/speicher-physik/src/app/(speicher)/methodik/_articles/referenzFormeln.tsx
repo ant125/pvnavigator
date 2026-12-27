@@ -89,7 +89,7 @@ export function ReferenzFormelnSections() {
         eigene Modellannahmen werden ausdrücklich voneinander unterschieden.
       </MethodikP>
       <MethodikP>
-        Die nachfolgenden Formeln beziehen sich auf das Batteriemodell 1.3.0 und
+        Die nachfolgenden Formeln beziehen sich auf das Batteriemodell 1.3.1 und
         das physikalische Berechnungsschema 1.2.0.
       </MethodikP>
 
@@ -614,14 +614,43 @@ export function ReferenzFormelnSections() {
           <MethodikList
             items={[
               "verfügbaren PV-Überschuss;",
-              "verbleibenden Speicherplatz;",
+              "verbleibenden Speicherplatz, bezogen auf den Eingang des Ladepfades;",
               "maximale Ladeleistung innerhalb des Zeitintervalls.",
             ]}
           />
           <MethodikMath
             display
-            math={String.raw`E_{\mathrm{ch},i}=\min\left(E_{\mathrm{sur,rest},i},C(s_{\max}-s_i),P_{\mathrm{ch,max}}\Delta t\right)`}
+            math={String.raw`E_{\mathrm{ch},i}=\min\left(E_{\mathrm{sur,rest},i},\frac{C(s_{\max}-s_i)}{\eta_{\mathrm{ch}}},P_{\mathrm{ch,max}}\Delta t\right)`}
           />
+          <MethodikP>
+            Der freie Speicherplatz{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{frei},i}`} /> ist
+            gespeicherte Energie. Am Eingang des Ladepfades werden dafür{" "}
+            <MethodikMath
+              math={String.raw`E_{\mathrm{frei},i}/\eta_{\mathrm{ch}}`}
+            />{" "}
+            benötigt, weil die Ladeverluste vor dem Speicher entstehen (
+            <DocLink href="#f-05-3">F-05.3</DocLink>). Ist dieser Term die
+            kleinste der drei Größen, wird der Speicher im Zeitintervall genau
+            gefüllt: Die gespeicherte Energie ist gleich{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{frei},i}`} />, der
+            Ladezustand erreicht{" "}
+            <MethodikMath math={String.raw`s_{\max}`} />. Eine nachträgliche
+            Begrenzung des Ladezustands ist dafür nicht nötig; Energie entsteht
+            oder verschwindet dabei nicht.
+          </MethodikP>
+          <MethodikP>
+            Bis Batteriemodell 1.3.0 wurde der freie Speicherplatz direkt mit
+            der Energie am Eingang des Ladepfades verglichen. Bei einer
+            vollständigen Ladung wurden dadurch nur{" "}
+            <MethodikMath
+              math={String.raw`E_{\mathrm{frei},i}\cdot\eta_{\mathrm{ch}}`}
+            />{" "}
+            gespeichert, und der Speicher näherte sich dem vollen Ladezustand nur
+            schrittweise an. Seit Batteriemodell 1.3.1 gilt die obige Grenze.
+            Gespeicherte Berichte behalten die Werte des Modells, mit dem sie
+            berechnet wurden.
+          </MethodikP>
           <MethodikP>
             Mit Notstromreserve wird zuvor ein Defizit unterhalb der Reserve
             ausgeglichen (<DocLink href="#f-07-3">F-07.3</DocLink>). Der dafür
@@ -655,6 +684,11 @@ export function ReferenzFormelnSections() {
               [
                 <MethodikMath key="s" math={String.raw`s_i`} />,
                 "Relativer Ladezustand nach Selbstentladung",
+                "–",
+              ],
+              [
+                <MethodikMath key="eta" math={String.raw`\eta_{\mathrm{ch}}`} />,
+                "Wirkungsgrad des Ladepfades (F-05.3)",
                 "–",
               ],
               [
@@ -701,6 +735,15 @@ export function ReferenzFormelnSections() {
             display
             math={String.raw`E_{\mathrm{stored},i}=E_{\mathrm{ch},i}\cdot\eta_{\mathrm{ch}}`}
           />
+          <MethodikP>
+            Füllt die Ladung den Speicher genau (
+            <DocLink href="#f-05-2">F-05.2</DocLink>), gilt{" "}
+            <MethodikMath
+              math={String.raw`E_{\mathrm{stored},i}=E_{\mathrm{frei},i}`}
+            />
+            ; das ist dieselbe Beziehung, nach{" "}
+            <MethodikMath math={String.raw`E_{\mathrm{ch},i}`} /> aufgelöst.
+          </MethodikP>
           <MethodikP>Die Verluste des Ladepfades ergeben sich aus:</MethodikP>
           <MethodikMath
             display
@@ -1037,7 +1080,7 @@ export function ReferenzFormelnSections() {
             <DocLink href="#f-09-3">F-09.3</DocLink>).
           </MethodikP>
           <MethodikP>
-            <strong>Reservenerhaltung (Batteriemodell 1.3.0).</strong> Die
+            <strong>Reservenerhaltung (ab Batteriemodell 1.3.0).</strong> Die
             Selbstentladung wirkt auf den gesamten Energieinhalt einschließlich
             der Reserve (<DocLink href="#f-07-2">F-07.2</DocLink>). Ein dadurch
             entstehendes Defizit unterhalb der Reserve wird im selben

@@ -1,11 +1,13 @@
--- ROLLBACK of 20261226120000_speicherwert_source_battery_model_1_3_0.sql.
+-- ROLLBACK of 20261226120000_speicherwert_source_battery_model_1_3_1.sql.
 --
 -- NOT A MIGRATION. Kept outside supabase/migrations/ so that neither
 -- `supabase db push` nor `supabase db reset` (config.toml: migrations dir,
 -- seed sql_paths ./post-deploy/*.sql and ./seed.sql) can pick it up.
 -- Prepared 2026-12-28; never executed (not locally, not in production).
 --
--- Use only after an owner decision to roll back battery model 1.3.0:
+-- Use only after an owner decision to roll back battery model 1.3.1 (the
+-- migration was corrected from 1.3.0 to 1.3.1 and renamed from
+-- ..._1_3_0.sql before release, 2026-12-27):
 --   1. Copy this file to supabase/migrations/<new timestamp after
 --      20261226120000>_speicherwert_source_battery_model_1_2_0_rollback.sql
 --      (a forward migration; never edit or delete the applied 20261226120000
@@ -17,7 +19,7 @@
 --   3. Dry run, then `supabase db push --linked`.
 --
 -- Effect (one transaction):
---   * private.speicherwert_assess_source: literal '1.3.0' -> '1.2.0'. Body is
+--   * private.speicherwert_assess_source: literal '1.3.1' -> '1.2.0'. Body is
 --     the unchanged definition from 20261213120000_speicherwert_jobs.sql,
 --     copied verbatim below.
 --   * public.speicherwert_server_readiness(): marker speicherwert-server/3 ->
@@ -27,12 +29,12 @@
 --     copied verbatim below.
 --   * No table, row, policy or other grant changes. No data is deleted or
 --     rewritten: calculations, jobs, ledgers and pricing rows created under
---     1.3.0 stay stored and readable; their battery_model_version stays
---     '1.3.0'. They cannot be used as sources for new SPEICHERWERT jobs
+--     1.3.1 stay stored and readable; their battery_model_version stays
+--     '1.3.1'. They cannot be used as sources for new SPEICHERWERT jobs
 --     under the 1.2.0 policy (the source check returns 'battery-model-version').
---   * Unfinished 1.3.0 jobs are pinned to the 1.3.0 build: the 1.2.0 build
+--   * Unfinished 1.3.1 jobs are pinned to the 1.3.1 build: the 1.2.0 build
 --     answers restart-required before any write; a restart runs the source
---     check, which refuses a 1.3.0 source.
+--     check, which refuses a 1.3.1 source.
 
 -- Source compatibility, policy speicherwert-source-reuse/v1. Mirrors
 -- assessSourceReuseV1 (order of checks included). Returns the EV-first flag

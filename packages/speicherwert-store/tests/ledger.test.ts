@@ -129,7 +129,7 @@ describe("validateLedger", () => {
     expect(() => validateLedger(copy, expectation)).toThrow();
   });
 
-  it("counts the reserve restoration as purchased electricity (model 1.3.0)", () => {
+  it("counts the reserve restoration as purchased electricity (model ≥ 1.3.0)", () => {
     const withReserve = full.results.filter((r) => r.nominalCapacityKwh > 0);
     expect(withReserve.every((r) => r.weatherYears.every((w) => w.gridToReserveKwh !== undefined))).toBe(true);
     for (const r of withReserve) {
@@ -140,7 +140,7 @@ describe("validateLedger", () => {
     }
   });
 
-  it("rejects a reserve-import figure that is not part of the import, or missing in a 1.3.0 ledger", () => {
+  it("rejects a reserve-import figure that is not part of the import, or missing in a ≥ 1.3.0 ledger", () => {
     const inflated = clone(full);
     inflated.results[3].weatherYears[0].gridToReserveKwh! += 1e-6;
     expect(() => validateLedger(inflated, expectation)).toThrow();
@@ -156,8 +156,11 @@ describe("validateLedger", () => {
   });
 
   it("still validates a stored 1.2.0 ledger (no reserve field, import = household + auxiliary)", async () => {
-    // Without a reserve, model 1.3.0 is bit-identical to 1.2.0 and the reserve
-    // import is exactly 0: removing the field gives the stored 1.2.0 format.
+    // Format test: without a reserve the reserve import is exactly 0, so
+    // removing the field gives the stored 1.2.0 format. The figures come from
+    // the current model (1.3.1 differs numerically from 1.2.0 where the
+    // battery fills); the validator checks structure and balances, not the
+    // model's arithmetic.
     const scenario = await prepareScenario({
       annualConsumptionKWh: 4500, pvSystemKwP: 9, latitude: 48.14, longitude: 11.58, tiltDeg: 30, azimuthDeg: 180,
       years: WEATHER, getPvForYear: (y) => seasonalPv(y), householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
@@ -177,7 +180,7 @@ describe("validateLedger", () => {
     }
     const legacyExpectation = { ...expectation, operatingYears: [1, 2], backupReserveKwh: 0, batteryModelVersion: "1.2.0" };
     expect(validateLedger(legacy, legacyExpectation).status).toBe("passed");
-    // The same rows stamped 1.3.0 must carry the field.
+    // The same rows stamped with the current model must carry the field.
     expect(() => validateLedger({ ...legacy, batteryModelVersion: BATTERY_MODEL_VERSION }, { ...legacyExpectation, batteryModelVersion: BATTERY_MODEL_VERSION })).toThrow();
   });
 

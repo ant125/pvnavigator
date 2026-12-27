@@ -125,8 +125,8 @@ async function snapshotRow(ev: HouseholdCalculationInput["ev"]) {
 }
 
 describe("zero-storage baseline marker: write path", () => {
-  it("names the marker v2 independently of BATTERY_MODEL_VERSION (1.3.0)", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
+  it("names the marker v2 independently of BATTERY_MODEL_VERSION (1.3.1)", () => {
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.1");
     expect(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY).toBe(V2);
     expect(ZERO_STORAGE_BASELINE_SNAPSHOT_KEY).toBe("zero_storage_baseline_version");
   });

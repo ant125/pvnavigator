@@ -470,7 +470,7 @@ export function deriveSpeicherBusinessMetrics(
     speicherGrenz && physicalKpiLookupSize > 0
       ? reserveFlowAt(speicherGrenz.averageGridToAuxiliaryKwh)
       : null;
-  // The reserve flow is a stored model flow in every 1.3.0 result (zero
+  // The reserve flow is a stored model flow in every result of model ≥ 1.3.0 (zero
   // without a reserve); a missing field means no total, not a zero.
   const reserveFlowForTotalKwhYear =
     reserveMaintenance && speicherGrenz && physicalKpiLookupSize > 0

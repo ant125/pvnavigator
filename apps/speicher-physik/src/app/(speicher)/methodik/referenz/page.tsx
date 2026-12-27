@@ -80,7 +80,7 @@ export default function ReferenzPage() {
               <div>
                 <dt className="text-xs text-ink-muted">Batteriemodell</dt>
                 <dd className="methodik-metric mt-0.5 text-sm font-medium">
-                  1.3.0
+                  1.3.1
                 </dd>
               </div>
               <div>

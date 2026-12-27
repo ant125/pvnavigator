@@ -102,7 +102,7 @@ export type PhysicalKernelBatteryYearResult = {
   gridToAuxiliaryKwh: number;
   /**
    * Grid import used only to restore the protected backup reserve
-   * (model 1.3.0). Not household, auxiliary or EV consumption.
+   * (model ≥ 1.3.0). Not household, auxiliary or EV consumption.
    */
   gridToReserveKwh: number;
   /** PV surplus (AC) used to restore the backup reserve. */
@@ -247,7 +247,7 @@ export type PhysicalKernelAggregates = {
   averageSocEndPct: Record<number, number>;
   averageEnergyBalanceErrorKwh: Record<number, number>;
   averageSelfDischargeLossKwh: Record<number, number>;
-  /** Reserve maintenance (model 1.3.0); all 0 without a backup reserve. */
+  /** Reserve maintenance (model ≥ 1.3.0); all 0 without a backup reserve. */
   averageGridToReserveKwh: Record<number, number>;
   averagePvToReserveKwh: Record<number, number>;
   averageReserveRestoredStoredKwh: Record<number, number>;

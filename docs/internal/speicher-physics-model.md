@@ -89,7 +89,7 @@ Die **Produktionssimulation** erfolgt in 15-Minuten-Schritten. Jedes modellierte
 - Wärmepumpe: Luft/Wasser über gemessene 15-Minuten-Referenzprofile (ThermBuild), Wasser/Wasser über das gemessene WPuQ-Referenzprofil, jeweils gleichmäßig auf die eingegebene Jahres-kWh skaliert. Gemeinsames Skalierungsprinzip: [Load Profile Scaling Principle](#load-profile-scaling-principle).
 - Elektroauto (EV v1): generiertes zustandsbehaftetes Heimladeprofil, separat für jedes Wetterjahr (35.040 Schritte). Nur die Heimladung geht in die Haushaltslast. Arbeitsplatzladung erscheint nicht im Lastprofil. Keine gemessene Template-Skalierung. Siehe [2.4 Electric Vehicle](#24-electric-vehicle).
 - Merge: indexweise, alle Komponenten müssen dieselbe Länge haben (kein Mix 8760 + 35040).
-- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.3.0`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.2.0`.
+- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.3.1`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.2.0`.
 - Stundenhelfer (BDEW hourly, `createHeatPumpComponent` 8760) bleiben für Regression/Rollback.
 
 ---
@@ -1149,7 +1149,7 @@ EV-first PV-surplus (`chargingStrategy: "pv-surplus"` without `phaseMode`, kerne
 
 Baseline grid import `Last − EV₀` therefore contains all grid-only EV energy; baseline export is `PV − EV₀`. Before this correction (B2, 2026-12) the baseline used `Σ min(PV, Last)` on this path, so PV could serve grid-only EV energy; measured effect ≤ 0.86 kWh/a in representative setups and ≤ 8.15 kWh/a in stress setups (`research/ev-first-baseline-discrepancy/REPORT.md`). Stored reports keep their snapshot values. No-EV, unmanaged and storage-first paths are unchanged.
 
-Version marker (as written for model 1.2.0; the current model is 1.3.0, which does not change this baseline): the kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
+Version marker (as written for model 1.2.0; the current model is 1.3.1, which does not change this baseline): the kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
 
 In mathematical result formulas, `EV` historically denotes Eigenverbrauch. In section 2.4, EV denotes Electric Vehicle.
 
@@ -1649,8 +1649,9 @@ Implementiertes Verhalten (Modellversion 1.0.0):
 ### Automatische Reservenerhaltung (Modell 1.3.0)
 
 Eingeführt mit `BATTERY_MODEL_VERSION = "1.3.0"` (2026-12-26); Sizing-Regel
-`dc-full-cycles-reserve-additive-v1` bleibt unverändert. Gilt nur für \(R>0\); für \(R=0\) sind
-alle Simulationsergebnisse gegenüber 1.2.0 **bitgleich** (geprüft: Szenarien A–E, alle
+`dc-full-cycles-reserve-additive-v1` bleibt unverändert. Gilt nur für \(R>0\); für \(R=0\) waren
+in Modell 1.3.0 alle Simulationsergebnisse gegenüber 1.2.0 **bitgleich** (ab 1.3.1 nicht mehr,
+weil die korrigierte Ladegrenze auch reservefreie Läufe betrifft) (geprüft: Szenarien A–E, alle
 Kapazitäten, `research/battery-model-validation/s15_compare_m13.mjs`), es kommen nur Felder
 mit dem Wert 0 hinzu.
 
@@ -1675,8 +1676,9 @@ Reserve, \(R_\mathrm{eff}=\min(R,\,C\cdot\mathrm{DoD})\) effektive Reserve (bei 
    \(E \mathrel{+}= \eta_\mathrm{in}x_\mathrm{pv}\); Budget \(-= x_\mathrm{pv}\).
 5. Netz-Nachfüllung des Restdefizits: \(x_\mathrm{grid}=\min(D'/\eta_\mathrm{in},\,\text{Budget})\) mit demselben
    Wirkungsgrad (Annahme: Netzladung nutzt denselben Ladepfad wie PV-Ladung; nicht gemessen).
-6. Normale PV-Ladung mit dem **verbleibenden** Budget (gemeinsames Budget; unveränderte
-   `chargeRoom`-Formel), dann Einspeisung des Rests.
+6. Normale PV-Ladung mit dem **verbleibenden** Budget (gemeinsames Budget; Ladegrenze
+   \(\min(\mathrm{PV}_\mathrm{rest},\,E_\mathrm{frei}/\eta_\mathrm{in},\,\text{Budget})\) ab Modell 1.3.1,
+   Abschnitt „Ladegrenze der Normalladung (Modell 1.3.1)“), dann Einspeisung des Rests.
 7. Entladung nur oberhalb \(R_\mathrm{eff}\); Netz für Resthaushalt, Auxiliary und netz-only-EV.
 8. Nicht erfüllbares Defizit bleibt als Zustand stehen und wird in späteren Schritten
    wiederhergestellt (`reserveDeficitSteps`, `reserveDeficitMaxKwh`, `reserveDeficitEndKwh`).
@@ -1733,21 +1735,22 @@ Nutzen nach 10/15 Jahren Δ −0,05 / −0,10 € gegenüber 1.2.0 (B).
 1.2.0 nicht mehr erzeugen (kein Schalter). SPEICHERWERT-Quellen-Policy v1 verlangt
 `battery_model_version == aktuelle`: 1.2.0-Quellen sind damit nicht mehr wiederverwendbar
 (DB-Funktion `private.speicherwert_assess_source`, Migration
-`20261226120000_speicherwert_source_battery_model_1_3_0.sql`, **vor** dem App-Build
+`20261226120000_speicherwert_source_battery_model_1_3_1.sql`, **vor** dem App-Build
 einspielen). Rollback = Vorgänger-Release plus Migration auf `'1.2.0'` zurücksetzen.
-Freigabefolge und Zwischenzustände: `docs/deploy.md`, „Battery model 1.3.0“.
+Freigabefolge und Zwischenzustände: `docs/deploy.md`, „Battery model 1.3.1“.
 
 **Fortsetzungen und Anzeige (2026-12-27).**
 - Robustheitsfortsetzung (`POST /api/calculate/robustness`): Ein gespeicherter Bericht wird
-  nur mit seinem eigenen Batteriemodell fortgesetzt (`robustnessModelGuard.ts`). Ausnahme:
-  1.2.0-Bericht ohne Reserve (ohne Reserve sind 1.2.0 und 1.3.0 bitgleich). Sonst 409 mit
+  nur mit seinem eigenen Batteriemodell fortgesetzt (`robustnessModelGuard.ts`), auch ohne
+  Reserve (die frühere Ausnahme für reservefreie 1.2.0-Berichte entfällt mit 1.3.1, weil die
+  korrigierte Ladegrenze auch reservefreie Ergebnisse ändert). Sonst 409 mit
   deutscher Meldung; der Bericht bleibt unverändert, Neuberechnung legt eine neue Zeile an
   (`record_completed_calculation` fügt nur ein).
 - Jahresreihe, Sonnentage und PDF lesen nur gespeicherte Daten; PDF-Leistungsgrenze nach
   `powerLimitCurveForModelVersion`.
 - Bericht/PDF (Modell ≥ 1.3.0, `deriveSpeicherBusinessMetrics`): „Netzbezug gesamt“ =
   Haushalt + Netzanteil Systemverbrauch + Reservenerhaltung (drei getrennte Modellflüsse, je
-  einmal gezählt) erscheint in **jedem** 1.3.0-Bericht, auch ohne Reserve (Reserveterm 0); fehlt
+  einmal gezählt) erscheint in **jedem** Bericht ab 1.3.0, auch ohne Reserve (Reserveterm 0); fehlt
   der gespeicherte Reservefluss, entfällt die Zeile (kein Null-Auffüllen). Web: getrennte
   Zeilen „Netzbezug Haushalt mit Speicher“, „Netzbezug Reservenerhaltung“ (nur R > 0) und
   „Netzbezug gesamt“. PDF: eine kompakte Zeile „Netzbezug gesamt“ mit Hilfszeile
@@ -1773,8 +1776,85 @@ Freigabefolge und Zwischenzustände: `docs/deploy.md`, „Battery model 1.3.0“
 oder Netzladeverluste außerhalb des Ladepfads; keine Aussage, dass jede reale Batterie
 Reservenerhaltung aus dem Netz unterstützt; keine garantierte Notstromverfügbarkeit
 (kein Netzausfallmodell); Jahreswerte ändern sich für R>0 nur im Bereich weniger
-10–100 Wh/a. Bekannte, hier **nicht** geänderte Eigenheit: `chargeRoom = (maxSoc − soc)·C`
-(Normalladung ignoriert die Reserve).
+10–100 Wh/a. Die in 1.3.0 noch unveränderte Ladegrenze der Normalladung
+(`chargeRoom = (maxSoc − soc)·C` als Grenze der Eingangsenergie) ist in 1.3.1 korrigiert
+(nächster Abschnitt).
+
+### Ladegrenze der Normalladung (Modell 1.3.1)
+
+Eingeführt mit `BATTERY_MODEL_VERSION = "1.3.1"` (2026-12-27). Ausschließlich eine Korrektur der
+Kapazitätsgrenze der normalen PV-Ladung (Schritt 6 der Reihenfolge oben). Unverändert: Reihenfolge,
+Reservenerhaltung, Wirkungsgrade, Standby (15 W), Selbstentladung, Leistungsgrenzen, Entladung,
+EV-Prioritäten, DC-Vollzyklen-Definition, C250 und C1 (`dc-full-cycles-reserve-additive-v1`),
+80-%-Planungsannahme, Wetterjahr-Mittelung, Kapazitäts-Sweep. `PHYSICAL_KERNEL_SCHEMA_VERSION`
+bleibt `1.2.0` (Struktur des Ergebnisobjekts unverändert).
+
+**Fehler bis 1.3.0.** Der freie Speicherplatz \(E_\mathrm{frei}=(s_\max-s)\,C\) ist gespeicherte
+(interne) Energie, wurde aber mit der Energie am Eingang des Ladepfades verglichen:
+\(E_\mathrm{raw}=\min(\mathrm{PV}_\mathrm{rest},\,E_\mathrm{frei},\,\text{Budget})\),
+\(E_\mathrm{stored}=\eta_\mathrm{in}E_\mathrm{raw}\). Wenn \(E_\mathrm{frei}\) band, wurden nur
+\(\eta_\mathrm{in}E_\mathrm{frei}\) gespeichert; der Rest \((1-\eta_\mathrm{in})E_\mathrm{frei}\) blieb frei
+und wurde erst in Folgeschritten (wieder nur zum Anteil \(\eta_\mathrm{in}\)) gefüllt. Der Speicher
+erreichte \(s_\max\) daher nie exakt, sondern näherte sich geometrisch an; PV, die ihn hätte füllen
+können, wurde eingespeist. Keine Energie entstand oder verschwand (Bilanz geschlossen), die
+Ladegrenze war nur zu eng.
+
+**Korrigierte Formel** (je Schritt, nach Selbstentladung und Reservenerhaltung; \(\eta_\mathrm{in}\) ist
+der aufgelöste Ladewirkungsgrad des jeweiligen Zweigs: hybrid
+\(\eta_{\mathrm{PV\to Batt}}\cdot\eta_\mathrm{chem}=0{,}98\cdot0{,}99\), Legacy-Roundtrip
+\(\sqrt{\eta_\mathrm{RT}}\)):
+
+\[
+E_\mathrm{raw}=\min\!\left(\mathrm{PV}_\mathrm{rest},\ \frac{E_\mathrm{frei}}{\eta_\mathrm{in}},\ \text{Budget}_\mathrm{rest}\right),\qquad
+E_\mathrm{stored}=\begin{cases}E_\mathrm{frei}, & E_\mathrm{raw}=E_\mathrm{frei}/\eta_\mathrm{in}\ \text{(Füllung)}\\ \eta_\mathrm{in}E_\mathrm{raw}, & \text{sonst}\end{cases}
+\]
+
+\(\text{Budget}_\mathrm{rest}\) = Ladeleistungsbudget nach der Reservenerhaltung. Bei der Füllung wird
+\(s=s_\max\) direkt gesetzt (kein Klemmen, kein Rundungsrest); der Verlust \(E_\mathrm{raw}-E_\mathrm{frei}\)
+wird gebucht (hybrid aufgeteilt in PV→Speicher und chemisch, Summe = Gesamtverlust). Sonst ist die
+Arithmetik zeichengleich mit 1.3.0 (hybrid zweistufig \((E_\mathrm{raw}\eta_{\mathrm{PV\to Batt}})\eta_\mathrm{chem}\)).
+Code: `calculateBatterySimulation`, `packages/pv-core/src/battery.ts`; Methodik-Spiegel
+`apps/speicher-physik/src/lib/methodik/batteryIntervalStep.ts` (gleiche Regel).
+
+**Validierung** (`research/battery-model-validation/`, historische PVGIS-Fixtures, keine Netzabrufe):
+- Einheitentests `packages/pv-core/src/batteryChargeBoundary.test.ts` (SoC 90/95/99/100 %, PV
+  ausreichend/zu knapp, Leistungsgrenze, Folgeschritte, Reservenerhaltung + Normalladung, R = 0 und
+  gebrochene Reserve, gealterte Kapazität, DoD < 1, Legacy-Zweig, Jahreslauf mit Bilanz).
+- `s16_boundary_1_3_1.ts`, 450 Jahresläufe (A, B, C, D, E0 × 15 Wetterjahre × C 5/10/15 kWh ×
+  R 0/2 kWh), Produktion 1.3.0 (Kopie des Commits, `golden_audit/m130/`) gegen 1.3.1 auf
+  identischen Eingaben: alle Schrittreihen bitgleich bis zum ersten abweichenden Schritt; dieser ist
+  in jedem Lauf ein Schritt, in dem die 1.3.0-Grenze \(E_\mathrm{raw}=E_\mathrm{frei}\) band. SoC nie über
+  \(s_\max\). Unabhängige 1.3.1-Referenz: SoC je Schritt ≤ 2,1e-13 kWh, Jahressummen ≤ 1e-11 kWh
+  (Netzbezug ≤ 8,5e-10 kWh). Bilanzrest je Jahr unverändert ~6e-10 kWh. Die Grenze bindet in
+  4 206–9 260 der 35 040 Schritte je Jahr (bei vollem Speicher ersetzt jeder sonnige Schritt nur die
+  Selbstentladung), die Energie je Schritt ist klein.
+- Jahreswirkung je Wetterjahr (s16): geladene Energie +0,02 … +51 Wh, Netzbezug −0,01 … −48 Wh,
+  Einspeisung −0,02 … −51 Wh, Eigenverbrauch +0,01 … +48 Wh (nie negativ), Ladeverlust
+  +0,0006 … +1,6 Wh.
+- Produktionskette C1 (`s08_c1_production.ts` + `s17_compare_m131.mjs`, A–E × R 0/1,5/2/3 kWh):
+  \(C_\mathrm{tech}\), \(C_\mathrm{init}\), Status und benötigte Restkapazität in allen 20 Läufen
+  identisch; DC-Vollzyklen je Kapazität Δ ≤ 0,011 (kleinster Abstand zu 250 im Sweep: 0,34);
+  die Menge der Kapazitäten ≥ 250 Zyklen unverändert. Bei \(C_\mathrm{init}\): Netzbezug A–D
+  −2 … −11 Wh/a, Autarkie Δ ≤ +0,0002 Prozentpunkte. E (Storage-first-EV) −63 … −119 Wh/a,
+  Autarkie ≤ +0,0013 Prozentpunkte: Der EV-Allokator nutzt die Resteinspeisung nach dem
+  Heimspeicher und startet Überschussladung nur oberhalb der Mindestleistung des Phasenbands
+  (`packages/ev-profile/src/phaseLimits.ts`); die geänderte Resteinspeisung nahe vollem Speicher
+  verschiebt dadurch einzelne Ladeintervalle zwischen PV-Überschuss und Netznachladung
+  (EV-Heimladung unverändert ±0,002 kWh/a). Dieselbe Anlage ohne EV (E0): −11 Wh/a.
+- SPEICHERWERT offline (`s12a`/`s12b`, R = 2 kWh, Standardpreisszenario): B K10/K15
+  5 515,91 → 5 515,92 € / 8 593,11 → 8 593,13 €; D 7 396,47 → 7 396,49 € / 11 506,02 → 11 506,04 €;
+  E 5 403,63 → 5 403,94 € / 8 393,40 → 8 393,96 €. Alle Ledger-, Bericht- und
+  Bilanzprüfungen bestanden.
+- Golden Masters: alle sieben Fälle ändern sich erwartungsgemäß (Version, Hashes, Zahlenwerte);
+  technische Speichergrenzen und Empfehlungen unverändert; nicht neu erzeugt (Owner-Freigabe
+  nötig). Details im Release-Bericht.
+
+**Kompatibilität.** Gespeicherte Berichte, Jahresreihen und Ledgers (1.2.0; 1.3.0 nur lokale
+Testdaten) behalten ihre Werte und werden nicht neu berechnet; der Code kann 1.3.0 und 1.2.0 nicht
+mehr erzeugen. Reservefreie Läufe sind ab 1.3.1 nicht mehr bitgleich zu 1.2.0. Folgen:
+Robustheitsfortsetzung nur mit gleicher Modellversion; SPEICHERWERT-Quellen-Policy verlangt 1.3.1
+(Migration `20261226120000`, vor der Veröffentlichung auf 1.3.1 korrigiert, kein Zwischenschritt
+1.3.0 in Produktion; `docs/deploy.md`).
 
 ### End-SoC
 
@@ -1833,7 +1913,7 @@ Der kostenlose SpeicherGrenze-Pfad ruft das Kernel mit `includeHourly: false` au
 ```
 PhysicalKernelResult
   meta
-    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.3.0)
+    modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.3.1)
     kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.2.0)
     timeStepHours             (Produktion: 0.25)
     timeStepMinutes           (Produktion: 15)
@@ -1939,7 +2019,7 @@ Registrierung und Datenbank sind nicht Teil von Phase 3. `PhysicalKernelResult` 
 | Anfangs-SoC ohne Reserve | 0 | kWh | Kaltstart jedes Wetterjahres |
 | Anfangs-SoC mit Reserve \(R\) | \(\mathrm{minSoc} \times C\) | kWh | `minSoc = clamp(R/C, 0, maxSoc)`; geschützte Startenergie |
 | Standard-Notstromreserve | 0 | kWh | Optional über das Formular veränderbar |
-| Modellversion | `1.3.0` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
+| Modellversion | `1.3.1` | – | `BATTERY_MODEL_VERSION` in `packages/pv-core/src/battery.ts` |
 
 ### Roundtrip-Produkt (nur Wandlung)
 
@@ -2080,7 +2160,7 @@ Implementierungsdetails:
 
 Aktueller Stand:
 
-- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.3.0"` (1.3.0: automatische Reservenerhaltung, 2026-12-26; 1.2.0: Leistungsgrenze 3–5 kWh) in
+- Kanonische Konstante: `BATTERY_MODEL_VERSION = "1.3.1"` (1.3.1: korrigierte Ladegrenze der Normalladung, 2026-12-27; 1.3.0: automatische Reservenerhaltung, 2026-12-26, nie veröffentlicht; 1.2.0: Leistungsgrenze 3–5 kWh) in
   `packages/pv-core/src/battery.ts` (einzige Produktions-Literalquelle).
 - Die Version wird mit Simulationsergebnissen zurückgegeben:
   - `BatterySimulationResult.batteryModelVersion`

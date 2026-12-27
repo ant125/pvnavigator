@@ -300,3 +300,29 @@ describe("simulateBatteryIntervalStep", () => {
     expect(Math.abs(result.acBalanceErrorKwh)).toBeLessThan(TOL);
   });
 });
+
+describe("simulateBatteryIntervalStep: 1.3.1 charging boundary", () => {
+  it.each([0.9, 0.95, 0.99, 1])(
+    "fills exactly to C from SoC %s and matches the kernel",
+    (soc) => {
+      const capacityKwh = 10;
+      const reserveKwh = soc * capacityKwh;
+      // Ample PV: 8 kW · 0.25 h = 2 kWh, load 0.4 kW.
+      expectMatchesKernelWhenSocEqualsMinSoc(capacityKwh, reserveKwh, 8, 0.4);
+      const demo = simulateBatteryIntervalStep({
+        pvPowerKw: 8,
+        loadPowerKw: 0.4,
+        usableCapacityKwh: capacityKwh,
+        socAfterSelfDischarge: soc,
+        reserveKwh,
+      });
+      const free = (1 - soc) * capacityKwh;
+      expect(demo.socAfter).toBe(1);
+      expect(demo.storedKwh).toBe(free);
+      expect(demo.chargePathKwh).toBeCloseTo(free / (0.98 * 0.99), 12);
+      expect(demo.chargeLossKwh).toBeCloseTo(free / (0.98 * 0.99) - free, 12);
+      expect(Math.abs(demo.acBalanceErrorKwh)).toBeLessThan(TOL);
+      expect(Math.abs(demo.energyBalanceErrorKwh)).toBeLessThan(TOL);
+    }
+  );
+});

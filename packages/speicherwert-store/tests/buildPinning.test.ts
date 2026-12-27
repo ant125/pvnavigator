@@ -202,7 +202,7 @@ describe("server readiness (database answers stubbed)", () => {
     })).problems).toEqual(["build-id-unavailable"]);
   });
 
-  it("detects a missing battery model 1.3.0 migration (marker /2, as before it)", async () => {
+  it("detects a missing battery model 1.3.1 migration (marker /2, as before it)", async () => {
     // Database without migration 20261226120000: marker /2, no model field.
     const before = await checkSpeicherwertReadiness({
       serviceClient: answering({ schema: "speicherwert-server/2", migrations: ["20261215130000"] }),
@@ -219,6 +219,12 @@ describe("server readiness (database answers stubbed)", () => {
       env,
     });
     expect(other.problems).toEqual(["database-schema-outdated"]);
+    // A database still on the uncorrected 1.3.0 policy (local test databases only).
+    const uncorrected = await checkSpeicherwertReadiness({
+      serviceClient: answering({ schema: "speicherwert-server/3", sourceBatteryModelVersion: "1.3.0" }),
+      env,
+    });
+    expect(uncorrected.problems).toEqual(["database-schema-outdated"]);
     const absent = await checkSpeicherwertReadiness({
       serviceClient: answering({ schema: "speicherwert-server/3" }),
       env,
@@ -226,8 +232,8 @@ describe("server readiness (database answers stubbed)", () => {
     expect(absent.problems).toEqual(["database-schema-outdated"]);
   });
 
-  it("pins the marker to the 1.3.0 migration", () => {
+  it("pins the marker to the 1.3.1 migration", () => {
     expect(SPEICHERWERT_SERVER_SCHEMA).toBe("speicherwert-server/3");
-    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.1");
   });
 });

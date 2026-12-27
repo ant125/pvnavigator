@@ -57,8 +57,8 @@ describe("frozen DEFAULT_BATTERY_SPEC production model 1.0.0", () => {
 });
 
 describe("BATTERY_MODEL_VERSION", () => {
-  it("is the single canonical 1.3.0 literal and is returned by DEFAULT simulations", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
+  it("is the single canonical 1.3.1 literal and is returned by DEFAULT simulations", () => {
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.1");
     const result = calculateBatterySimulation(
       constantProfile(0),
       constantProfile(0),
@@ -67,7 +67,7 @@ describe("BATTERY_MODEL_VERSION", () => {
       0
     );
     expect(result.batteryModelVersion).toBe(BATTERY_MODEL_VERSION);
-    expect(result.batteryModelVersion).toBe("1.3.0");
+    expect(result.batteryModelVersion).toBe("1.3.1");
   });
 });
 
@@ -119,13 +119,21 @@ describe("backup reserve SoC initialization and energy balance", () => {
     expect(Math.abs(result.energyBalanceErrorKwh)).toBeLessThan(
       ENERGY_BALANCE_TOL_KWH
     );
-    // Frozen no-reserve representative KPIs (pre-correction baselines).
+    // No-reserve KPIs. Constant surplus, no discharge: the battery fills and
+    // then only replaces self-discharge. Model 1.3.1 fills exactly to C
+    // (up to 1.3.0 the end SoC stayed asymptotically below, 9.9999958 kWh,
+    // because the free capacity capped the input before losses).
     expect(result.selfConsumptionWithStorage).toBe(4380);
     expect(result.totalDischargedKwh).toBe(0);
     expect(result.batteryToHouseholdKwh).toBe(0);
-    expect(result.totalChargedKwh).toBeCloseTo(11.547586269713177, 9);
-    expect(result.totalSelfDischargeLossKwh).toBeCloseTo(1.2034724276048245, 9);
-    expect(result.socEndKwh).toBeCloseTo(9.999995771274104, 9);
+    expect(result.socEndKwh).toBe(10);
+    // Stored = end SoC + self-discharge; input = stored / η_chg (hybrid 0.98 · 0.99).
+    expect(result.totalChargedStoredKwh).toBeCloseTo(10 + result.totalSelfDischargeLossKwh, 9);
+    expect(result.totalChargedKwh).toBeCloseTo(result.totalChargedStoredKwh / (0.98 * 0.99), 9);
+    // Self-discharge of a battery that is full for almost the whole year:
+    // ≈ 10 kWh · 1 %/month · 12 months.
+    expect(result.totalSelfDischargeLossKwh).toBeGreaterThan(1.19);
+    expect(result.totalSelfDischargeLossKwh).toBeLessThan(1.21);
   });
 
   it("explicit timeStepHours: 1 matches omitted default on frozen no-reserve KPIs", () => {

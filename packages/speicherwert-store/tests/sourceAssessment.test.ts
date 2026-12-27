@@ -126,7 +126,7 @@ describe("assessSourceCalculations", () => {
   });
 });
 
-describe("recalculation messages (battery model 1.3.0)", () => {
+describe("recalculation messages (battery model 1.3.1)", () => {
   it("names the older battery model, the route and that the old report stays", () => {
     const text = recalculationRequiredMessage("battery-model-version");
     expect(text).toContain("älteren Batteriemodell");

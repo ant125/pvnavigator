@@ -12,9 +12,10 @@ import {
  * with the SoC already taken as post–self-discharge (retention skipped).
  * Production kernel code is not modified.
  *
- * Battery model 1.3.0: a SoC below the reserve is restored before normal
+ * Battery model 1.3.1: a SoC below the reserve is restored before normal
  * charging, PV surplus first, then grid, from the shared charge budget
- * (same order and formulas as battery.ts). `chargePathKwh` is the energy at
+ * (same order and formulas as battery.ts). The normal charge is bounded by
+ * the free capacity divided by the charging efficiency (1.3.1 correction). `chargePathKwh` is the energy at
  * the charge-path input from PV and, for the reserve only, from the grid;
  * `gridImportTotalKwh` = household + auxiliary + reserve.
  */
@@ -213,19 +214,25 @@ export function simulateBatteryIntervalStep(
     }
   }
   if (pvRem > 0) {
-    const chargeRoom = (maxSoc - soc) * usableCapacityKwh;
-    const toChargeRaw = Math.min(pvRem, Math.max(0, chargeRoom), chargeBudgetRaw);
+    // Model 1.3.1 charging boundary (same as battery.ts): the free capacity
+    // is stored energy, so it bounds the input after losses,
+    // E_raw = min(PV_rem, E_free / η_chg, budget); filling stores E_free exactly.
+    const freeStoredKwh = Math.max(0, (maxSoc - soc) * usableCapacityKwh);
+    const rawToFill = freeStoredKwh / etaChg;
+    const toChargeRaw = Math.min(pvRem, rawToFill, chargeBudgetRaw);
+    const fillsBattery = toChargeRaw > 0 && toChargeRaw === rawToFill;
     let toChargeStored: number;
     if (useHybrid) {
       const afterPvPath = toChargeRaw * etaPvToBatt;
-      toChargeStored = afterPvPath * etaChemChg;
+      toChargeStored = fillsBattery ? freeStoredKwh : afterPvPath * etaChemChg;
     } else {
-      toChargeStored = toChargeRaw * etaChg;
+      toChargeStored = fillsBattery ? freeStoredKwh : toChargeRaw * etaChg;
     }
     chargePathKwh += toChargeRaw;
     storedKwh += toChargeStored;
     chargeLossKwh += toChargeRaw - toChargeStored;
-    soc += toChargeStored / usableCapacityKwh;
+    if (fillsBattery) soc = maxSoc;
+    else soc += toChargeStored / usableCapacityKwh;
     pvRem -= toChargeRaw;
   }
 

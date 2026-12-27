@@ -229,6 +229,7 @@ describe("simulateOperatingYears: storage-first EV per effective capacity", () =
       operatingYears: [1, 15],
       onProgress,
     });
+    const kernelRows = new Map<number, { evSurplusKwh: number; evGridKwh: number }[]>();
     for (const r of result.results) {
       const independent = await runScenarioKernel(scenario, {
         batterySizes: [r.effectiveCapacityKwh],
@@ -245,10 +246,34 @@ describe("simulateOperatingYears: storage-first EV per effective capacity", () =
         expect(w.gridToHouseholdKwh).toBe(k.gridToHouseholdKwh);
         expect(w.gridExportKwh).toBe(k.gridExportKwh);
       });
+      kernelRows.set(
+        r.operatingYear,
+        independent.years.map((y) => ({
+          evSurplusKwh: y.batteries[0].evSurplusKwh ?? Number.NaN,
+          evGridKwh: y.batteries[0].evGridKwh ?? Number.NaN,
+        })),
+      );
     }
-    const t1 = row(result, 8, 1).weatherYears.map((w) => w.evHomeKwh);
-    const t15 = row(result, 8, 15).weatherYears.map((w) => w.evHomeKwh);
-    expect(t1).not.toEqual(t15);
+    // The equality above holds per capacity. It proves a fresh EV allocation
+    // only because the allocation itself depends on the capacity: the aged
+    // battery leaves a different PV residual, so the EV's surplus/grid split
+    // moves, while the vehicle's home charging stays the full demand (equal
+    // up to rounding; until model 1.3.0 the two home sums differed only by
+    // ~1e-12 kWh float noise, which an earlier `not.toEqual` relied on).
+    const y1 = row(result, 8, 1).weatherYears;
+    const y15 = row(result, 8, 15).weatherYears;
+    const k1 = kernelRows.get(1)!;
+    const k15 = kernelRows.get(15)!;
+    y1.forEach((w, i) => {
+      expect(Math.abs(w.evHomeKwh - y15[i].evHomeKwh)).toBeLessThan(1e-9);
+      const dSurplus = k15[i].evSurplusKwh - k1[i].evSurplusKwh;
+      const dGrid = k15[i].evGridKwh - k1[i].evGridKwh;
+      // ~80 kWh per weather year in this fixture; only the size of the shift
+      // is asserted, not its sign (no per-slot monotonicity in capacity).
+      expect(Math.abs(dSurplus)).toBeGreaterThan(10);
+      expect(Math.abs(dSurplus + dGrid)).toBeLessThan(1e-9);
+      expect(y15[i].gridToHouseholdKwh - w.gridToHouseholdKwh).toBeGreaterThan(100);
+    });
   }, 120_000);
 });
 

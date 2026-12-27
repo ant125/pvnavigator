@@ -14,7 +14,8 @@ import { resolveSimulationBuildId } from "./buildId";
 import { callRpc, SpeicherwertStoreError, type SpeicherwertRpcClient } from "./rpc";
 
 /**
- * `/3` = migration 20261226120000 (source policy battery model 1.3.0). The
+ * `/3` = migration 20261226120000 (source policy battery model 1.3.1; the
+ * migration was written for 1.3.0 and corrected to 1.3.1 before release). The
  * probe also reports the model its source policy accepts; it must equal this
  * build's `BATTERY_MODEL_VERSION`, so a future model bump without its
  * migration is detected as well.

@@ -8,7 +8,7 @@ import {
 } from "./battery";
 import { powerLimitCurveForModelVersion } from "./batteryPowerLimit";
 
-// Physical-model 1.3.0: automatic backup-reserve maintenance.
+// Physical-model 1.3.0: automatic backup-reserve maintenance (unchanged in 1.3.1).
 const DT = 0.25;
 const N_YEAR = 35040;
 const ETA_IN = 0.98 * 0.99; // pvToBattery x chemical charge
@@ -20,12 +20,14 @@ const rStep = Math.pow(Math.pow(1 - 0.01, 1 / ((365 * 24) / 12)), DT);
 
 describe("reserve maintenance (battery model 1.3.0)", () => {
   it("exposes the version helpers", () => {
-    expect(BATTERY_MODEL_VERSION).toBe("1.3.0");
+    expect(BATTERY_MODEL_VERSION).toBe("1.3.1");
     expect(RESERVE_MAINTENANCE_MODEL_VERSION).toBe("1.3.0");
     expect(modelVersionHasReserveMaintenance("1.3.0")).toBe(true);
+    expect(modelVersionHasReserveMaintenance("1.3.1")).toBe(true);
     expect(modelVersionHasReserveMaintenance("1.2.0")).toBe(false);
     expect(powerLimitCurveForModelVersion("1.2.0")).toBe("current");
     expect(powerLimitCurveForModelVersion("1.3.0")).toBe("current");
+    expect(powerLimitCurveForModelVersion("1.3.1")).toBe("current");
   });
 
   it("isolated reserve: annual restoration equals N·R·(1−r_step), paid by the grid via η_in", () => {

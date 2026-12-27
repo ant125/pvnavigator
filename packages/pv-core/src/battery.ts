@@ -88,14 +88,23 @@ export const DEFAULT_BATTERY_SPEC: BatterySpec = {
  * (1.2.0 stays the model of every stored report made before). Without a
  * reserve nothing changes: reserve-free runs are numerically identical to
  * 1.2.0. 1.2.0 itself is not reproducible with this code (no switch).
+ *
+ * 1.3.1: corrected normal charging boundary. The free capacity
+ * (maxSoc − SoC)·C is stored energy; it now limits the charging input after
+ * losses, E_raw = min(PV_rem, E_free / η_chg, remaining power budget), so a
+ * battery can be charged exactly to maxSoc. Up to 1.3.0 E_free capped the
+ * input before losses (a full charge stored only E_free · η_chg). Steps in
+ * which the free capacity does not bind are numerically identical to 1.3.0;
+ * reserve-free runs are no longer identical to 1.2.0. 1.3.0 is not
+ * reproducible with this code (no switch).
  */
-export const BATTERY_MODEL_VERSION = "1.3.0" as const;
+export const BATTERY_MODEL_VERSION = "1.3.1" as const;
 
 /**
  * Model versions a stored report may carry: the current one and the earlier
  * ones that stay readable as historical snapshots (never recalculated).
  */
-export type StoredBatteryModelVersion = typeof BATTERY_MODEL_VERSION | "1.2.0";
+export type StoredBatteryModelVersion = typeof BATTERY_MODEL_VERSION | "1.3.0" | "1.2.0";
 
 /** First model version with automatic reserve maintenance. */
 export const RESERVE_MAINTENANCE_MODEL_VERSION = "1.3.0" as const;
@@ -505,22 +514,30 @@ export function calculateBatterySimulation(
 
     let toChargeRaw = 0;
     if (pvRem > 0) {
-      const chargeRoom = (maxSoc - soc) * usableCapacityKwh;
-      toChargeRaw = Math.min(
-        pvRem,
-        Math.max(0, chargeRoom),
-        chargeBudgetRaw
-      );
+      // Model 1.3.1: the free capacity is stored (internal) energy, so it
+      // bounds the charging input after conversion losses:
+      //   E_raw = min(PV_rem, E_free / η_chg, remaining power budget),
+      //   E_stored = E_raw · η_chg.
+      // (≤ 1.3.0 compared E_free with the input before losses, so a full
+      // charge stored only E_free · η_chg and the battery filled
+      // asymptotically.) When E_free / η_chg is the binding term the battery
+      // is filled exactly: stored = E_free, SoC = maxSoc, no clamp, no
+      // rounding residue. Otherwise the arithmetic is unchanged from 1.3.0.
+      const freeStoredKwh = Math.max(0, (maxSoc - soc) * usableCapacityKwh);
+      const rawToFill = freeStoredKwh / etaChg;
+      toChargeRaw = Math.min(pvRem, rawToFill, chargeBudgetRaw);
+      const fillsBattery = toChargeRaw > 0 && toChargeRaw === rawToFill;
       let toChargeStored: number;
       if (useHybrid) {
         const afterPvPath = toChargeRaw * etaPvToBatt;
-        toChargeStored = afterPvPath * etaChemChg;
+        toChargeStored = fillsBattery ? freeStoredKwh : afterPvPath * etaChemChg;
         chargeLossPvToBatteryKwh += toChargeRaw - afterPvPath;
         chargeLossChemicalKwh += afterPvPath - toChargeStored;
       } else {
-        toChargeStored = toChargeRaw * etaChg;
+        toChargeStored = fillsBattery ? freeStoredKwh : toChargeRaw * etaChg;
       }
-      soc += toChargeStored / usableCapacityKwh;
+      if (fillsBattery) soc = maxSoc;
+      else soc += toChargeStored / usableCapacityKwh;
       totalCharged += toChargeRaw;
       sumChargeStoredKwh += toChargeStored;
       chargeLossKwh += toChargeRaw - toChargeStored;

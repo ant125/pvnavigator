@@ -193,8 +193,9 @@ export const RECALCULATION_REQUIRED_MESSAGE =
   "Für diese Berechnung ist eine neue SPEICHERGRENZE-Berechnung nötig, bevor der Speicherwert berechnet werden kann.";
 
 /**
- * Source saved with an older battery model (since 1.3.0: automatic
- * backup-reserve maintenance). Names the cause and the route; the old report
+ * Source saved with an older battery model (current 1.3.1: automatic
+ * backup-reserve maintenance since 1.3.0, corrected charging boundary in
+ * 1.3.1). Names the cause and the route; the old report
  * is never recalculated or overwritten.
  */
 export const RECALCULATION_REQUIRED_BATTERY_MODEL_MESSAGE =

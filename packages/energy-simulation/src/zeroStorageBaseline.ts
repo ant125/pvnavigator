@@ -10,7 +10,7 @@
  * - Other EV modes never differed between the legacy and corrected rule and
  *   carry no marker.
  *
- * `BATTERY_MODEL_VERSION` (1.2.0 at introduction; now 1.3.0) is independent of this marker.
+ * `BATTERY_MODEL_VERSION` (1.2.0 at introduction; now 1.3.1) is independent of this marker.
  */
 import { ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY } from "@pv-core/calculations";
 
