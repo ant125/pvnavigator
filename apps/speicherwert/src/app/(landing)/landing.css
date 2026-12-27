@@ -1,0 +1,53 @@
+/*
+ * Styles of the public landing page (`/`, route group `(landing)`).
+ *
+ * The landing page has its own root layout, so this file is never loaded on
+ * the calculation application and the application's globals.css is never
+ * loaded here. Tailwind is compiled from the landing sources only. Tokens of
+ * the application (canvas, ink, accent, ...) do not exist on this page; the
+ * approved design uses explicit colour values.
+ */
+@import "tailwindcss" source(none);
+@source "../../landing/solar";
+@source "./";
+
+@theme {
+  --font-sans: var(--font-lp-sans), "Manrope", system-ui, sans-serif;
+  --font-mono: var(--font-lp-mono), "DM Mono", ui-monospace, monospace;
+  --color-paper: #faf9f6;
+  --color-ink: #181625;
+}
+
+@keyframes preview-reveal {
+  from { opacity: 0.45; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

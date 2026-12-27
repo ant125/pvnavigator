@@ -80,7 +80,7 @@ merged to `main`.
 | Include files outside the Root Directory in the Build Step | enabled (Vercel default); the app imports workspace packages from `packages/` |
 | Install / Build Command | leave to Vercel auto-detection — no custom workspace command |
 | Output Directory | do not set manually — auto-detected |
-| Static assets | `apps/speicherwert/public` (none yet) |
+| Static assets | none (`apps/speicherwert/public` was removed on 2026-12-27 with the landing redesign: the landing page uses inline SVG and `next/font` only; the middleware matcher is unchanged) |
 | Production Branch | `feat/speicherwert` (for now; switch to `main` after the merge). Since 2026-12-27 both branches point to `7757aec` (before: `24c04b1`, `0bb5174`, `c318b58`, `b149a40`); the setting itself is unchanged |
 | Custom domain | `speicherwert.pvnavigator.de` only (Production) |
 

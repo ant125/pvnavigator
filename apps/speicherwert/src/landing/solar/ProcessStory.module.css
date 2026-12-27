@@ -1,0 +1,48 @@
+.scan, .packet, .channel {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story[data-playing='true'] .scan {
+    animation: scanChart 3s cubic-bezier(.42, 0, .58, 1) 500ms both;
+  }
+  .story[data-playing='true'] .channel {
+    animation: lightChannels 1.5s ease-in-out 3.5s both;
+  }
+  .story[data-playing='true'] .packet {
+    animation: sendValues 1.5s cubic-bezier(.4, 0, .6, 1) 3.5s both;
+  }
+  .story[data-playing='true'] .receiver {
+    animation: receiveValues 900ms ease-out 4.8s both;
+  }
+  .story[data-playing='true'] .results {
+    animation: showResults 1.5s cubic-bezier(.22, .61, .36, 1) 5s both;
+  }
+}
+
+@keyframes scanChart {
+  0% { left: 0; opacity: 0; }
+  12%, 86% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+
+@keyframes sendValues {
+  0% { opacity: 0; transform: translateX(0); }
+  15%, 87% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(112px); }
+}
+
+@keyframes lightChannels {
+  0%, 100% { opacity: 0; }
+  38%, 70% { opacity: .72; }
+}
+
+@keyframes receiveValues {
+  0%, 100% { border-color: #b9b6a8; box-shadow: 0 0 0 0 transparent; }
+  23% { border-color: #517d8a; box-shadow: 0 0 0 3px #517d8a42; }
+}
+
+@keyframes showResults {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}

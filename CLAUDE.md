@@ -73,8 +73,12 @@ npm workspaces monorepo (`apps/*`, `packages/*`), Next.js 16 apps, TypeScript, V
   Shared-session reader, sign-in on the Hub.
   User-visible product name `SPEICHERWERT` (`branding.mdc`). Results page with labelled sample
   data at `/beispiel` (local review only: `next dev` or `SPEICHERWERT_SAMPLE_REPORT=1`, else 404;
-  not linked). `/` is the public product landing page (`src/landing`, no session or saved data in the page content;
-  illustrative example labelled as such). B11 calculation flow: `/berechnung` is the start page (existing calculation or new
+  not linked). `/` is the public product landing page (Solar Intelligence design, `src/landing/solar`, route group
+  `apps/speicherwert/src/app/(landing)`; no saved data in the page content, the real session only in the header account
+  block; demo and process animation read the frozen reference dataset
+  `src/landing/solar/reference/referenceDataset.json` (anonymous reference system, battery model 1.3.1; regenerate only with
+  `research/speicherwert-landing-reference/generate.ts`, `--check` verifies byte-identical reproduction; euro amounts come
+  from `@energy-economics/core` in the browser, no physics there); the hero is typography only (owner decision 2026-12-27, no illustration; the earlier 3D hero was removed, the standalone animation project stays outside the repository); the price section is a disabled preliminary concept). All other pages live in the route group `(app)`. B11 calculation flow: `/berechnung` is the start page (existing calculation or new
   system; source list and check in `src/server/sourceList.ts`, needs migration
   `20261216120000`), `/berechnung/[calculationId]` runs the job via `/api/jobs*`
   (`src/server/`, `src/calculation/`); off unless `SPEICHERWERT_CALCULATION_ENABLED=1` (404 by
@@ -117,8 +121,12 @@ Rules:
 - Account, SPEICHERGRENZE (every page except the start page `/`, incl. `/methodik*`) and
   SPEICHERWERT share one page frame, header and footer layout. Reference:
   `apps/speicher-physik/src/app/(speicher)/components/SpeicherShell.tsx`; change it together with
-  `AccountHeader.tsx`/`AccountFooter.tsx`/`account.css` and `HomeHeader.tsx`/`home.css` (Hub) and `layout.tsx`/`SessionBar.tsx`
+  `AccountHeader.tsx`/`AccountFooter.tsx`/`account.css` and `HomeHeader.tsx`/`home.css` (Hub) and `app/(app)/layout.tsx`/`SessionBar.tsx`
   (Speicherwert). Links to the Methodik from other apps use `getMethodikUrl()` (`@pv-auth/session`).
+  **Exception (owner decision 2026-12-27):** the SPEICHERWERT landing page `/` (route group `(landing)`) has its own
+  root layout, header, footer and styles (`landing.css`, Manrope/DM Mono) and does not use the shared frame. The
+  two root layouts are separate documents, so moving between them is a full page load. Keep landing styles out of
+  `(app)` and application tokens out of the landing page (guarded by `landing/solar/isolation.test.ts`).
 - Stored reports are historical snapshots (`result_schema_version`); reopening never reruns physics.
 - New engineering constants/assumptions require a registry entry in `@pv-methodology/registry`
   before becoming production logic. Never hardcode official source URLs in apps, docs or PDFs.

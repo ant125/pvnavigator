@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The landing page has its own isolated stylesheet (src/app/(landing)/landing.css). */
+@source not "../../landing/solar";
 
 /**
  * SPEICHERWERT design tokens.

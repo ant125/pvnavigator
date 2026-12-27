@@ -193,7 +193,7 @@ header and footer layout. Reference:
 together with the Hub's `src/components/chrome/AccountHeader.tsx`,
 `AccountFooter.tsx` and `src/app/account.css`, the Hub homepage chrome
 (`HomeHeader.tsx`, `HomeFooter.tsx`, `src/app/home.css`) and SPEICHERWERT's
-`src/app/layout.tsx` / `src/components/SessionBar.tsx`. Other Hub pages keep `SiteHeader` /
+`src/app/(app)/layout.tsx` / `src/components/SessionBar.tsx` (the SPEICHERWERT landing page `/` is the documented exception with its own root layout, `src/app/(landing)`). Other Hub pages keep `SiteHeader` /
 `SiteFooter`. Both Hub footers take their links from `chrome/footerLinks.ts`.
 Links to the Methodik from other apps use `getMethodikUrl()` (`@pv-auth/session`).
 

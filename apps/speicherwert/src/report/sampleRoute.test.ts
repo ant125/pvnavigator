@@ -31,7 +31,7 @@ describe("/beispiel page", () => {
       throw new Error("NEXT_NOT_FOUND");
     });
     vi.doMock("next/navigation", () => ({ notFound }));
-    const { default: BeispielPage } = await import("../app/beispiel/page");
+    const { default: BeispielPage } = await import("../app/(app)/beispiel/page");
     expect(() => BeispielPage()).toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalledOnce();
   });
@@ -40,7 +40,7 @@ describe("/beispiel page", () => {
     vi.stubEnv("SPEICHERWERT_SAMPLE_REPORT", "1");
     const notFound = vi.fn();
     vi.doMock("next/navigation", () => ({ notFound }));
-    const { default: BeispielPage } = await import("../app/beispiel/page");
+    const { default: BeispielPage } = await import("../app/(app)/beispiel/page");
     expect(BeispielPage()).toBeTruthy();
     expect(notFound).not.toHaveBeenCalled();
   });
