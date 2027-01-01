@@ -5,6 +5,7 @@ import { ElektroautoLadeprofilArticle } from "../_articles/elektroauto-ladeprofi
 import { HaushaltslastprofilH25Article } from "../_articles/haushaltslastprofil-h25";
 import { PhysikalischesSpeichermodellArticle } from "../_articles/physikalisches-speichermodell";
 import { PvErzeugungArticle } from "../_articles/pv-erzeugung";
+import { TechnischeSpeicherdimensionierungArticle } from "../_articles/technische-speicherdimensionierung";
 import {
   METHODIK_ARTICLES,
   getMethodikArticle,
@@ -57,6 +58,10 @@ export default async function MethodikArticlePage({
 
   if (article.slug === "physikalisches-speichermodell") {
     return <PhysikalischesSpeichermodellArticle article={article} />;
+  }
+
+  if (article.slug === "technische-speicherdimensionierung") {
+    return <TechnischeSpeicherdimensionierungArticle article={article} />;
   }
 
   notFound();

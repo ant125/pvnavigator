@@ -50,7 +50,7 @@ export const REFERENZ_SOURCES: readonly ReferenzSource[] = [
     bibliographic: {
       heading:
         "European Commission, Joint Research Centre: Photovoltaic Geographical Information System (PVGIS). PVGIS 5 User Manual.",
-      lines: ["Abschnitt 9: Hourly solar radiation and PV power."],
+      lines: ["Abschnitt 9: Hourly solar radiation and PV data."],
       usage: "Datengrundlage der modellierten PV-Erzeugung.",
     },
   },

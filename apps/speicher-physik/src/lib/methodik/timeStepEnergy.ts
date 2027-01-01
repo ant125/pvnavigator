@@ -37,17 +37,7 @@ export function timeStepEnergyPowerOptionsKw(): number[] {
   );
 }
 
-/** Display number with German decimal comma (`1,5`, `0,625`). */
-export function formatDeNumber(
-  value: number,
-  minFractionDigits: number,
-  maxFractionDigits = minFractionDigits
-): string {
-  return new Intl.NumberFormat("de-DE", {
-    minimumFractionDigits: minFractionDigits,
-    maximumFractionDigits: maxFractionDigits,
-  }).format(value);
-}
+export { formatDeNumber } from "./formatDe";
 
 /** German decimal comma for KaTeX (`0{,}25`), no grouping, trailing zeros trimmed. */
 export function texNumberDe(value: number, maxFractionDigits = 3): string {

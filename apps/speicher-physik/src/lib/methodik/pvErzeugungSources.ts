@@ -25,7 +25,7 @@ export const PV_ERZEUGUNG_SOURCES: readonly ReferenzSource[] = [
       heading:
         "European Commission, Joint Research Centre (JRC). PVGIS 5 User Manual.",
       lines: [
-        "Relevante Abschnitte: 4.1 – Mounting position; 9 – Hourly radiation and PV power data; 9.3 – Note on PVGIS Data Timestamps.",
+        "Relevante Abschnitte: 4.1 – Mounting position; 9 – Hourly solar radiation and PV data; 9.3 – Note on PVGIS Data Timestamps.",
       ],
       usage:
         "Montageart, stündliche PV-Leistung, Zeitstempel und SARAH-Näherung der Stundenmittelwerte.",

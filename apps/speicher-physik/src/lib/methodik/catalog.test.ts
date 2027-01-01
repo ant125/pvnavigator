@@ -38,12 +38,13 @@ function HeadingSubSection({
 HeadingSubSection.methodikLevel = 3 as const;
 
 describe("methodik catalog", () => {
-  it("publishes the H25, EV, PV-Erzeugung and Speichermodell articles", () => {
+  it("publishes the H25, EV, PV-Erzeugung, Speichermodell and Speicherdimensionierung articles", () => {
     expect(METHODIK_ARTICLES.map((article) => article.slug)).toEqual([
       "haushaltslastprofil-h25",
       "elektroauto-ladeprofil",
       "pv-erzeugung",
       "physikalisches-speichermodell",
+      "technische-speicherdimensionierung",
     ]);
     expect(getMethodikArticle("elektroauto-ladeprofil")?.title).toBe(
       "Elektroauto-Ladeprofil (EV v1)"

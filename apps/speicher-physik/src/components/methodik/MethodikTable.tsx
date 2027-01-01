@@ -11,18 +11,27 @@ export function MethodikTable({
   columns,
   rows,
   rowHeaders = false,
+  fitNarrow = false,
 }: {
   caption?: string;
   columns: readonly MethodikTableColumn[];
   rows: readonly (readonly ReactNode[])[];
   rowHeaders?: boolean;
+  /** Below `sm`, fit the table into the text column instead of scrolling it. */
+  fitNarrow?: boolean;
 }) {
   const isKeyValue = columns.length === 2;
 
   return (
-    <div className="my-6 min-w-0 overflow-x-auto">
+    <div
+      className={`my-6 min-w-0 overflow-x-auto ${
+        fitNarrow ? "max-sm:[--methodik-kv-label-width:50%]" : ""
+      }`}
+    >
       <table
-        className={`w-full min-w-[28rem] border-collapse text-sm ${
+        className={`w-full border-collapse text-sm ${
+          fitNarrow ? "break-words sm:min-w-[28rem]" : "min-w-[28rem]"
+        } ${
           isKeyValue ? "table-fixed" : ""
         }`}
       >

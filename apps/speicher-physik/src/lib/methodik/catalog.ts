@@ -89,6 +89,18 @@ export const METHODIK_ARTICLES: readonly MethodikArticleMeta[] = [
     status: "aktuell",
     groupId: "storage-model",
   },
+  {
+    slug: "technische-speicherdimensionierung",
+    title: "Technische Speicherdimensionierung",
+    navTitle: "Technische Speicherdimensionierung",
+    summary:
+      "Methodische Bestimmung der technischen Speichergrenze und der empfohlenen nutzbaren Anfangskapazität von PV-Batteriespeichern anhand zeitaufgelöster energetischer Simulationen.",
+    version: "1.0",
+    publishedAt: "2027-01-02",
+    updatedAt: "2027-01-02",
+    status: "aktuell",
+    groupId: "storage-model",
+  },
 ] as const;
 
 export const METHODIK_STATUS_LABEL: Record<MethodikStatus, string> = {

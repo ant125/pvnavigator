@@ -68,7 +68,7 @@ export const SPEICHERMODELL_SOURCES: readonly ReferenzSource[] = [
     registryId: referenzEntry(1).registryId,
     bibliographic: {
       heading: referenzEntry(1).bibliographic.heading,
-      lines: ["Abschnitt 9: Hourly solar radiation and PV power."],
+      lines: ["Abschnitt 9: Hourly solar radiation and PV data."],
       classification:
         "Datengrundlage. Die zeitliche Aufbereitung der PVGIS-Zeitreihen auf das 15-Minuten-Raster ist Teil des eigenen Modells.",
       usage:

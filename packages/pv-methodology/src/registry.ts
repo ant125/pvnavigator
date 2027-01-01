@@ -24,7 +24,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     links: {
       relevantPage: {
         url: "https://joint-research-centre.ec.europa.eu/photovoltaic-geographical-information-system-pvgis/using-pvgis-5/pvgis-5-user-manual_en",
-        pageNote: "PVGIS 5 User Manual, Abschnitt 9: Hourly solar radiation and PV power.",
+        pageNote: "PVGIS 5 User Manual, Abschnitt 9: Hourly solar radiation and PV data.",
       },
     },
     addedAt: "2026-08-29",
@@ -763,8 +763,41 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     official: true,
     sourceType: "research",
     version: "2024",
+    links: {
+      // `?inline` opens the PDF in the browser; without it the server sends an attachment and #page has no effect.
+      pdf: "https://www.verbraucherzentrale-rlp.de/media/21690/download?inline",
+      relevantPages: [
+        {
+          id: "s-3-auslastung-speicherkosten",
+          label: "S. 3",
+          url: "https://www.verbraucherzentrale-rlp.de/media/21690/download?inline#page=3",
+          printPage: "3",
+          pdfPage: 3,
+          pageNote:
+            "Tabelle 1: Kosten des gespeicherten Stroms in Abhängigkeit vom spezifischen Speicherpreis und von der jährlichen Auslastung.",
+        },
+        {
+          id: "s-4-auslastung-abb-2",
+          label: "S. 4",
+          url: "https://www.verbraucherzentrale-rlp.de/media/21690/download?inline#page=4",
+          printPage: "4",
+          pdfPage: 4,
+          pageNote:
+            "Orientierungswert von mindestens 250 vollständigen Lade- und Entladevorgängen pro Jahr; Abbildung 2: Auslastung verschiedener Speichergrößen im Beispielhaushalt.",
+        },
+        {
+          id: "s-5-zusatznutzen-abb-3",
+          label: "S. 5",
+          url: "https://www.verbraucherzentrale-rlp.de/media/21690/download?inline#page=5",
+          printPage: "5",
+          pdfPage: 5,
+          pageNote:
+            "Abbildung 3: zusätzlicher Nutzen jeder weiteren Kilowattstunde Speicherkapazität im Beispielhaushalt.",
+        },
+      ],
+    },
     addedAt: "2026-11-22",
-    updatedAt: "2026-11-23",
+    updatedAt: "2027-01-01",
   },
   {
     id: "weniger-2013-dimensionierung-pv-speicher",
