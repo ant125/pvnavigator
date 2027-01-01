@@ -15,6 +15,7 @@ export * from "./scenario/load/heatpump";
 export * from "./scenario/load/resolveHeatPumpLoadComponent";
 export * from "./scenario/load/resolveEvLoadComponent";
 export * from "./zeroStorageBaseline";
+export * from "./evFirstLoadInvariant";
 
 // B6: operating-year simulation (Speicherwert physics input; no economics).
 export * from "./capacityCurve";

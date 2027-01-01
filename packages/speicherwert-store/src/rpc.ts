@@ -38,6 +38,12 @@ export type SpeicherwertServerContext = {
    * absent. Reading and repricing completed jobs never use it.
    */
   simulationBuildId?: string;
+  /**
+   * False when the readiness check found the database without the EV-first
+   * baseline v3 migration: new EV-first jobs are then refused before the
+   * database would call their source invalid. Absent = not checked.
+   */
+  evFirstBaselineReady?: boolean;
 };
 
 /** Minimal shape of a Supabase session client (auth.getUser verifies the JWT with Supabase Auth). */

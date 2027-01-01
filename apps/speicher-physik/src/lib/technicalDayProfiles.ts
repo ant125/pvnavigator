@@ -348,6 +348,7 @@ export async function captureTechnicalYearDetail(params: {
   getLoadForYear: SimulateMultiYearSpeicherGrenzParams["getLoadForYear"];
   getPvForYear: SimulateMultiYearSpeicherGrenzParams["getPvForYear"];
   getEvGridOnlyForYear?: SimulateMultiYearSpeicherGrenzParams["getEvGridOnlyForYear"];
+  getEvFirstWithoutStorageForYear?: SimulateMultiYearSpeicherGrenzParams["getEvFirstWithoutStorageForYear"];
   applyStorageFirstEv?: SimulateMultiYearSpeicherGrenzParams["applyStorageFirstEv"];
   /**
    * The simulation load does not contain the car. Add the EV component
@@ -440,6 +441,7 @@ export async function captureTechnicalYearDetail(params: {
     getLoadForYear: params.getLoadForYear,
     getPvForYear: params.getPvForYear,
     getEvGridOnlyForYear: params.getEvGridOnlyForYear,
+    getEvFirstWithoutStorageForYear: params.getEvFirstWithoutStorageForYear,
     applyStorageFirstEv: params.applyStorageFirstEv,
     latitude: params.latitude,
     longitude: params.longitude,

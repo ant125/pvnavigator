@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PHYSICAL_KERNEL_SCHEMA_VERSION } from "../../../../../../../packages/pv-core";
 import {
   REFERENZ_EINHEITEN_BACKLINKS,
   ReferenzEinheitenSections,
@@ -88,7 +89,7 @@ export default function ReferenzPage() {
                   Physikalisches Berechnungsschema
                 </dt>
                 <dd className="methodik-metric mt-0.5 text-sm font-medium">
-                  1.2.0
+                  {PHYSICAL_KERNEL_SCHEMA_VERSION}
                 </dd>
               </div>
               <div>

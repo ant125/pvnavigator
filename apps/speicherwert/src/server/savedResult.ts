@@ -4,7 +4,9 @@ import type { SpeicherwertEvaluationRef } from "@pv-auth/session";
 import {
   checkSourceProvenance,
   loadStoredPricedJob,
+  repricingRecalculationReason,
   SpeicherwertStoreError,
+  type RecalculationRequiredReason,
   type SpeicherwertRpcClient,
 } from "@speicherwert/store";
 
@@ -27,6 +29,8 @@ export type SavedEvaluation = {
   provenanceValid: boolean;
   /** False when the provenance check failed technically: sizing figures are left out. */
   provenanceChecked: boolean;
+  /** Set when this evaluation may only be viewed: why new prices need a new calculation first. */
+  repricingBlocked: RecalculationRequiredReason | null;
 };
 
 export type SavedEvaluationOutcome =
@@ -117,6 +121,7 @@ export async function loadSavedEvaluation(args: {
         source,
         provenanceValid,
         provenanceChecked,
+        repricingBlocked: repricingRecalculationReason(priced.job),
       },
     };
   } catch (caught) {

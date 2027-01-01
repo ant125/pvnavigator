@@ -17,6 +17,7 @@ import {
   DEFAULT_WEATHER_DATABASE,
   TIME_STEP_HOURS_15,
   type BatterySpec,
+  type EvFirstWithoutStorageYear,
   type PhysicalKernelResult,
 } from "@pv-core/calculations";
 import {
@@ -146,6 +147,47 @@ export function createStorageFirstEvAllocator(
   };
 }
 
+/** EV-first EV component and the part of it that only the grid may serve. */
+export type EvFirstDispatch = {
+  component: LoadComponent;
+  gridOnlyKwh: number[];
+};
+
+/** EV-first series of every weather year for one battery standby power. */
+export type EvFirstPlan = {
+  /** Standby power reserved from PV before the car is offered surplus (W). */
+  auxiliaryPowerW: number;
+  /** Household + heat pump + EV. */
+  loadByYear: Record<number, number[]>;
+  evComponentByYear: Record<number, LoadComponent>;
+  evMetaByYear: Record<number, EvProfileMeta>;
+  evGridOnlyByYear: Record<number, number[]>;
+};
+
+/** Without a battery system there is no standby demand to reserve PV for. */
+const WITHOUT_STORAGE_STANDBY_W = 0;
+
+/** Same reading as the battery simulation (`calculateBatterySimulation`). */
+function standbyPowerW(spec: BatterySpec): number {
+  return spec.auxiliaryPowerW ?? 0;
+}
+
+function auxiliaryKwhPerStep(auxiliaryPowerW: number): number {
+  return (auxiliaryPowerW / 1000) * TIME_STEP_HOURS_15;
+}
+
+function evFirstSeriesForYear(
+  plan: EvFirstPlan,
+  year: number,
+): { loadKwh: number[]; evGridOnlyKwh: number[] } {
+  const loadKwh = plan.loadByYear[year];
+  const evGridOnlyKwh = plan.evGridOnlyByYear[year];
+  if (!loadKwh || !evGridOnlyKwh) {
+    throw new Error(`Missing EV-first plan for year ${year}`);
+  }
+  return { loadKwh, evGridOnlyKwh };
+}
+
 export type PreparedScenario = {
   years: number[];
   latitude: number;
@@ -172,12 +214,24 @@ export type PreparedScenario = {
   getPvForYear: (year: number) => Promise<number[]>;
   /** Grid-only lookup for the kernel; throws when a year is missing. */
   getEvGridOnlyForYear?: (year: number) => number[];
+  /** EV-first: load and grid top-up of the 0 kWh case, for the kernel baseline. */
+  getEvFirstWithoutStorageForYear?: (year: number) => EvFirstWithoutStorageYear;
+  /**
+   * EV-first: EV plan of all years for a battery standby power (memoised).
+   * `loadByYear`, `evComponentByYear`, `evMetaByYear` and `evGridOnlyByYear`
+   * hold the plan of `DEFAULT_BATTERY_SPEC`; `runScenarioKernel` takes the
+   * plan that matches the battery specification it simulates.
+   */
+  evFirstPlan?: (auxiliaryPowerW: number) => EvFirstPlan;
   /** EV-first surplus dispatch for other inflexible loads (robustness). */
   dispatchEvSurplus?: (args: {
     year: number;
     inflexibleLoadKwh: readonly number[];
     pvKwh: readonly number[];
-  }) => { component: LoadComponent; gridOnlyKwh: number[] };
+  }) => EvFirstDispatch & {
+    /** The same demand planned without a battery system (0 kWh case). */
+    withoutStorage: EvFirstDispatch;
+  };
   /** Standardladen / EV-first component per year. */
   getEvForYear?: (year: number) => LoadComponent;
   storageFirstEv: StorageFirstEvAllocator | null;
@@ -330,42 +384,71 @@ export async function prepareScenario(
   }
   await onStage?.("load");
 
-  const evGridOnlyByYear: Record<number, number[]> = {};
   const surplusStrategy = evConfig?.chargingStrategy === "pv-surplus";
   const storageFirst = surplusStrategy && evConfig?.phaseMode != null;
+  const evFirst = surplusStrategy && !storageFirst;
   const storageFirstEv =
     storageFirst && evConfig ? createStorageFirstEvAllocator(evConfig) : null;
-  const auxiliaryKwhPerStep =
-    ((DEFAULT_BATTERY_SPEC.auxiliaryPowerW ?? 0) / 1000) * TIME_STEP_HOURS_15;
-  if (evConfig && surplusStrategy && !storageFirst) {
+  const inflexibleByYear: Record<number, number[]> = { ...loadByYear };
+  const planEvFirst = (auxiliaryPowerW: number): EvFirstPlan => {
+    const plan: EvFirstPlan = {
+      auxiliaryPowerW,
+      loadByYear: {},
+      evComponentByYear: {},
+      evMetaByYear: {},
+      evGridOnlyByYear: {},
+    };
     for (const year of years) {
       const household = householdByYear[year];
-      const inflexible = loadByYear[year];
-      if (!household || !inflexible) {
-        throw new Error(`Missing household profile for year ${year}`);
+      const inflexible = inflexibleByYear[year];
+      const pv = capturedPvByYear[year];
+      if (!household || !inflexible || !pv) {
+        throw new Error(`Missing household or PV profile for year ${year}`);
       }
-      const pv = await capturingGetPvForYear(year);
       const evForYear = resolveEvSurplusLoadForYear({
-        evInput: evConfig,
+        evInput: evConfig!,
         year,
         pvKwh: pv,
         inflexibleLoadKwh: inflexible,
-        auxiliaryKwhPerStep,
+        auxiliaryKwhPerStep: auxiliaryKwhPerStep(auxiliaryPowerW),
       });
-      evComponentByYear[year] = evForYear.component;
-      evMetaByYear[year] = evForYear.meta;
-      evGridOnlyByYear[year] = evForYear.gridOnlyKwh;
+      plan.evComponentByYear[year] = evForYear.component;
+      plan.evMetaByYear[year] = evForYear.meta;
+      plan.evGridOnlyByYear[year] = evForYear.gridOnlyKwh;
       const extras: LoadComponent[] = [];
       if (heatPumpComponent) {
         extras.push(heatPumpComponent);
       }
       extras.push(evForYear.component);
-      loadByYear[year] = mergeHouseholdLoadComponents({
+      plan.loadByYear[year] = mergeHouseholdLoadComponents({
         householdProfile: household,
         householdAnnualKwh: input.annualConsumptionKWh,
         extras,
       });
     }
+    return plan;
+  };
+  const evFirstPlans = new Map<number, EvFirstPlan>();
+  const evFirstPlan = evFirst
+    ? (auxiliaryPowerW: number): EvFirstPlan => {
+        let plan = evFirstPlans.get(auxiliaryPowerW);
+        if (!plan) {
+          plan = planEvFirst(auxiliaryPowerW);
+          evFirstPlans.set(auxiliaryPowerW, plan);
+        }
+        return plan;
+      }
+    : undefined;
+  let evGridOnlyByYear: Record<number, number[]> = {};
+  if (evFirstPlan) {
+    for (const year of years) {
+      await capturingGetPvForYear(year);
+    }
+    const plan = evFirstPlan(standbyPowerW(DEFAULT_BATTERY_SPEC));
+    Object.assign(loadByYear, plan.loadByYear);
+    Object.assign(evComponentByYear, plan.evComponentByYear);
+    Object.assign(evMetaByYear, plan.evMetaByYear);
+    evGridOnlyByYear = plan.evGridOnlyByYear;
   } else if (evConfig && !storageFirst) {
     for (const year of years) {
       const household = householdByYear[year];
@@ -394,23 +477,24 @@ export async function prepareScenario(
     await onStage?.("ev");
   }
 
-  const evFirst = surplusStrategy && !storageFirst;
-  const dispatchEvSurplus = evFirst
-    ? (args: {
-        year: number;
-        inflexibleLoadKwh: readonly number[];
-        pvKwh: readonly number[];
-      }) => {
-        const resolved = resolveEvSurplusLoadForYear({
-          evInput: evConfig!,
-          year: args.year,
-          pvKwh: args.pvKwh,
-          inflexibleLoadKwh: args.inflexibleLoadKwh,
-          auxiliaryKwhPerStep,
-        });
+  const dispatchEvSurplus: PreparedScenario["dispatchEvSurplus"] = evFirst
+    ? (args) => {
+        const planFor = (auxiliaryPowerW: number): EvFirstDispatch => {
+          const resolved = resolveEvSurplusLoadForYear({
+            evInput: evConfig!,
+            year: args.year,
+            pvKwh: args.pvKwh,
+            inflexibleLoadKwh: args.inflexibleLoadKwh,
+            auxiliaryKwhPerStep: auxiliaryKwhPerStep(auxiliaryPowerW),
+          });
+          return {
+            component: resolved.component,
+            gridOnlyKwh: resolved.gridOnlyKwh,
+          };
+        };
         return {
-          component: resolved.component,
-          gridOnlyKwh: resolved.gridOnlyKwh,
+          ...planFor(standbyPowerW(DEFAULT_BATTERY_SPEC)),
+          withoutStorage: planFor(WITHOUT_STORAGE_STANDBY_W),
         };
       }
     : undefined;
@@ -452,6 +536,10 @@ export async function prepareScenario(
           return grid;
         }
       : undefined,
+    getEvFirstWithoutStorageForYear: evFirstPlan
+      ? (year) => evFirstSeriesForYear(evFirstPlan(WITHOUT_STORAGE_STANDBY_W), year)
+      : undefined,
+    evFirstPlan,
     dispatchEvSurplus,
     getEvForYear,
     storageFirstEv,
@@ -474,6 +562,10 @@ export type RunScenarioKernelOptions = {
 /**
  * Main multi-year kernel run on a prepared scenario (15-minute grid).
  * Identical parameters to the former inline SpeicherGrenze call.
+ *
+ * EV-first: battery sizes use the EV plan that reserves the standby power of
+ * the simulated battery specification; the 0 kWh case uses the plan without
+ * any reservation, whatever specification is supplied.
  */
 export async function runScenarioKernel(
   scenario: PreparedScenario,
@@ -481,8 +573,11 @@ export async function runScenarioKernel(
 ): Promise<PhysicalKernelResult> {
   const storageFirstEv = scenario.storageFirstEv;
   const retain = options.retainStorageFirst ?? true;
+  const evFirst = scenario.evFirstPlan?.(
+    standbyPowerW(options.batterySpec ?? DEFAULT_BATTERY_SPEC),
+  );
   return simulateMultiYearSpeicherGrenz({
-    getLoadForYear: (year) => scenario.loadByYear[year],
+    getLoadForYear: (year) => (evFirst ?? scenario).loadByYear[year],
     getPvForYear: scenario.getPvForYear,
     latitude: scenario.latitude,
     longitude: scenario.longitude,
@@ -494,7 +589,10 @@ export async function runScenarioKernel(
     includeHourly: false,
     timeStepHours: TIME_STEP_HOURS_15,
     weatherDatabase: DEFAULT_WEATHER_DATABASE,
-    getEvGridOnlyForYear: scenario.getEvGridOnlyForYear,
+    getEvGridOnlyForYear: evFirst
+      ? (year) => evFirstSeriesForYear(evFirst, year).evGridOnlyKwh
+      : undefined,
+    getEvFirstWithoutStorageForYear: scenario.getEvFirstWithoutStorageForYear,
     applyStorageFirstEv: storageFirstEv
       ? (request) => storageFirstEv.apply(request, retain)
       : undefined,

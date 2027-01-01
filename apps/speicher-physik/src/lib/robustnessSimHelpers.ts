@@ -1,8 +1,12 @@
-import type { PhysicalKernelResult } from "../../../../packages/pv-core";
+import {
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
+  type PhysicalKernelResult,
+} from "../../../../packages/pv-core";
 import {
   deriveDcFullCycleTechnicalSize,
   type ReserveSizingTreatment,
 } from "@/lib/speicherRecommendation";
+import { requireZeroStorageBaselineLoadKwh } from "@/lib/zeroStorageBaseline";
 
 /**
  * Shared helpers for household and Wasser/Wasser robustness runners.
@@ -68,8 +72,15 @@ export function energyKpisAtSize(
     sizeKwh === 0
       ? kernel.storageFirstEv?.averageHomeWithoutStorageKwh
       : kernel.storageFirstEv?.averageHomeKwh[sizeKwh];
+  // EV-first: the 0 kWh case has its own EV plan (baseline v3) and is only
+  // valid with its own load.
+  const baseLoad =
+    sizeKwh === 0 &&
+    kernel.zeroStorageBaselineVersion === ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY
+      ? requireZeroStorageBaselineLoadKwh(kernel.averageLoadWithoutStorageKwhAnnual)
+      : kernel.averageLoadKwhAnnual;
   const load =
-    kernel.averageLoadKwhAnnual +
+    baseLoad +
     (typeof storageHome === "number" ? storageHome : 0);
   const pv = kernel.averagePvYieldKwhAnnual;
   if (!finite(load) || !finite(pv)) return null;

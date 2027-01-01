@@ -21,6 +21,7 @@ import {
   DEFAULT_BATTERY_SPEC,
   modelVersionHasReserveMaintenance,
   resolveHybridBatteryPowerLimitKw,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "@pv-core/calculations";
 import {
   METER_BALANCE_TOLERANCE_KWH,
@@ -150,9 +151,15 @@ export type LedgerExpectation = {
   capacitySampling: string;
   batteryModelVersion: string;
   backupReserveKwh: number;
-  /** EV-first PV-surplus source: the kernel must report the corrected baseline. */
+  /** EV-first PV-surplus source: the ledger must carry the baseline rule of its job. */
   evFirst: boolean;
   zeroStorageBaselineVersion: string;
+  /**
+   * EV-first with baseline v3: largest load difference the EV energy balance
+   * allows between the 0 kWh case and the battery rows
+   * (`evFirstLoadDifferenceLimitKwh`). Null for every other ledger.
+   */
+  evFirstLoadDifferenceLimitKwh: number | null;
 };
 
 export type LedgerValidationReport = {
@@ -225,6 +232,32 @@ export function validateLedger(
     fail("Baseline mean differs");
   }
 
+  // Baseline v3 (EV-first) has its own EV plan, so its load may differ from the
+  // battery rows, but only within the EV energy balance. Those rows still
+  // share one load per weather year. Every other
+  // ledger, including stored EV-first ledgers with v2, has the baseline load.
+  const ownBaselineLoad =
+    ledger.zeroStorageBaselineVersion === ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY;
+  const batteryLoadKwh = baseline.map((base, w) =>
+    ownBaselineLoad ? ledger.results[0]?.weatherYears[w]?.loadKwh : base.loadKwh,
+  );
+  if (ownBaselineLoad) {
+    const limit = expected.evFirstLoadDifferenceLimitKwh;
+    if (limit === null || !Number.isFinite(limit)) fail("EV-first ledger without its load balance limit");
+    baseline.forEach((base, w) => {
+      const year = base.weatherYear;
+      if (!(base.loadKwh > 0)) fail(`Baseline load must be above 0 kWh (${year})`);
+      if (base.pvKwh < 0 || base.selfConsumptionKwh < 0) fail(`Baseline negative energy (${year})`);
+      // EV-first loads contain the car; separate EV energy would count it twice.
+      if (base.evHomeKwh !== 0) fail(`Separate EV energy on an EV-first baseline (${year})`);
+      // Same household, heat pump and trips: only home charging may differ.
+      const difference = Math.abs(base.loadKwh - finite(batteryLoadKwh[w], `battery load ${year}`));
+      if (difference > limit) {
+        fail(`Baseline and battery load differ by ${difference} kWh, EV balance allows ${limit} kWh (${year})`);
+      }
+    });
+  }
+
   const caps = expected.nominalCapacitiesKwh;
   if (ledger.results.length !== expected.operatingYears.length * caps.length) {
     fail(`Ledger has ${ledger.results.length} rows, expected ${expected.operatingYears.length * caps.length}`);
@@ -255,7 +288,8 @@ export function validateLedger(
       const base = baseline[w];
       if (row.weatherYear !== base.weatherYear) fail(`Weather-year order ${label}`);
       if (!Object.is(row.usableCapacityKwh, result.effectiveCapacityKwh)) fail(`Row capacity ${label}`);
-      if (!Object.is(row.pvKwh, base.pvKwh) || !Object.is(row.loadKwh, base.loadKwh)) {
+      finite(row.loadKwh, `load ${label} ${row.weatherYear}`);
+      if (!Object.is(row.pvKwh, base.pvKwh) || !Object.is(row.loadKwh, batteryLoadKwh[w])) {
         fail(`PV or load differs from the baseline (${label}, ${row.weatherYear})`);
       }
       const values = [

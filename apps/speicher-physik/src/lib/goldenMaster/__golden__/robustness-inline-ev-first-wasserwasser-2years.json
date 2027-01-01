@@ -4,17 +4,19 @@
  "snapshot": {
   "evFirstBaseline": [
    {
-    "correctedKwh": 3639.771978183617,
-    "deltaKwh": 0.022499999999581632,
+    "correctedKwh": 3649.706877323768,
     "gridOnlyKwh": 1533.9989863877076,
+    "gridOnlyWithoutStorageKwh": 1524.064087247555,
     "legacyKwh": 3639.794478183617,
+    "v2Kwh": 3639.771978183617,
     "year": 2010
    },
    {
-    "correctedKwh": 3579.3383650519654,
-    "deltaKwh": 0,
+    "correctedKwh": 3587.7361224013534,
     "gridOnlyKwh": 1564.459637141894,
+    "gridOnlyWithoutStorageKwh": 1556.0618797924953,
     "legacyKwh": 3579.3383650519654,
+    "v2Kwh": 3579.3383650519654,
     "year": 2019
    }
   ],
@@ -124,15 +126,17 @@
     {
      "batteriesSha256": "22e42546a58f56a0f86a9e131781eb792075deb2f0e3c7f6259227a2fdcd35ce",
      "loadKwh": 10699.999999999936,
+     "loadWithoutStorageKwh": 10699.99999999997,
      "pvYieldKwh": 7446.572059999984,
-     "selfConsumptionWithoutStorageKwh": 3639.771978183617,
+     "selfConsumptionWithoutStorageKwh": 3649.706877323768,
      "year": 2010
     },
     {
      "batteriesSha256": "47103237b145d0ea4c9d7f974953d23e072bc5056b5a3e880a13322954ffdbf4",
      "loadKwh": 10700.00000000004,
+     "loadWithoutStorageKwh": 10700.000000000075,
      "pvYieldKwh": 7439.831360000075,
-     "selfConsumptionWithoutStorageKwh": 3579.3383650519654,
+     "selfConsumptionWithoutStorageKwh": 3587.7361224013534,
      "year": 2019
     }
    ]
@@ -4203,6 +4207,7 @@
      "30": 0
     },
     "averageLoadKwhAnnual": 10699.999999999989,
+    "averageLoadWithoutStorageKwhAnnual": 10700.000000000022,
     "averagePvToReserveKwh": {
      "3": 0,
      "4": 0,
@@ -4324,7 +4329,7 @@
      "29": 0,
      "30": 0
     },
-    "averageSelfConsumptionWithoutStorageKwh": 3609.5551716177915,
+    "averageSelfConsumptionWithoutStorageKwh": 3618.7214998625604,
     "averageSelfDischargeLossKwh": {
      "3": 0.10298799592574182,
      "4": 0.14003568069958966,
@@ -4482,7 +4487,7 @@
     "energy": {
      "year": {
       "pvYieldKwhAnnual": 7443.201710000029,
-      "selfConsumptionWithoutStorage": 3609.5551716177915
+      "selfConsumptionWithoutStorage": 3618.7214998625604
      }
     }
    },
@@ -4899,7 +4904,7 @@
     "weatherDatabase": "PVGIS-SARAH2",
     "weatherYear": 2010
    },
-   "zeroStorageBaselineVersion": "zero-storage-baseline/v2"
+   "zeroStorageBaselineVersion": "zero-storage-baseline/v3"
   },
   "pvgisRequests": [
    "https://re.jrc.ec.europa.eu/api/v5_2/seriescalc?lat=48.14&lon=11.58&peakpower=10&angle=30&aspect=0&loss=14&outputformat=json&hourly=1&startyear=2010&endyear=2019&pvcalculation=1&pvtechchoice=crystSi&raddatabase=PVGIS-SARAH2"

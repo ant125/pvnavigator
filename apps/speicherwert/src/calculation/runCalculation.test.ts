@@ -128,6 +128,15 @@ describe("runCalculation", () => {
     expect(calls.map((c) => c.path)).toEqual([`/api/jobs/${JOB}/pricing`]);
   });
 
+  it("reports that a completed job may not be priced again", async () => {
+    const { outcome, calls } = await run({
+      start: [], block: [],
+      pricing: [{ body: { status: "recalculation-required", reason: "legacy-ev-first-baseline", message: "Neu rechnen." } }],
+    }, JOB);
+    expect(outcome).toEqual({ kind: "recalculation-required", message: "Neu rechnen." });
+    expect(calls).toHaveLength(1);
+  });
+
   it("stops with restart-required and with recalculation-required", async () => {
     const restart = await run({
       start: [{ body: { status: "started", reusedCompleted: false, progress: progress(range(1, 5)) } }],

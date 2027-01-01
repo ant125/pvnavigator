@@ -105,15 +105,16 @@ C_eff(C, t) = C · s_t
 |---|---|---|---|
 | no EV, Standardladen | `Σ_i min(pv_i, load_i)` | `Σ load − SC0` | `Σ pv − SC0` |
 | storage-first PV-surplus (`phaseMode` set) | `Σ_i min(pv_i, load_i) + Σ evSurplusWithoutStorage` | `Σ load + evHomeWithoutStorage − SC0` | `Σ pv − SC0` |
-| **EV-first PV-surplus** (`pv-surplus`, no `phaseMode`) | **`Σ_i min(pv_i, load_i − evGridOnly_i)`** | `Σ load − SC0` (contains all of `Σ evGridOnly`) | `Σ pv − SC0` |
+| **EV-first PV-surplus** (`pv-surplus`, no `phaseMode`) | **`Σ_i min(pv_i, load0_i − evGridOnly0_i)`** | `Σ load0 − SC0` (contains all of `Σ evGridOnly0`) | `Σ pv − SC0` |
 
 In the storage-first row, SC0 includes the EV's PV surplus without storage, as the kernel computes it (`selfConsumptionWithoutStorageKwh`). `evHomeWithoutStorage` is that surplus plus the EV's grid charging, so `Imp_0` contains exactly the EV grid charging. (The B5 version of this row omitted the surplus term; corrected in B6.)
 
-The EV-first row is the corrected rule from B2 (`packages/pv-core/src/physicalKernel.ts`, `selfConsumptionExcludingGridOnly`). It applies per 15-minute step. It counts grid-only EV charging entirely as grid import, which matches the battery runs. Registry: `zero-storage-baseline-v2`.
+The EV-first row is the corrected rule from B2 (`packages/pv-core/src/physicalKernel.ts`, `selfConsumptionExcludingGridOnly`). It applies per 15-minute step. It counts grid-only EV charging entirely as grid import, which matches the battery runs. `load0` and `evGridOnly0` come from the EV plan without a battery system: 0 W auxiliary demand, no PV reserved for it (v3, 2027-01). The battery rows use the plan that reserves the auxiliary power of their specification (15 W). `load0` can therefore differ slightly from the battery rows' `load`. Registry: `zero-storage-baseline-v3` (formerly `-v2`, which used the battery runs' plan).
 
 **Version marker:**
-- pv-core constant `ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY = "zero-storage-baseline/v2"`.
-- It is set on `PhysicalKernelResult.zeroStorageBaselineVersion` only when `getEvGridOnlyForYear` was supplied, i.e. only for EV-first.
+- pv-core constants `ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY = "zero-storage-baseline/v3"` (current) and `ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY = "zero-storage-baseline/v2"` (former).
+- The marker is set on `PhysicalKernelResult.zeroStorageBaselineVersion` only for EV-first: v3 when `getEvFirstWithoutStorageForYear` was supplied (every production run), v2 when only `getEvGridOnlyForYear` was.
+- Jobs record v3 for EV-first sources. All other jobs keep the recorded value v2: their baseline is unchanged, and so are their input digest and the reuse of completed evaluations.
 - SpeicherGrenze writes it as `result_snapshot.zero_storage_baseline_version`. Other EV modes carry no marker.
 - `BATTERY_MODEL_VERSION` (1.2.0 when this rule was introduced; now 1.3.1) cannot tell the two baseline rules apart.
 
@@ -121,8 +122,8 @@ The EV-first row is the corrected rule from B2 (`packages/pv-core/src/physicalKe
 
 1. **EV-first** ⇔ `input.ev.enabled === true`, `chargingStrategy === "pv-surplus"` and `phaseMode` absent. This must agree with `result_snapshot.ev`: enabled, no `phaseMode`. A contradiction throws.
 2. **Not EV-first:** reusable for baseline purposes. A marker on such a row throws.
-3. **EV-first with `zero-storage-baseline/v2`:** reusable.
-4. **EV-first without a marker:** legacy rule `Σ min(pv, load)`. The result is `recalculation-required`, so Speicherwert must ask for a new SpeicherGrenze run.
+3. **EV-first with `zero-storage-baseline/v3`:** reusable. The snapshot must carry `speicherGrenz.averageLoadWithoutStorageKwhAnnual` as a finite number above 0 (`requireZeroStorageBaselineLoadKwh`); otherwise the source is invalid and throws. The load of the battery runs is never used in its place.
+4. **EV-first with v2 or without a marker:** older baseline rule (v2: EV plan with 15 W reserved; no marker: `Σ min(pv, load)`). The result is `recalculation-required`, so Speicherwert must ask for a new SpeicherGrenze run.
    - `created_at` is not a substitute for the marker.
    - The reason is consistency: the source report's "ohne Speicher" figures would contradict Speicherwert's baseline. Magnitude is not the reason.
 5. **Unknown marker value:** throws (`ZeroStorageBaselineError`). The historical report parser marks such a row as `incompatible`.
@@ -189,7 +190,7 @@ K_10(C) = Σ_{t=1..10} B_t(C)        K_15(C) = Σ_{t=1..15} B_t(C)
 - `s_1`, `s_10` and `s_15` equal 0.99, 0.81 and 0.71;
 - storage-first EV is re-simulated per `C_eff`;
 - `ΔE ≥ 0`;
-- the EV-first baseline uses `zero-storage-baseline/v2`;
+- the EV-first baseline uses `zero-storage-baseline/v3`;
 - the baseline is built once and shared by all t.
 
 **B8 (energy-economics):**
@@ -313,7 +314,7 @@ Migration `supabase/migrations/20261213120000_speicherwert_jobs.sql` (applied to
 **Trust boundary.** Browser credentials (user JWT or anon key) cannot execute any write: PostgREST returns `permission denied`. Writes happen only on a trusted server path: the server verifies the session with Supabase Auth (`auth.getUser()`), then calls the write RPC with a service-role client and that verified user id (`createSpeicherwertServerContext` / `callWrite` in `@speicherwert/store`; the user id cannot be overridden by call arguments). Reads stay on the user's session client and remain owner-scoped. The service-role key is a server-only secret; it is **not** configured for any deployed app yet (B10).
 
 **Rules enforced in the database:**
-- **Source compatibility** (policy `speicherwert-source-reuse/v1`, same order of checks as `assessSourceReuseV1`): product `speicher_grenze`; `result_schema_version` = `speicher-grenze-result/v3`; `battery_model_version` = the current model version (`1.3.1`; sources saved with `1.2.0`, or with the unreleased `1.3.0` in local test data, are not reusable since migration `20261226120000`); EV-first PV-surplus requires the `zero-storage-baseline/v2` marker; unknown marker, marker on another mode, EV metadata contradicting the input, or missing versions → `PVN_SPEICHERWERT_SOURCE_INVALID`; legacy EV-first → `…_SOURCE_LEGACY_BASELINE`. A TS test checks TS/DB agreement on ten source rows.
+- **Source compatibility** (policy `speicherwert-source-reuse/v1`, same order of checks as `assessSourceReuseV1`): product `speicher_grenze`; `result_schema_version` = `speicher-grenze-result/v3`; `battery_model_version` = the current model version (`1.3.1`; sources saved with `1.2.0`, or with the unreleased `1.3.0` in local test data, are not reusable since migration `20261226120000`); EV-first PV-surplus requires the `zero-storage-baseline/v3` marker since migration `20270101120000` (prepared, not applied to production; before it: v2); unknown marker, marker on another mode, EV metadata contradicting the input, or missing versions → `PVN_SPEICHERWERT_SOURCE_INVALID`; EV-first with v2 or no marker → `…_SOURCE_LEGACY_BASELINE`. A v3 source without a finite load above 0 kWh for the case without storage is `…_SOURCE_INVALID`. A TS test checks TS/DB agreement on every row of its source fixture.
 - **Source pinning:** the job input must contain the source `input` and pipeline token exactly as stored (`…_SOURCE_CHANGED` otherwise); the copy is frozen in the job, so later edits of the source row do not change the job.
 - **PV (v1):** the source calculation must have its PV profile stored (`private.calculation_pv_weather`, `speicher-grenze-pv-weather/v1`); otherwise `…_SOURCE_PV_MISSING` (checked after the source gate and the job-input checks). The job input must name `source-calculation` with exactly that SHA-256 (`…_PV_SOURCE` otherwise); it is pinned at create. There is no job-side PVGIS fetch and no caller-supplied location: the scenario coordinates are taken from the stored PV document (`locationProvenance = "source-pv-weather"`). Years carry the pinned PV SHA-256; a year with another PV or header digest is refused.
 - **Idempotency and concurrency:** every write locks the job row (`FOR UPDATE`). Same content (content SHA-256) again → `unchanged`; different content for an occupied slot → `PVN_SPEICHERWERT_CONFLICT`. Create is idempotent on the job-input digest.
@@ -330,9 +331,10 @@ Migration `supabase/migrations/20261213120000_speicherwert_jobs.sql` (applied to
 - Build id: `resolveSimulationBuildId` — on Vercel `vercel:<VERCEL_DEPLOYMENT_ID>:node-<version>-<arch>` (each deployment is its own build, also for the same commit); elsewhere `local:<SPEICHERWERT_SIMULATION_BUILD_ID>:node-<version>-<arch>`; missing → explicit error, no fallback. The context may also carry it explicitly (`simulationBuildId`). Reading and repricing never need it.
 - Cross-build comparison: `compareAcrossBuilds` checks structure exactly (keys, array lengths, types, non-numeric values, and axis/input numbers: years, nominal/effective/usable capacity, reserve, SoH, power limit, prices per kWh, growth rates) and, separately, computed `…Kwh` / `…Eur` values with absolute tolerances `CROSS_BUILD_TOLERANCE` = 1e-6 kWh / 1e-6 EUR. Within one build, persisted retries stay exact (content SHA-256, insert-once).
 - Readiness: `checkSpeicherwertReadiness({ serviceClient, env })` (`src/readiness.ts`) → `{ ready, problems, buildIdSource, simulationBuildId }`. Problems: `build-id-unavailable`, `service-role-key-missing` (presence only, the key is never read out), `database-schema-missing` / `database-schema-outdated` (probe `speicherwert_server_readiness()`, `service_role` only, expects `speicherwert-server/3` and `sourceBatteryModelVersion` = the build's `BATTERY_MODEL_VERSION` (1.3.1) = migrations `20261213120000`, `20261214120000`, `20261215120000`, `20261215130000`, `20261226120000`; `/2` is the schema before the battery model 1.3.0 migration), `service-role-rejected` (the client is not service role), `database-unreachable`. The calculation flow must not be enabled unless `ready` is true and, on Vercel, `buildIdSource` is `vercel` (rollout gate, item 6).
-- `loadCompletedLedger` (owner read) / `priceCompletedJob` (economics only; the pricing is computed on the server and written through the trusted writer).
+- `loadCompletedLedger` (owner read) / `priceCompletedJob` (economics only; the pricing is computed on the server and written through the trusted writer). A completed EV-first job with an older baseline rule is refused with `PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE` (`repricingRecalculationReason`; `store_speicherwert_pricing` applies the same rule since migration `20270101120000`). Its stored evaluations remain readable, and the page offers a new SPEICHERGRENZE calculation instead of the price form.
+- Readiness names a missing migration `20270101120000` in `limitations` (`ev-first-baseline-migration-missing`); `ready` is not affected. `createSpeicherwertJob` then refuses only EV-first sources (`EV_FIRST_UNAVAILABLE`, HTTP 503).
 
-**Ledger validation** (`validateLedger`, no physics): parameters against the job input, coverage and order, baseline import/export arithmetic, per-row meter balance (≤ 1e-6 kWh), import split, `ΔI`/`ΔE` against the baseline, SoH from the curve, effective capacity, power class, reserve flag, and all means — bit-exact with the simulator's arithmetic.
+**Ledger validation** (`validateLedger`, no physics): parameters against the job input, coverage and order, baseline import/export arithmetic, per-row meter balance (≤ 1e-6 kWh), import split, `ΔI`/`ΔE` against the baseline, SoH from the curve, effective capacity, power class, reserve flag, and all means — bit-exact with the simulator's arithmetic. For baseline v3 (EV-first) the case without storage has its own load; it must be above 0, contain no separate EV energy, and may differ from the load of the battery rows only as far as the EV energy balance allows. Household, heat pump and trips are the same, and the car's battery ends each year where it started, so home plus workplace charging equals the driving demand `D` in both cases. Hence `|load0 − load| ≤ min(W, D)` with the declared workplace energy `W`, plus the EV solver's closure tolerance (`evFirstLoadDifferenceLimitKwh`, `packages/energy-simulation/src/evFirstLoadInvariant.ts`). Without workplace charging the annual loads are equal.
 
 **Payload format:** gzip of canonical JSON in insertion order; finite Float64 kept bit-exact, `-0` as `{"$f64":"-0"}`, NaN/∞ refused. The content SHA-256 (uncompressed text) is the identity for idempotency; the gzip SHA-256 is recomputed by the database.
 
@@ -537,7 +539,7 @@ Decided in B6 and removed from this list:
 | `speicherwert-shared-scenario-engine-v1` | battery_simulation | §2 |
 | `pv-system-loss-14-without-extra-degradation-v1` | battery_simulation | §3 (with `pvgis-data-sources-calculation-methods`) |
 | `usable-capacity-linear-100-80-70-v1` | battery_simulation | §4 (with `htw-berlin-stromspeicher-inspektion-2026`, `figgener-2024-nature-energy-home-storage`) |
-| `zero-storage-baseline-v2` | battery_simulation | §6 |
+| `zero-storage-baseline-v3` (EV-first; formerly `-v2`) | battery_simulation | §6 |
 | `speicherwert-backup-reserve-fixed-kwh-v1` | battery_simulation | §8a reserve boundary |
 | `speicherwert-weather-years-equal-weight-v1` | battery_simulation | §7 annual deltas, §8a output |
 | `price-growth-nominal-2pct-default-v1` | economics | §5 |

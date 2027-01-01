@@ -1,4 +1,5 @@
 import { modelVersionHasReserveMaintenance } from "../../../../packages/pv-core";
+import { requireZeroStorageBaselineLoadKwh } from "./zeroStorageBaseline";
 import type { SpeicherGrenzPayload } from "./calculateSpeicherResult";
 import {
   buildSpeicherChartData,
@@ -366,14 +367,24 @@ export function deriveSpeicherBusinessMetrics(
     typeof modeledLoadAnnual === "number" && Number.isFinite(modeledLoadAnnual)
       ? modeledLoadAnnual
       : formTotalConsumption;
+  const loadWithStorage =
+    inflexibleLoad > 0 ? inflexibleLoad : formTotalConsumption;
+  // EV-first (baseline v3): the case without storage has its own EV plan and
+  // therefore its own load. Older reports have one load for both cases. A
+  // present but invalid load throws; it never falls back to the other load.
+  const storedLoadWithoutStorage = speicherGrenz?.averageLoadWithoutStorageKwhAnnual;
+  const loadWithoutStorage =
+    storedLoadWithoutStorage !== undefined
+      ? requireZeroStorageBaselineLoadKwh(storedLoadWithoutStorage)
+      : loadWithStorage;
   const autarkieDenominatorOhneKwh = storageFirst
     ? inflexibleLoad + homeWithoutStorage
-    : inflexibleLoad > 0
-      ? inflexibleLoad
-      : formTotalConsumption;
+    : loadWithoutStorage;
   const autarkieDenominatorMitKwh = storageFirst
     ? inflexibleLoad + homeWithStorage
-    : autarkieDenominatorOhneKwh;
+    : physicalKpiLookupSize === 0
+      ? loadWithoutStorage
+      : loadWithStorage;
   const autarkieDenominatorKwh = autarkieDenominatorMitKwh;
 
   /** Form-entered house (+ HP) total, plus explicit EV home-charging mean. */

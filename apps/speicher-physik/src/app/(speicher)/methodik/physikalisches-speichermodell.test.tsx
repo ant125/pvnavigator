@@ -79,7 +79,7 @@ describe("Methodik article: Physikalisches Speichermodell", () => {
     );
     for (const [label, value] of [
       ["Batteriemodell", "1.3.1"],
-      ["Physikalisches Berechnungsschema", "1.2.0"],
+      ["Physikalisches Berechnungsschema", "1.3.0"],
       ["Simulationsauflösung", "15 Minuten"],
       ["Historische Wetterjahre", "2006–2020"],
       ["Zeitschritte je Modelljahr", "35.040"],

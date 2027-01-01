@@ -30,9 +30,22 @@ export type ReadinessProblem =
   | "service-role-rejected"
   | "database-unreachable";
 
+/**
+ * Missing capability that affects only some calculations. It never makes the
+ * server "not ready"; jobs that need the capability are refused instead.
+ * - `ev-first-baseline-migration-missing`: the database does not list
+ *   migration 20270101120000, so it would refuse every new EV-first source.
+ */
+export type ReadinessLimitation = "ev-first-baseline-migration-missing";
+
+/** Migration that lets the database accept `zero-storage-baseline/v3`. */
+export const EV_FIRST_BASELINE_V3_MIGRATION = "20270101120000" as const;
+
 export type SpeicherwertReadiness = {
   ready: boolean;
   problems: ReadinessProblem[];
+  /** Known only when the database answered with the expected schema; otherwise empty. */
+  limitations: ReadinessLimitation[];
   /** `vercel` or `local`; null when the build id is unavailable. */
   buildIdSource: "vercel" | "local" | null;
   simulationBuildId: string | null;
@@ -45,6 +58,7 @@ export async function checkSpeicherwertReadiness(args: {
 }): Promise<SpeicherwertReadiness> {
   const env = args.env ?? process.env;
   const problems: ReadinessProblem[] = [];
+  const limitations: ReadinessLimitation[] = [];
   let simulationBuildId: string | null = null;
   try {
     simulationBuildId = resolveSimulationBuildId(env);
@@ -56,13 +70,18 @@ export async function checkSpeicherwertReadiness(args: {
   }
   try {
     const probe = (await callRpc(args.serviceClient, "speicherwert_server_readiness", {})) as
-      | { schema?: unknown; sourceBatteryModelVersion?: unknown }
+      | { schema?: unknown; sourceBatteryModelVersion?: unknown; migrations?: unknown }
       | null;
     if (
       probe?.schema !== SPEICHERWERT_SERVER_SCHEMA ||
       probe.sourceBatteryModelVersion !== BATTERY_MODEL_VERSION
     ) {
       problems.push("database-schema-outdated");
+    } else if (
+      !Array.isArray(probe.migrations) ||
+      !probe.migrations.includes(EV_FIRST_BASELINE_V3_MIGRATION)
+    ) {
+      limitations.push("ev-first-baseline-migration-missing");
     }
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : "";
@@ -79,6 +98,7 @@ export async function checkSpeicherwertReadiness(args: {
   return {
     ready: problems.length === 0,
     problems,
+    limitations,
     buildIdSource: simulationBuildId ? (simulationBuildId.startsWith("vercel:") ? "vercel" : "local") : null,
     simulationBuildId,
   };

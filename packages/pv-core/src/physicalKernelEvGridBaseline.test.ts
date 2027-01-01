@@ -6,6 +6,7 @@ import {
   calculateBatterySimulation,
   calculateEigenverbrauch,
   ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "./index";
 import { runPhysicalKernel } from "./physicalKernel";
 
@@ -195,6 +196,89 @@ describe("0 kWh baseline with EV-first grid-only top-up", () => {
     expect("zeroStorageBaselineVersion" in plain).toBe(false);
     expect(corrected.batteryModelVersion).toBe("1.3.1");
     expect(plain.batteryModelVersion).toBe("1.3.1");
+  });
+
+  describe("own EV plan of the case without storage (v3)", () => {
+    // Without a standby reservation the car takes 0.25 kWh more PV and
+    // 0.25 kWh less grid energy in each daylight grid slot, and it needs
+    // 0.125 kWh less from the grid in one night slot per day.
+    const load0 = load.slice();
+    const gridOnly0 = gridOnly.slice();
+    for (let i = 0; i < STEPS; i++) {
+      const slot = i % 96;
+      if (slot >= 56 && slot < 60) gridOnly0[i] -= 0.25;
+      if (slot === 91) {
+        gridOnly0[i] -= 0.125;
+        load0[i] -= 0.125;
+      }
+    }
+    const runV3 = () =>
+      runPhysicalKernel({
+        years: YEARS,
+        batterySizes: [3, 10, 30],
+        getLoadForYear: () => load,
+        getPvForYear: () => pv,
+        getEvGridOnlyForYear: () => gridOnly,
+        getEvFirstWithoutStorageForYear: () => ({ loadKwh: load0, evGridOnlyKwh: gridOnly0 }),
+        timeStepHours: TIME_STEP_HOURS_15,
+      });
+
+    it("takes self-consumption and load of the 0 kWh case from that plan", () => {
+      const v2 = run(true);
+      const v3 = runV3();
+      expect(v3.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v3");
+      expect(ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY).toBe("zero-storage-baseline/v3");
+      for (const [i, year] of v3.years.entries()) {
+        const before = v2.years[i];
+        expect(year.selfConsumptionWithoutStorageKwh).toBe(
+          before.selfConsumptionWithoutStorageKwh + DAYS * 4 * 0.25
+        );
+        expect(year.loadWithoutStorageKwh).toBe(loadSum - DAYS * 0.125);
+        expect(year.loadKwh).toBe(loadSum);
+        // All grid-only EV energy of that plan is baseline grid import.
+        expect(
+          year.loadWithoutStorageKwh! - year.selfConsumptionWithoutStorageKwh
+        ).toBeGreaterThanOrEqual(sum(gridOnly0));
+      }
+      expect(v3.averageLoadWithoutStorageKwhAnnual).toBe(loadSum - DAYS * 0.125);
+    });
+
+    it("does not change any battery row", () => {
+      const v2 = run(true);
+      const v3 = runV3();
+      expect(v3.years.map((y) => y.batteries)).toStrictEqual(v2.years.map((y) => y.batteries));
+      expect(v3.batteryModelVersion).toBe(v2.batteryModelVersion);
+    });
+
+    it("adds no field to runs without that plan", () => {
+      for (const kernel of [run(true), run(false)]) {
+        expect("averageLoadWithoutStorageKwhAnnual" in kernel).toBe(false);
+        for (const year of kernel.years) expect("loadWithoutStorageKwh" in year).toBe(false);
+      }
+    });
+
+    it("rejects the plan without an EV-first battery plan and with a wrong length", () => {
+      const base = {
+        years: [2019],
+        batterySizes: [10],
+        getLoadForYear: () => load,
+        getPvForYear: () => pv,
+        timeStepHours: TIME_STEP_HOURS_15,
+      };
+      expect(() =>
+        runPhysicalKernel({
+          ...base,
+          getEvFirstWithoutStorageForYear: () => ({ loadKwh: load0, evGridOnlyKwh: gridOnly0 }),
+        })
+      ).toThrow(/needs getEvGridOnlyForYear/);
+      expect(() =>
+        runPhysicalKernel({
+          ...base,
+          getEvGridOnlyForYear: () => gridOnly,
+          getEvFirstWithoutStorageForYear: () => ({ loadKwh: load0.slice(1), evGridOnlyKwh: gridOnly0 }),
+        })
+      ).toThrow(/load without storage year 2019/);
+    });
   });
 
   it("rejects a grid-only series that does not fit the load", () => {

@@ -1,6 +1,9 @@
 import "server-only";
 
-import type { ZeroStorageBaselineVersion } from "./zeroStorageBaseline";
+import {
+  requireZeroStorageBaselineLoadKwh,
+  type ZeroStorageBaselineVersion,
+} from "./zeroStorageBaseline";
 import { STEPS_PER_NON_LEAP_YEAR_15 } from "../../../../packages/pv-core";
 import {
   DEFAULT_MULTI_YEAR_YEARS,
@@ -124,6 +127,13 @@ export type SpeicherGrenzPayload = {
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
+  /**
+   * Load of the case without storage. Present only for EV-first
+   * PV-Überschussladen (baseline v3), where the car is planned without a
+   * battery system. Pair `averageSelfConsumptionWithoutStorageKwh` with this
+   * load when present, otherwise with `averageLoadKwhAnnual`.
+   */
+  averageLoadWithoutStorageKwhAnnual?: number;
   /**
    * PV-Überschussladen. `averageLoadKwhAnnual` is the inflexible load.
    * Home charging is stored per capacity, including the case without storage.
@@ -306,6 +316,13 @@ export function toSpeicherGrenzPayload(
       kernel.averageSelfConsumptionWithoutStorageKwh,
     averagePvYieldKwhAnnual: kernel.averagePvYieldKwhAnnual,
     averageLoadKwhAnnual: kernel.averageLoadKwhAnnual,
+    ...(kernel.averageLoadWithoutStorageKwhAnnual !== undefined
+      ? {
+          averageLoadWithoutStorageKwhAnnual: requireZeroStorageBaselineLoadKwh(
+            kernel.averageLoadWithoutStorageKwhAnnual,
+          ),
+        }
+      : {}),
     ...(kernel.storageFirstEv
       ? {
           storageFirstEv: {
@@ -471,6 +488,7 @@ export async function calculateSpeicherResult(
       surplusStrategy && !storageFirst
         ? (year) => evGridOnlyByYear[year]
         : undefined,
+    getEvFirstWithoutStorageForYear: scenario.getEvFirstWithoutStorageForYear,
     applyStorageFirstEv: applyStorageFirstEv
       ? (request) => applyStorageFirstEv(request, true)
       : undefined,

@@ -5,6 +5,7 @@ import {
   createSpeicherwertJob,
   createSpeicherwertServerContext,
   priceCompletedJob,
+  recalculationRequiredMessage,
   rpcLoadJob,
   runNextJobBlock,
   SpeicherwertStoreError,
@@ -39,7 +40,10 @@ export type BlockResult =
   | { status: "restart-required"; message: string };
 
 /** `pricingId` names the stored evaluation; the page links to it so a reload re-reads instead of re-pricing. */
-export type PriceResult = { status: "priced"; report: SpeicherwertReport; pricingId: string };
+export type PriceResult =
+  | { status: "priced"; report: SpeicherwertReport; pricingId: string }
+  /** Completed with a superseded baseline rule: readable, but not priced again. */
+  | { status: "recalculation-required"; reason: RecalculationRequiredReason; message: string };
 
 /** Failure of a flow step with the HTTP status and German text the route returns. */
 export class FlowError extends Error {
@@ -70,7 +74,10 @@ export function progressOf(job: SpeicherwertJobSummary): JobProgress {
  * Session client (owner reads) + trusted writer bound to the user verified by
  * Supabase Auth, pinned to the simulation build id of this instance.
  */
-export async function requestContext(simulationBuildId: string): Promise<{
+export async function requestContext(
+  simulationBuildId: string,
+  capabilities: Pick<SpeicherwertServerContext, "evFirstBaselineReady"> = {},
+): Promise<{
   ctx: SpeicherwertServerContext;
   session: SessionClient;
 }> {
@@ -79,7 +86,7 @@ export async function requestContext(simulationBuildId: string): Promise<{
   const session = await createServerSupabaseClient();
   try {
     const ctx = await createSpeicherwertServerContext(session, service, { simulationBuildId });
-    return { ctx, session };
+    return { ctx: { ...ctx, ...capabilities }, session };
   } catch (caught) {
     if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_SPEICHERWERT_UNAUTHENTICATED") {
       throw new FlowError(401, FLOW_MESSAGES.unauthenticated, caught.code);
@@ -112,6 +119,7 @@ function storeErrorToFlow(caught: unknown): never {
     if (caught.code === "PVN_SPEICHERWERT_UNAUTHENTICATED") {
       throw new FlowError(401, FLOW_MESSAGES.unauthenticated, caught.code);
     }
+    if (caught.code === "EV_FIRST_UNAVAILABLE") throw new FlowError(503, FLOW_MESSAGES.unavailable, caught.code);
   }
   throw caught;
 }
@@ -207,6 +215,10 @@ export async function priceJob(
   } catch (caught) {
     if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_SPEICHERWERT_NOT_COMPLETE") {
       throw new FlowError(409, "Die Berechnung ist noch nicht abgeschlossen.", caught.code);
+    }
+    if (caught instanceof SpeicherwertStoreError && caught.code === "PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE") {
+      const reason = "legacy-ev-first-baseline";
+      return { status: "recalculation-required", reason, message: recalculationRequiredMessage(reason) };
     }
     storeErrorToFlow(caught);
   }

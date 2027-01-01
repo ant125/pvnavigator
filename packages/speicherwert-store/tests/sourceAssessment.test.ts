@@ -63,6 +63,25 @@ describe("assessSourceCalculations", () => {
     await expect(assessSourceCalculations(writer, [...rows, source("c50")])).rejects.toThrow();
   });
 
+  it("reports a v3 source without a valid load without storage as invalid, not as outdated", async () => {
+    const { writer } = writerOf((ids) => ({ data: ids.map((id) => check(id)), error: null }));
+    const v3 = (id: string, load: unknown) =>
+      source(id, {
+        input: { ev: { enabled: true, chargingStrategy: "pv-surplus" } },
+        result_snapshot: {
+          ev: { enabled: true },
+          zero_storage_baseline_version: "zero-storage-baseline/v3",
+          speicherGrenz: { averageLoadWithoutStorageKwhAnnual: load },
+        },
+      });
+    const result = await assessSourceCalculations(writer, [
+      v3("good", 7200), v3("null", null), v3("text", "7200"), v3("zero", 0), v3("negative", -1),
+    ]);
+    expect(Object.fromEntries([...result].map(([id, a]) => [id, a.status]))).toEqual({
+      good: "usable", null: "invalid", text: "invalid", zero: "invalid", negative: "invalid",
+    });
+  });
+
   it("names the reason when a new calculation is genuinely required", async () => {
     const { writer, calls } = writerOf(() => ({
       data: [check("missing", "missing"), check("edited", "mismatch"), check("no-pv", "valid", false)],
@@ -72,6 +91,10 @@ describe("assessSourceCalculations", () => {
     const result = await assessSourceCalculations(writer, [
       source("old-schema", { result_schema_version: "speicher-grenze-result/v2" }),
       source("old-model", { battery_model_version: "1.1.0" }),
+      source("v2-baseline", {
+        input: evFirst,
+        result_snapshot: { ev: { enabled: true }, zero_storage_baseline_version: "zero-storage-baseline/v2" },
+      }),
       source("old-baseline", { input: evFirst, result_snapshot: { ev: { enabled: true } } }),
       source("missing"),
       source("edited"),
@@ -80,6 +103,7 @@ describe("assessSourceCalculations", () => {
     expect(Object.fromEntries([...result].map(([id, a]) => [id, "reason" in a ? a.reason : a.status]))).toEqual({
       "old-schema": "result-schema-version",
       "old-model": "battery-model-version",
+      "v2-baseline": "legacy-ev-first-baseline",
       "old-baseline": "legacy-ev-first-baseline",
       missing: "source-provenance-missing",
       edited: "source-provenance-mismatch",

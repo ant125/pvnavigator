@@ -53,7 +53,7 @@ const BASE = {
 const CASES: Array<{ name: string; ev?: EvCalculationInput }> = [
   { name: "no EV" },
   {
-    name: "EV-first PV-surplus (zero-storage-baseline/v2)",
+    name: "EV-first PV-surplus (zero-storage-baseline/v3)",
     ev: commuterEvInput({
       chargingStrategy: "pv-surplus",
       reserveKwh: 10,
@@ -97,6 +97,11 @@ describe("B6 operating years at SoH 100 % equal SpeicherGrenze", () => {
         const meanSelfConsumption =
           baselines.reduce((s, b) => s + b.selfConsumptionKwh, 0) / baselines.length;
         expect(meanSelfConsumption).toBe(speicherGrenze.averageSelfConsumptionWithoutStorageKwh);
+        // Both products also use the same load for the case without storage.
+        const meanLoad = baselines.reduce((s, b) => s + b.loadKwh, 0) / baselines.length;
+        expect(meanLoad).toBe(
+          speicherGrenze.averageLoadWithoutStorageKwhAnnual ?? speicherGrenze.averageLoadKwhAnnual,
+        );
       },
       120_000,
     );

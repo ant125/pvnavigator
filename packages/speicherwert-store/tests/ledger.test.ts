@@ -10,6 +10,7 @@ import {
   prepareScenario,
   simulateOperatingYears,
   type OperatingYearSimulationResult,
+  evFirstLoadDifferenceLimitKwh,
 } from "@energy-simulation/core";
 import { BATTERY_MODEL_VERSION, DEFAULT_BATTERY_SPEC } from "@pv-core/calculations";
 import {
@@ -20,9 +21,14 @@ import {
   validateLedger,
   type LedgerExpectation,
 } from "../src/ledger";
-import { assertJobInputRunnable, buildJobInput, SpeicherwertJobInputError } from "../src/jobInput";
+import {
+  assertJobInputRunnable,
+  buildJobInput,
+  jobZeroStorageBaselineVersion,
+  SpeicherwertJobInputError,
+} from "../src/jobInput";
 import { canonicalJson, encodeJsonPayload, decodeJsonPayload, PAYLOAD_CAPS, sha256Hex } from "../src/payloadCodec";
-import { seasonalPv, storedInput, yieldToEventLoop } from "./fixtures";
+import { EV_FIRST_INPUT, seasonalPv, storedInput, yieldToEventLoop } from "./fixtures";
 
 const WEATHER = [2018, 2019];
 const CAPS = [3, 6, 10];
@@ -65,6 +71,7 @@ beforeAll(async () => {
     backupReserveKwh: 1.5,
     evFirst: false,
     zeroStorageBaselineVersion: "zero-storage-baseline/v2",
+    evFirstLoadDifferenceLimitKwh: null,
   };
 }, 120_000);
 
@@ -191,6 +198,130 @@ describe("validateLedger", () => {
   });
 });
 
+describe("EV-first ledgers", () => {
+  const V2 = "zero-storage-baseline/v2" as const;
+  const V3 = "zero-storage-baseline/v3" as const;
+  let evLedger: OperatingYearSimulationResult;
+  const evExpectation = (version: string): LedgerExpectation => ({
+    ...expectation, operatingYears: [1, 2], backupReserveKwh: 0, evFirst: true, zeroStorageBaselineVersion: version,
+    // No workplace charging: only the solver closure, far below 0.001 kWh.
+    evFirstLoadDifferenceLimitKwh: version === V3 ? evFirstLoadDifferenceLimitKwh(EV_FIRST_INPUT) : null,
+  });
+
+  beforeAll(async () => {
+    const scenario = await prepareScenario({
+      annualConsumptionKWh: 4500, pvSystemKwP: 9, latitude: 48.14, longitude: 11.58, tiltDeg: 30, azimuthDeg: 180,
+      years: WEATHER, getPvForYear: (y) => seasonalPv(y), householdLoadPipeline: HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
+      ev: EV_FIRST_INPUT as never,
+    });
+    evLedger = await simulateOperatingYears(scenario, {
+      nominalCapacitiesKwh: CAPS, operatingYears: [1, 2], backupReserveKwh: 0, onProgress: yieldToEventLoop,
+    });
+  }, 120_000);
+
+  /** Internally consistent ledger whose baseline load is changed by `deltaKwh` in every weather year. */
+  function withBaselineLoad(load: (kwh: number) => number): OperatingYearSimulationResult {
+    const copy = clone(evLedger);
+    copy.baseline.weatherYears.forEach((base) => {
+      base.loadKwh = load(base.loadKwh);
+      base.gridImportKwh = base.loadKwh + base.evHomeKwh - base.selfConsumptionKwh;
+    });
+    const mean = (pick: (w: number) => number) => WEATHER.reduce((s, _y, w) => s + pick(w), 0) / WEATHER.length;
+    copy.baseline.mean.gridImportKwh = mean((w) => copy.baseline.weatherYears[w].gridImportKwh);
+    for (const r of copy.results) {
+      r.weatherYears.forEach((row, w) => {
+        row.avoidedImportKwh = copy.baseline.weatherYears[w].gridImportKwh - row.gridImportKwh;
+      });
+      r.mean.avoidedImportKwh = mean((w) => r.weatherYears[w].avoidedImportKwh);
+    }
+    return copy;
+  }
+
+  it("v3: accepts the simulated ledger with the own load of the case without storage", () => {
+    expect(evLedger.zeroStorageBaselineVersion).toBe(V3);
+    expect(validateLedger(evLedger, evExpectation(V3)).status).toBe("passed");
+  });
+
+  it("v3: refuses a baseline load the EV energy balance cannot explain, although all sums agree", () => {
+    for (const delta of [0.01, -0.01, 30, -30]) {
+      expect(() => validateLedger(withBaselineLoad((l) => l + delta), evExpectation(V3)), String(delta))
+        .toThrow(/EV balance allows/);
+    }
+  });
+
+  it("v3: workplace charging explains a difference up to its energy, not more", () => {
+    // 5 kWh per month = 60 kWh per year (far below the 2 700 kWh driving demand).
+    const limit = evFirstLoadDifferenceLimitKwh({
+      ...EV_FIRST_INPUT, workplace: { enabled: true, kwhPerMonth: 5, chargingDaysPerMonth: 5 },
+    });
+    const expected = { ...evExpectation(V3), evFirstLoadDifferenceLimitKwh: limit };
+    expect(validateLedger(withBaselineLoad((l) => l + 59), expected).status).toBe("passed");
+    expect(() => validateLedger(withBaselineLoad((l) => l + 61), expected)).toThrow(/EV balance allows/);
+  });
+
+  it("v3: refuses a non-positive baseline load, separate EV energy and a missing limit", () => {
+    const wide = { ...evExpectation(V3), evFirstLoadDifferenceLimitKwh: 1e9 };
+    // A consistent house without any load: nothing imported, all PV exported.
+    const zero = clone(evLedger);
+    zero.baseline.weatherYears.forEach((base) => {
+      base.loadKwh = 0;
+      base.selfConsumptionKwh = 0;
+      base.gridImportKwh = 0;
+      base.gridExportKwh = base.pvKwh;
+    });
+    zero.baseline.mean.gridImportKwh = 0;
+    zero.baseline.mean.gridExportKwh = zero.baseline.weatherYears.reduce((s, b) => s + b.gridExportKwh, 0) / WEATHER.length;
+    expect(() => validateLedger(zero, wide)).toThrow(/Baseline load must be above 0/);
+    expect(() => validateLedger(withBaselineLoad(() => Number.NaN), wide)).toThrow(/baseline load/i);
+    const separate = clone(evLedger);
+    separate.baseline.weatherYears.forEach((base) => {
+      base.loadKwh -= 100;
+      base.evHomeKwh = 100;
+      base.gridImportKwh = base.loadKwh + base.evHomeKwh - base.selfConsumptionKwh;
+    });
+    separate.baseline.mean.gridImportKwh =
+      separate.baseline.weatherYears.reduce((s, b) => s + b.gridImportKwh, 0) / WEATHER.length;
+    expect(() => validateLedger(separate, wide)).toThrow(/Separate EV energy/);
+    expect(() => validateLedger(evLedger, { ...evExpectation(V3), evFirstLoadDifferenceLimitKwh: null }))
+      .toThrow(/load balance limit/);
+  });
+
+  it("v3: battery rows of one weather year must still share one load", () => {
+    const copy = clone(evLedger);
+    const row = copy.results[4].weatherYears[1];
+    row.loadKwh += 1;
+    row.meterBalanceErrorKwh -= 1;
+    expect(() => validateLedger(copy, evExpectation(V3))).toThrow(/PV or load differs/);
+  });
+
+  it("never accepts a ledger of one baseline version for a job of the other", () => {
+    expect(() => validateLedger(evLedger, evExpectation(V2))).toThrow(/baseline/);
+    expect(() => validateLedger({ ...evLedger, zeroStorageBaselineVersion: V2 }, evExpectation(V3))).toThrow(/baseline/);
+  });
+
+  it("a stored v2 ledger (one load for all rows) stays readable with its own job version", () => {
+    // v2 format: marker v2 and the battery runs' load in the baseline.
+    const stored = clone(evLedger);
+    stored.zeroStorageBaselineVersion = V2;
+    stored.baseline.weatherYears.forEach((base, w) => {
+      base.loadKwh = stored.results[0].weatherYears[w].loadKwh;
+      base.gridImportKwh = base.loadKwh + base.evHomeKwh - base.selfConsumptionKwh;
+    });
+    const mean = (pick: (w: number) => number) => WEATHER.reduce((s, _y, w) => s + pick(w), 0) / WEATHER.length;
+    stored.baseline.mean.gridImportKwh = mean((w) => stored.baseline.weatherYears[w].gridImportKwh);
+    for (const r of stored.results) {
+      r.weatherYears.forEach((row, w) => {
+        row.avoidedImportKwh = stored.baseline.weatherYears[w].gridImportKwh - row.gridImportKwh;
+      });
+      r.mean.avoidedImportKwh = mean((w) => r.weatherYears[w].avoidedImportKwh);
+    }
+    expect(validateLedger(stored, evExpectation(V2)).status).toBe("passed");
+    // v2 stays strict: another baseline load is refused.
+    stored.results.forEach((r) => { r.weatherYears[0].loadKwh += 1; r.weatherYears[0].meterBalanceErrorKwh -= 1; });
+    expect(() => validateLedger(stored, evExpectation(V2))).toThrow(/PV or load differs/);
+  });
+});
+
 describe("job input drift guard", () => {
   const source = {
     id: "00000000-0000-0000-0000-000000000001",
@@ -241,6 +372,31 @@ describe("job input drift guard", () => {
     const copy = structuredClone(base);
     mutate(copy);
     expect(() => assertJobInputRunnable(copy)).toThrow();
+  });
+
+  it("records baseline v3 for EV-first jobs only; other jobs keep their digest", () => {
+    const version = (ev: Record<string, unknown>) =>
+      buildJobInput({
+        source: { ...source, input: storedInput({ ev }) },
+        latitude: 48.14, longitude: 11.58, locationProvenance: "source-pv-weather",
+        pv: { source: "source-calculation", sha256: "a".repeat(64) },
+        simulationBuildId: "local:test-build-1:node-v24-arm64",
+      });
+    const evFirst = version(EV_FIRST_INPUT);
+    expect(evFirst.simulation.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v3");
+    expect(() => assertJobInputRunnable(evFirst)).not.toThrow();
+    // An unfinished v2 job is never continued with the v3 rule.
+    evFirst.simulation.zeroStorageBaselineVersion = "zero-storage-baseline/v2";
+    expect(() => assertJobInputRunnable(evFirst)).toThrow(SpeicherwertJobInputError);
+
+    expect(base.simulation.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
+    for (const ev of [
+      { enabled: false },
+      { ...EV_FIRST_INPUT, chargingStrategy: "unmanaged" },
+      { ...EV_FIRST_INPUT, phaseMode: "automatic", maxHomeChargePowerKw: 11 },
+    ]) {
+      expect(jobZeroStorageBaselineVersion({ ev })).toBe("zero-storage-baseline/v2");
+    }
   });
 
   it("refuses an unknown household-load pipeline token", () => {

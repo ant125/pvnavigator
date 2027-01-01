@@ -25,10 +25,14 @@ async function expectGolden(goldenCase: GoldenCase) {
   expect(run.diff).toEqual([]);
   if (goldenCase.expectEvFirstCorrection) {
     expect(run.evFirstBaseline).not.toBeNull();
-    const total = run.evFirstBaseline!.reduce((s, y) => s + y.deltaKwh, 0);
-    expect(total).toBeGreaterThan(0);
-    for (const y of run.evFirstBaseline!) {
-      expect(y.deltaKwh).toBeGreaterThanOrEqual(0);
+    const years = run.evFirstBaseline!;
+    // B2: PV never serves the grid-only top-up.
+    expect(years.reduce((s, y) => s + y.legacyKwh - y.v2Kwh, 0)).toBeGreaterThan(0);
+    // v3: without the standby reservation the car takes more PV, less grid.
+    for (const y of years) {
+      expect(y.legacyKwh).toBeGreaterThanOrEqual(y.v2Kwh);
+      expect(y.correctedKwh).toBeGreaterThan(y.v2Kwh);
+      expect(y.gridOnlyWithoutStorageKwh).toBeLessThan(y.gridOnlyKwh);
     }
   }
   return run;

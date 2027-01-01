@@ -18,7 +18,7 @@
  },
  "versions": {
   "batteryModel": "1.3.1",
-  "physicalKernelSchema": "1.2.0",
+  "physicalKernelSchema": "1.3.0",
   "capacitySweepId": "usable-kwh-3-30-v1",
   "capacityCurveId": "usable-capacity-linear-100-80-70-v1",
   "zeroStorageBaseline": null,

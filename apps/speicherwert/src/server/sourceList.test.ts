@@ -123,6 +123,29 @@ describe("loadSourceList", () => {
     expect(list?.usable.flatMap((g) => g.entries.map((e) => e.id))).toEqual(["ok"]);
   });
 
+  it("selects and checks the load without storage of EV-first v3 sources", async () => {
+    const evFirst = (id: string, load: unknown) =>
+      sourceRow(id, {
+        input: {
+          ...(sourceRow("x").input as object),
+          ev: { enabled: true, annualKm: 15000, chargingStrategy: "pv-surplus" },
+        },
+        snapshot_ev: { enabled: true },
+        snapshot_baseline: "zero-storage-baseline/v3",
+        snapshot_baseline_load: load,
+      });
+    const { session, calls } = sessionOf({
+      data: [evFirst("good", 7200), evFirst("missing", null), evFirst("zero", 0), evFirst("negative", -1)],
+      error: null,
+    });
+    const list = await loadSourceList(session, serviceOf(valid).service, "user-1");
+    expect(String(calls[0][1])).toContain(
+      "snapshot_baseline_load:result_snapshot->speicherGrenz->averageLoadWithoutStorageKwhAnnual",
+    );
+    expect(list?.usable.flatMap((g) => g.entries.map((e) => e.id))).toEqual(["good"]);
+    expect(list?.invalid.map((e) => e.id)).toEqual(["missing", "zero", "negative"]);
+  });
+
   it("reports an unreadable table as a failure, not as an empty account", async () => {
     const { service, rpc } = serviceOf(valid);
     expect(await loadSourceList(sessionOf({ data: null, error: { message: "timeout" } }).session, service, "u")).toBeNull();

@@ -7,7 +7,7 @@ import {
 } from "@ev-profile/loader";
 import {
   STEPS_PER_NON_LEAP_YEAR_15,
-  ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "@pv-core/calculations";
 import {
   HOUSEHOLD_LOAD_PIPELINE_UNDYNAMIZED,
@@ -124,7 +124,7 @@ describe("prepareScenario", () => {
     }
     expect(() => scenario.getEvGridOnlyForYear!(2007)).toThrow(/Missing EV grid top-up/);
     const kernel = await runScenarioKernel(scenario, { batterySizes: [5] });
-    expect(kernel.zeroStorageBaselineVersion).toBe(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY);
+    expect(kernel.zeroStorageBaselineVersion).toBe(ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY);
   });
 
   it("captures the PV series actually used", async () => {

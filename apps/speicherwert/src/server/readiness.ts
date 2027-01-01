@@ -20,7 +20,8 @@ const NO_SERVICE_CLIENT: SpeicherwertRpcClient = {
 /**
  * Readiness of this server instance (build id, service-role key, database
  * schema), evaluated on the server and logged on every fresh evaluation:
- * `[speicherwert] readiness {"ready":…,"problems":[…],"buildIdSource":…,"simulationBuildId":…}`.
+ * `[speicherwert] readiness {"ready":…,"problems":[…],"limitations":[…],"buildIdSource":…,"simulationBuildId":…}`
+ * (as a warning when it is ready with limitations).
  * The key itself is never read out or logged. Calculation routes refuse
  * while it is not ready.
  */
@@ -36,10 +37,12 @@ export async function serverReadiness(
   const line = `[speicherwert] readiness ${JSON.stringify({
     ready: value.ready,
     problems: value.problems,
+    limitations: value.limitations,
     buildIdSource: value.buildIdSource,
     simulationBuildId: value.simulationBuildId,
   })}`;
-  if (value.ready) console.info(line);
+  if (value.ready && value.limitations.length > 0) console.warn(line);
+  else if (value.ready) console.info(line);
   else console.error(line);
   return value;
 }

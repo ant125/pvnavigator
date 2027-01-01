@@ -567,6 +567,20 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     updatedAt: "2026-12-13",
   },
   {
+    id: "zero-storage-baseline-v3",
+    category: "battery_simulation",
+    title: "Vergleichsfall ohne Speicher (0 kWh), Version 3",
+    organization: "PVNAVIGATOR_",
+    description:
+      "Kennung zero-storage-baseline/v3, ersetzt Version 2 für neue Berechnungen. Gilt nur beim PV-Überschussladen mit Vorrang für das Elektroauto (ohne Phasenmodus). Ohne Batteriespeicher gibt es keinen Hilfsenergiebedarf des Speichersystems; die Ladeplanung des Elektroautos hält deshalb im Vergleichsfall keine PV-Leistung dafür zurück (0 W). Das angebotene PV-Angebot je 15-Minuten-Schritt ist max(0, E_PV,i − E_Last ohne Elektroauto,i). Der Direktverbrauch ohne Speicher ist Σ min(E_PV,i, E_Last,0,i − E_EV,Netz,0,i); Last und Netzanteil (Index 0) stammen aus dieser Ladeplanung, und der Netzbezug ohne Speicher wird mit derselben Last gebildet. Version 2 verwendete die Ladeplanung der Rechnungen mit Speicher, die 15 W zurückhält. Haushalt, Wärmepumpe, PV-Erzeugung, Fahrbedarf und Ladezeiten sind in beiden Fällen gleich; der Ladeverlauf darf sich unterscheiden. Gespeicherte Berechnungen mit Version 2 bleiben unverändert lesbar, werden für Folgeberechnungen aber nicht wiederverwendet. Andere Ladestrategien sind nicht betroffen und tragen keine Kennung. Die Batteriemodellversion 1.3.1 bleibt unverändert.",
+    url: null,
+    official: false,
+    sourceType: "methodology",
+    version: "zero-storage-baseline/v3",
+    addedAt: "2027-01-01",
+    updatedAt: "2027-01-01",
+  },
+  {
     id: "speicherwert-shared-scenario-engine-v1",
     category: "battery_simulation",
     title: "Finanzieller Speichernutzen: gemeinsame Szenariorechnung mit SPEICHERGRENZE",
@@ -1140,7 +1154,7 @@ export const METHODOLOGY_SOURCES: readonly MethodologySource[] = [
     title: "Finanzieller Speichernutzen: kumulierter Nutzen nach 10 und 15 Jahren",
     organization: "PVNAVIGATOR_",
     description:
-      "Geplante Berechnung, noch nicht produktiv. Für jede Speichergröße wird der Nutzen gegenüber derselben PV-Anlage ohne Speicher berechnet (Vergleichsfall nach zero-storage-baseline-v2). Jahresnutzen B_t = ΔI_t · p_t − ΔE_t · f_t mit vermiedenem Netzbezug ΔI_t, entgangener Einspeisung ΔE_t, Strompreis p_t und Einspeisevergütung f_t. Ausgewiesen wird die Summe über die Betriebsjahre 1–10 und 1–15 ohne Abzinsung. Anschaffungs-, Wartungs- und Ersatzkosten sind nicht enthalten. Der Nutzen kann negativ sein und wird nicht begrenzt.",
+      "Geplante Berechnung, noch nicht produktiv. Für jede Speichergröße wird der Nutzen gegenüber derselben PV-Anlage ohne Speicher berechnet (Vergleichsfall nach zero-storage-baseline-v2, für PV-Überschussladen mit Vorrang für das Elektroauto nach zero-storage-baseline-v3). Jahresnutzen B_t = ΔI_t · p_t − ΔE_t · f_t mit vermiedenem Netzbezug ΔI_t, entgangener Einspeisung ΔE_t, Strompreis p_t und Einspeisevergütung f_t. Ausgewiesen wird die Summe über die Betriebsjahre 1–10 und 1–15 ohne Abzinsung. Anschaffungs-, Wartungs- und Ersatzkosten sind nicht enthalten. Der Nutzen kann negativ sein und wird nicht begrenzt.",
     url: null,
     official: false,
     sourceType: "methodology",

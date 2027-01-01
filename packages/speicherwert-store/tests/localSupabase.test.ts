@@ -29,6 +29,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { gunzipSync } from "node:zlib";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -64,9 +65,11 @@ import {
   loadStoredPricedJob,
   PAYLOAD_CAPS,
   priceCompletedJob,
+  repricingRecalculationReason,
   rpcCreateJob,
   rpcLoadJob,
   rpcLoadLedger,
+  rpcLoadPricings,
   RESTART_REQUIRED_MESSAGE,
   runNextJobBlock,
   scenarioInputFromJob,
@@ -211,6 +214,14 @@ async function runToCompletion(ctx: SpeicherwertServerContext, jobId: string): P
   throw new Error("job did not complete after 4 blocks");
 }
 
+/** Loads a v3 source must not carry; both gates answer "invalid". */
+const INVALID_V3_LOADS: Record<string, unknown> = {
+  evFirstNullLoad: null,
+  evFirstTextLoad: "7200",
+  evFirstZeroLoad: 0,
+  evFirstNegativeLoad: -7200,
+};
+
 describe("Speicherwert persistence through the local Supabase API", () => {
   const stamp = crypto.randomUUID().slice(0, 8);
   const emailA = `swst-a-${stamp}@example.com`;
@@ -353,7 +364,17 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     const evSnap = { householdLoadPipeline: PIPELINE, ev: { enabled: true, chargingStrategy: "pv-surplus" } };
     await record("plain", { input: storedInput(), snapshot: plainSnap }, false);
     await record("pv", { input: storedInput(), snapshot: plainSnap }, true);
-    await record("evFirst", { input: evInput, snapshot: { ...evSnap, zero_storage_baseline_version: "zero-storage-baseline/v2" } }, true);
+    const v3Snap = (load: unknown) => ({
+      ...evSnap,
+      zero_storage_baseline_version: "zero-storage-baseline/v3",
+      speicherGrenz: { averageLoadWithoutStorageKwhAnnual: load },
+    });
+    await record("evFirst", { input: evInput, snapshot: v3Snap(7200) }, true);
+    await record("evFirstNoLoad", { input: evInput, snapshot: { ...evSnap, zero_storage_baseline_version: "zero-storage-baseline/v3" } }, true);
+    for (const [tag, load] of Object.entries(INVALID_V3_LOADS)) {
+      await record(tag, { input: evInput, snapshot: v3Snap(load) }, true);
+    }
+    await record("evFirstV2", { input: evInput, snapshot: { ...evSnap, zero_storage_baseline_version: "zero-storage-baseline/v2" } }, true);
     await record("storageFirst", {
       input: storedInput({ ev: { ...EV_FIRST_INPUT, phaseMode: "automatic", maxHomeChargePowerKw: 11 } }),
       snapshot: { householdLoadPipeline: PIPELINE, ev: { enabled: true, phaseMode: "automatic" } },
@@ -391,6 +412,9 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       plain: "reusable",
       pv: "reusable",
       evFirst: "reusable",
+      evFirstNoLoad: "throws",
+      ...Object.fromEntries(Object.keys(INVALID_V3_LOADS).map((tag) => [tag, "throws"])),
+      evFirstV2: "legacy-ev-first-baseline",
       storageFirst: "reusable",
       schemaV2: "result-schema-version",
       model110: "battery-model-version",
@@ -427,6 +451,18 @@ describe("Speicherwert persistence through the local Supabase API", () => {
       }
     }
   }, 60_000);
+
+  it("refuses a new EV-first job when the server knows the baseline v3 migration is missing; other modes start", async () => {
+    const limited = { ...ctxA, evFirstBaselineReady: false };
+    const jobs = () =>
+      query(`select count(*) from private.speicherwert_jobs where source_calculation_id = '${sources.evFirst.id}';`);
+    const before = await jobs();
+    expect(await errorCode(createSpeicherwertJob(limited, sources.evFirst))).toBe("EV_FIRST_UNAVAILABLE");
+    expect(await jobs()).toBe(before);
+    // An older EV-first source is still answered with its own reason.
+    expect(await createSpeicherwertJob(limited, sources.evFirstV2)).toMatchObject({ reason: "legacy-ev-first-baseline" });
+    expect(await createSpeicherwertJob(limited, sources.pv, { nominalCapacitiesKwh: [4] })).toMatchObject({ status: "created" });
+  });
 
   it("returns recalculation-required when the source has no stored PV profile, without writing", async () => {
     const jobsOf = (id: string) => query(`select count(*) from private.speicherwert_jobs where source_calculation_id = '${id}';`);
@@ -1171,7 +1207,7 @@ describe("Speicherwert persistence through the local Supabase API", () => {
   it("reports server readiness: schema, service-role credentials and build id", async () => {
     const env = { SPEICHERWERT_SIMULATION_BUILD_ID: "swst", SUPABASE_SERVICE_ROLE_KEY: "present" };
     const ready = await checkSpeicherwertReadiness({ serviceClient: rpcClient(service), env });
-    expect(ready).toMatchObject({ ready: true, problems: [], buildIdSource: "local" });
+    expect(ready).toMatchObject({ ready: true, problems: [], limitations: [], buildIdSource: "local" });
     expect((await checkSpeicherwertReadiness({ serviceClient: rpcClient(clientA), env })).problems)
       .toEqual(["service-role-rejected"]);
     expect((await checkSpeicherwertReadiness({ serviceClient: rpcClient(anon), env })).problems)
@@ -1210,14 +1246,78 @@ describe("Speicherwert persistence through the local Supabase API", () => {
     expect(stored.every((p) => p.document.ledgerSha256 === first.document.ledgerSha256)).toBe(true);
   }, 60_000);
 
+  it("keeps a completed EV-first evaluation of the older baseline rule readable, without new pricing", async () => {
+    const assumptions = {
+      importTariff: { grossVariablePriceEurPerKwh: 0.34 },
+      feedInTariff: { segments: [{ fromOperatingYear: 1, toOperatingYear: 15, eurPerKwh: 0.0786 }] },
+    };
+    // v2 EV-first jobs can no longer be created. This reader presents the stored
+    // job and its pricings as such a job: marker v2 on the job and in the ledger
+    // header, with consistent digests. Nothing is changed in the database.
+    const asLegacy = async (): Promise<SessionClient> => {
+      const job = await rpcLoadJob(a, pvJob.job_id);
+      const rows = await rpcLoadLedger(a, pvJob.job_id);
+      const decode = (row: { payload_base64: string }) =>
+        JSON.parse(gunzipSync(Buffer.from(row.payload_base64, "base64")).toString("utf8")) as Record<string, unknown>;
+      const headerRow = rows.find((r) => r.part === "header")!;
+      const header = encodeJsonPayload(
+        { ...decode(headerRow), zeroStorageBaselineVersion: "zero-storage-baseline/v2" }, PAYLOAD_CAPS.header,
+      );
+      const payloadOf = (e: typeof header) => ({
+        payload_base64: e.base64, sha256: e.sha256, content_sha256: e.contentSha256, uncompressed_bytes: e.uncompressedBytes,
+      });
+      const ledger_sha256 = ledgerManifestSha256(
+        header.contentSha256,
+        rows.filter((r) => r.part === "year").map((r) => ({ operatingYear: r.operating_year!, contentSha256: r.content_sha256 })),
+      );
+      const pricings = (await rpcLoadPricings(a, pvJob.job_id)).map((row) => ({
+        ...row,
+        ledger_sha256,
+        ...payloadOf(encodeJsonPayload({ ...decode(row), ledgerSha256: ledger_sha256 }, PAYLOAD_CAPS.pricing)),
+      }));
+      const answers: Record<string, unknown> = {
+        load_speicherwert_job: {
+          ...job, ledger_sha256, source_ev_first: true,
+          source_zero_storage_baseline_version: "zero-storage-baseline/v2",
+          zero_storage_baseline_version: "zero-storage-baseline/v2",
+        },
+        load_speicherwert_ledger: rows.map((r) =>
+          r.part === "header" ? { ...r, ...payloadOf(header) } : { ...r, header_content_sha256: header.contentSha256 }),
+        load_speicherwert_pricings: pricings,
+      };
+      return { ...a, rpc: async (fn) => ({ data: answers[fn], error: null }) };
+    };
+    const legacy = await asLegacy();
+    const { job, ledger } = await loadCompletedLedger(legacy, pvJob.job_id);
+    expect(ledger.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
+    expect(repricingRecalculationReason(job)).toBe("legacy-ev-first-baseline");
+    expect(repricingRecalculationReason(await rpcLoadJob(a, pvJob.job_id))).toBeNull();
+
+    // Viewing: the stored evaluation opens with its stored result.
+    const [stored] = await rpcLoadPricings(a, pvJob.job_id);
+    const shown = await loadStoredPricedJob(legacy, {
+      sourceCalculationId: pvJob.source_calculation_id, jobId: pvJob.job_id, pricingId: stored.pricing_id,
+    });
+    expect(shown.document.scenarios.length).toBeGreaterThan(0);
+
+    // Pricing: refused before any write, also for prices that were stored before.
+    const writes: string[] = [];
+    const limited: SpeicherwertServerContext = {
+      ...ctxA, reader: legacy, writer: { client: rpcClient(service, writes), userId: ctxA.writer.userId },
+    };
+    expect(await errorCode(priceCompletedJob(limited, pvJob.job_id, assumptions))).toBe("PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE");
+    expect(writes).toEqual([]);
+  }, 60_000);
+
   it("carries the corrected EV-first baseline through a persisted ledger", async () => {
     const job = createdJob(await createSpeicherwertJob(ctxA, sources.evFirst, { nominalCapacitiesKwh: [3, 10] }));
     expect(job.source_ev_first).toBe(true);
-    expect(job.source_zero_storage_baseline_version).toBe("zero-storage-baseline/v2");
+    expect(job.source_zero_storage_baseline_version).toBe("zero-storage-baseline/v3");
+    expect(job.zero_storage_baseline_version).toBe("zero-storage-baseline/v3");
     expect(await runToCompletion(ctxA, job.job_id)).toEqual(["block-stored", "block-stored", "complete"]);
     expect((await rpcLoadJob(a, job.job_id)).status).toBe("complete");
     const { ledger } = await loadCompletedLedger(a, job.job_id);
-    expect(ledger.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v2");
+    expect(ledger.zeroStorageBaselineVersion).toBe("zero-storage-baseline/v3");
     expect(canonicalJson(ledger)).toBe(canonicalJson(await referenceRun(job, (y) => seasonalPv(y))));
   }, 240_000);
 

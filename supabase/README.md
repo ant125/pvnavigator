@@ -353,6 +353,48 @@ docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/account_report_summaries.sql
 ```
 
+### `20270101120000_speicherwert_ev_first_baseline_v3.sql` (prepared; not applied to production)
+
+Zero-storage baseline v3 for EV-first sources
+(`docs/internal/speicherwert-model.md` §6).
+
+- EV-first sources need `zero-storage-baseline/v3`; v2 and unmarked ones return
+  `PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE` (recalculation required). EV-first
+  jobs record v3, all other jobs still record v2, so their digests and the
+  reuse of completed evaluations do not change.
+- A v3 source must carry `speicherGrenz.averageLoadWithoutStorageKwhAnnual` as a
+  finite number above 0. Missing, null, text, zero or negative values are
+  `PVN_SPEICHERWERT_SOURCE_INVALID`.
+- No row is rewritten. Completed v2 EV-first evaluations stay readable;
+  `store_speicherwert_pricing` refuses new prices for them
+  (`PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE`).
+- The readiness marker stays `speicherwert-server/3`; the function lists the
+  new migration. SPEICHERWERT names a missing migration as a limitation in its
+  readiness log and refuses only new EV-first evaluations.
+- Order, recovery and their limits: `docs/deploy.md`, "EV-first baseline v3".
+  Migration first. The product form cannot create EV-first calculations.
+- Rollback (prepared, never executed outside a local test database):
+  `supabase/rollback/20270101120000_speicherwert_ev_first_baseline_v3.rollback.sql`.
+
+```bash
+docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/speicherwert_jobs.sql
+```
+
+Rollback and re-migration over stored v2 and v3 evaluations, in one transaction
+that is rolled back (expect two notices):
+
+```bash
+V=20270101120000_speicherwert_ev_first_baseline_v3
+T=supabase/tests/ev_first_baseline_v3_recovery
+cat $T/1_seed.sql supabase/rollback/$V.rollback.sql $T/2_after_rollback.sql \
+    supabase/migrations/$V.sql $T/3_after_migration.sql |
+  docker exec -i supabase_db_pvnavigator-local psql -U postgres -d postgres -q -v ON_ERROR_STOP=1
+```
+
+On a local database without the migration, the first migration over stored v2
+data is checked with `1_seed.sql`, the migration and `3_after_migration.sql`.
+
 ### Speicherwert production rollout order (done 2026-12-15/16)
 
 Each step needs separate approval; the calculation flow stays disabled until

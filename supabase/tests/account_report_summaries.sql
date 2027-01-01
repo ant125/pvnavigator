@@ -35,6 +35,8 @@ declare
   c_schema uuid := gen_random_uuid();
   c_model uuid := gen_random_uuid();
   c_legacy uuid := gen_random_uuid();
+  c_v3 uuid := gen_random_uuid();
+  c_v3_no_load uuid := gen_random_uuid();
   c_unknown uuid := gen_random_uuid();
   c_unknown_norecord uuid := gen_random_uuid();
   c_missing uuid := gen_random_uuid();
@@ -95,6 +97,11 @@ begin
       (c_schema, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v2', '1.3.1'),
       (c_model, v_a, 'speicher_grenze', v_input, v_snap, 'speicher-grenze-result/v3', '1.1.0'),
       (c_legacy, v_a, 'speicher_grenze', v_ev_input, v_ev_snap, 'speicher-grenze-result/v3', '1.3.1'),
+      (c_v3, v_a, 'speicher_grenze', v_ev_input,
+        v_ev_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v3","speicherGrenz":{"averageLoadWithoutStorageKwhAnnual":7200}}',
+        'speicher-grenze-result/v3', '1.3.1'),
+      (c_v3_no_load, v_a, 'speicher_grenze', v_ev_input,
+        v_ev_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v3"}', 'speicher-grenze-result/v3', '1.3.1'),
       (c_unknown, v_a, 'speicher_grenze', v_input,
         v_snap || '{"zero_storage_baseline_version":"zero-storage-baseline/v9"}', 'speicher-grenze-result/v3', '1.3.1'),
       (c_unknown_norecord, v_a, 'speicher_grenze', v_input,
@@ -110,11 +117,11 @@ begin
     calculation_id, format_version, payload, sha256, uncompressed_bytes, compressed_bytes
   )
   select id, 'speicher-grenze-pv-weather/v1', v_gzip, v_sha, 30, octet_length(v_gzip)
-    from unnest(array[c_eval, c_pending, c_unpriced, c_valid, c_schema, c_model, c_legacy, c_unknown,
+    from unnest(array[c_eval, c_pending, c_unpriced, c_valid, c_schema, c_model, c_legacy, c_v3, c_v3_no_load, c_unknown,
                       c_unknown_norecord, c_missing, c_edited, c_foreign]) as t(id);
 
   perform private.calculation_provenance_issue(id, 'calculate')
-     from unnest(array[c_eval, c_pending, c_unpriced, c_valid, c_schema, c_model, c_legacy, c_unknown,
+     from unnest(array[c_eval, c_pending, c_unpriced, c_valid, c_schema, c_model, c_legacy, c_v3, c_v3_no_load, c_unknown,
                        c_edited, c_no_pv, c_foreign]) as t(id);
   update public.calculations set input = v_input || '{"pvSystemKwP":9}'::jsonb where id = c_edited;
 
@@ -221,21 +228,23 @@ begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   v_result := public.check_speicherwert_eligibility(v_a, array[
-    c_valid, c_schema, c_model, c_legacy, c_unknown, c_unknown_norecord, c_missing, c_edited, c_no_pv,
+    c_valid, c_schema, c_model, c_legacy, c_v3, c_v3_no_load, c_unknown, c_unknown_norecord, c_missing, c_edited, c_no_pv,
     c_other_product, c_foreign, gen_random_uuid()]);
   v_expected := jsonb_build_object(
     c_valid, '{"status":"usable","reason":null}'::jsonb,
     c_schema, '{"status":"recalculation-required","reason":"result-schema-version"}'::jsonb,
     c_model, '{"status":"recalculation-required","reason":"battery-model-version"}'::jsonb,
     c_legacy, '{"status":"recalculation-required","reason":"legacy-ev-first-baseline"}'::jsonb,
+    c_v3, '{"status":"usable","reason":null}'::jsonb,
+    c_v3_no_load, '{"status":"invalid","reason":null}'::jsonb,
     c_unknown, '{"status":"invalid","reason":null}'::jsonb,
     c_unknown_norecord, '{"status":"recalculation-required","reason":"source-provenance-missing"}'::jsonb,
     c_missing, '{"status":"recalculation-required","reason":"source-provenance-missing"}'::jsonb,
     c_edited, '{"status":"recalculation-required","reason":"source-provenance-mismatch"}'::jsonb,
     c_no_pv, '{"status":"recalculation-required","reason":"source-pv-missing"}'::jsonb
   );
-  if jsonb_array_length(v_result) <> 9 then
-    raise exception 'expected the 9 own SPEICHERGRENZE calculations, got %', v_result;
+  if jsonb_array_length(v_result) <> 11 then
+    raise exception 'expected the 11 own SPEICHERGRENZE calculations, got %', v_result;
   end if;
   for v_key in select jsonb_object_keys(v_expected) loop
     select item into v_item from jsonb_array_elements(v_result) as item

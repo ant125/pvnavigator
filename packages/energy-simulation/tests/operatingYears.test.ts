@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_BATTERY_SPEC,
   DEFAULT_MULTI_YEAR_YEARS,
-  ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "@pv-core/calculations";
 import {
   DEFAULT_OPERATING_YEARS,
@@ -81,7 +81,13 @@ describe("simulateOperatingYears: meter balance and demand", () => {
             const load = scenario.loadByYear[w.weatherYear].reduce((a, b) => a + b, 0);
             expect(w.loadKwh).toBeCloseTo(load, 9);
             expect(w.pvKwh).toBe(base.pvKwh);
-            expect(w.loadKwh).toBe(base.loadKwh);
+            // EV-first: the case without storage has its own EV plan (v3).
+            const load0 = scenario.getEvFirstWithoutStorageForYear
+              ? scenario
+                  .getEvFirstWithoutStorageForYear(w.weatherYear)
+                  .loadKwh.reduce((a, b) => a + b, 0)
+              : w.loadKwh;
+            expect(base.loadKwh).toBe(load0);
           });
           const mean = (pick: (w: (typeof r.weatherYears)[number]) => number) =>
             r.weatherYears.reduce((s, w) => s + pick(w), 0) / r.weatherYears.length;
@@ -96,7 +102,7 @@ describe("simulateOperatingYears: meter balance and demand", () => {
         }
 
         if (mode === "ev-first") {
-          expect(result.zeroStorageBaselineVersion).toBe(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY);
+          expect(result.zeroStorageBaselineVersion).toBe(ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY);
         } else {
           expect(result.zeroStorageBaselineVersion).toBeUndefined();
         }

@@ -37,7 +37,7 @@ import {
 } from "./zeroStorageBaseline";
 
 const exec = promisify(execFile);
-const V2 = "zero-storage-baseline/v2";
+const V3 = "zero-storage-baseline/v3";
 
 function localSupabase(): { url: string; anonKey: string } {
   const file = readFileSync(resolve(process.cwd(), ".env.development.local"), "utf8");
@@ -155,7 +155,7 @@ describe("zero_storage_baseline_version through the local Supabase API", () => {
       batterySizes: [5, 10],
       householdRobustness: "separate",
     });
-    expect(output.zeroStorageBaselineVersion).toBe(V2);
+    expect(output.zeroStorageBaselineVersion).toBe(V3);
     baselineKwh = output.verifiedResult.energy.year.selfConsumptionWithoutStorage;
     const payload: HouseholdCalculationPayload = {
       verifiedResult: output.verifiedResult,
@@ -209,13 +209,13 @@ describe("zero_storage_baseline_version through the local Supabase API", () => {
   it("stores the marker on a new EV-first snapshot and reads it back as reusable", async () => {
     const row = await load(ids.marked);
     const snapshot = row.result_snapshot as Record<string, unknown>;
-    expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V2);
+    expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V3);
     expect(row.battery_model_version).toBe(BATTERY_MODEL_VERSION);
 
     const parsed = parseHistoricalSpeicherReport(row);
     expect(parsed.status).toBe("ok");
     if (parsed.status !== "ok") return;
-    expect(parsed.report.zeroStorageBaselineVersion).toBe(V2);
+    expect(parsed.report.zeroStorageBaselineVersion).toBe(V3);
     // The corrected baseline survives the jsonb round trip unchanged.
     expect(
       Object.is(parsed.report.verifiedResult.energy.year.selfConsumptionWithoutStorage, baselineKwh),
@@ -223,7 +223,7 @@ describe("zero_storage_baseline_version through the local Supabase API", () => {
     expect(assessZeroStorageBaselineReuse(row)).toEqual({
       status: "reusable",
       evFirst: true,
-      version: V2,
+      version: V3,
     });
   });
 

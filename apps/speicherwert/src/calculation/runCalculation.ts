@@ -31,7 +31,9 @@ export type BlockResponse =
 
 export type ProgressResponse = { status: "progress"; progress: JobProgress };
 
-export type PriceResponse = { status: "priced"; report: SpeicherwertReport; pricingId: string };
+export type PriceResponse =
+  | { status: "priced"; report: SpeicherwertReport; pricingId: string }
+  | { status: "recalculation-required"; reason: string; message: string };
 
 export type FlowEvent =
   | { kind: "progress"; progress: JobProgress }
@@ -179,6 +181,9 @@ export async function runCalculation(args: RunCalculationArgs): Promise<FlowOutc
     onEvent({ kind: "pricing" });
     const priced = await post<PriceResponse>(`/api/jobs/${jobId}/pricing`, args.prices);
     if (!priced.ok) return errorOutcome(priced);
+    if (priced.data.status === "recalculation-required") {
+      return { kind: "recalculation-required", message: priced.data.message };
+    }
     if (typeof priced.data.pricingId !== "string" || !priced.data.pricingId) {
       return { kind: "error", message: FLOW_MESSAGES.failed };
     }

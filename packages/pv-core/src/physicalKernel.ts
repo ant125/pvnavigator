@@ -30,6 +30,20 @@ import { expectedStepsPerYearForTimeStepHours } from "./quarterHourGrid";
 export const ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY =
   "zero-storage-baseline/v2" as const;
 
+/**
+ * Current 0 kWh baseline rule for EV-first PV-surplus charging. Same formula
+ * as v2, but applied to the EV plan of a house without a battery system:
+ * `SC0 = Σ min(pv, load0 − evGridOnly0)`, where `load0` and `evGridOnly0`
+ * come from a plan that reserves no PV for battery standby demand
+ * (`RunPhysicalKernelParams.getEvFirstWithoutStorageForYear`). v2 applied the
+ * formula to the plan of the battery runs, which reserves that standby
+ * demand although no battery exists. Baseline grid import is `load0 − SC0`:
+ * never combine this SC0 with the battery runs' load.
+ * Independent of `BATTERY_MODEL_VERSION`; battery rows are unchanged.
+ */
+export const ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY =
+  "zero-storage-baseline/v3" as const;
+
 /** Inclusive start of the physical weather-year reference period (PVGIS-SARAH2). */
 export const DEFAULT_MULTI_YEAR_START = 2006;
 /** Inclusive end of the physical weather-year reference period (PVGIS-SARAH2). */
@@ -62,8 +76,16 @@ export const DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH: ReadonlyArray<number> =
  * battery and year, their multi-year averages, and `pvToReserveKwh` /
  * `gridToReserveKwh` in the hourly series. `gridImportKwh` now includes the
  * reserve grid import.
+ *
+ * 1.3.0: load of the 0 kWh case for EV-first PV-surplus charging
+ * (`loadWithoutStorageKwh` per year, `averageLoadWithoutStorageKwhAnnual`) and
+ * `zeroStorageBaselineVersion` "zero-storage-baseline/v3". All three are
+ * absent in every other charging mode. Battery rows are unchanged.
+ *
+ * Not to be confused with the former battery model 1.3.0
+ * (`BATTERY_MODEL_VERSION`, now 1.3.1); the two are numbered independently.
  */
-export const PHYSICAL_KERNEL_SCHEMA_VERSION = "1.2.0" as const;
+export const PHYSICAL_KERNEL_SCHEMA_VERSION = "1.3.0" as const;
 
 /** Production PVGIS radiation database used by the orchestrator. */
 export const DEFAULT_WEATHER_DATABASE = "PVGIS-SARAH2" as const;
@@ -182,6 +204,12 @@ export type PhysicalKernelYearResult = {
   loadKwh: number;
   selfConsumptionWithoutStorageKwh: number;
   /**
+   * Load of the 0 kWh case (household + heat pump + EV planned without a
+   * battery system). Present only for EV-first PV-surplus with baseline v3;
+   * otherwise the 0 kWh case has the load `loadKwh`.
+   */
+  loadWithoutStorageKwh?: number;
+  /**
    * PV series for this weather year (one sample per simulation step).
    * Stored once (not per battery size). Present only when `includeHourly` is true.
    */
@@ -256,6 +284,8 @@ export type PhysicalKernelAggregates = {
   averageSelfConsumptionWithoutStorageKwh: number;
   averagePvYieldKwhAnnual: number;
   averageLoadKwhAnnual: number;
+  /** Mean of `loadWithoutStorageKwh`. Present only with baseline v3. */
+  averageLoadWithoutStorageKwhAnnual?: number;
   /**
    * Present only for PV-Überschussladen mit Bedarfsabsicherung.
    * `averageLoadKwhAnnual` stays the inflexible load. Home charging is
@@ -286,10 +316,20 @@ export type PhysicalKernelResult = PhysicalKernelAggregates & {
   years: PhysicalKernelYearResult[];
   batteryModelVersion: typeof BATTERY_MODEL_VERSION;
   /**
-   * Present only when `getEvGridOnlyForYear` was supplied, i.e. the
-   * baseline above was computed with the EV-first grid-only rule.
+   * Present only when `getEvGridOnlyForYear` was supplied (EV-first): v3 with
+   * `getEvFirstWithoutStorageForYear`, v2 without it.
    */
-  zeroStorageBaselineVersion?: typeof ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY;
+  zeroStorageBaselineVersion?:
+    | typeof ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY
+    | typeof ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY;
+};
+
+/** EV-first load of one weather year in a house without a battery system. */
+export type EvFirstWithoutStorageYear = {
+  /** Household + heat pump + EV per step. */
+  loadKwh: readonly number[];
+  /** EV grid top-up contained in `loadKwh` per step. */
+  evGridOnlyKwh: readonly number[];
 };
 
 export type RunPhysicalKernelParams = {
@@ -302,6 +342,13 @@ export type RunPhysicalKernelParams = {
    * serve it. Omit for the unmanaged load path.
    */
   getEvGridOnlyForYear?: (year: number) => number[] | undefined;
+  /**
+   * EV-first only, together with `getEvGridOnlyForYear`: load and grid top-up
+   * of the 0 kWh case, planned without battery standby demand. Used for the
+   * baseline only, never for a battery size. Production EV-first runs always
+   * supply it; without it the baseline keeps rule v2 and is marked v2.
+   */
+  getEvFirstWithoutStorageForYear?: (year: number) => EvFirstWithoutStorageYear;
   /**
    * PV-Überschussladen after the home battery. `usableCapacityKwh` null
    * is the same strategy without a battery. Do not combine with
@@ -341,7 +388,7 @@ export type RunPhysicalKernelParams = {
 };
 
 function assertYearSeries(
-  arr: number[],
+  arr: readonly number[],
   label: string,
   expectedLength: number
 ): void {
@@ -361,7 +408,7 @@ function assertYearSeries(
   }
 }
 
-function sumFinite(values: number[]): number {
+function sumFinite(values: readonly number[]): number {
   let sum = 0;
   for (let i = 0; i < values.length; i++) {
     sum += values[i];
@@ -655,6 +702,12 @@ export function runPhysicalKernel(
       "PV-Überschussladen cannot combine storage-first dispatch with evGridOnly"
     );
   }
+  const getEvFirstWithoutStorageForYear = params.getEvFirstWithoutStorageForYear;
+  if (getEvFirstWithoutStorageForYear && !params.getEvGridOnlyForYear) {
+    throw new Error(
+      "getEvFirstWithoutStorageForYear needs getEvGridOnlyForYear (EV-first PV-surplus)"
+    );
+  }
 
   if (years.length === 0) {
     throw new Error("years must contain at least one year");
@@ -671,6 +724,7 @@ export function runPhysicalKernel(
   const yearlySelfConsumptionWithoutStorage: Record<number, number> = {};
   const yearlyPvYieldKwh: Record<number, number> = {};
   const yearlyLoadKwh: Record<number, number> = {};
+  const yearlyLoadWithoutStorageKwh: Record<number, number> = {};
 
   for (const year of years) {
     const pvProfile = params.getPvForYear(year);
@@ -690,15 +744,34 @@ export function runPhysicalKernel(
     const evGridOnlyKwh = params.getEvGridOnlyForYear?.(year);
     // EV-first PV-surplus: the grid-only EV top-up stays on the grid in the
     // baseline too, exactly as in the battery runs (battery.ts). Without it
-    // the baseline used to serve that slice from PV.
-    let ev0 = evGridOnlyKwh
+    // the baseline used to serve that slice from PV. The 0 kWh case uses its
+    // own EV plan (no battery standby reservation) when supplied.
+    const withoutStorageYear = getEvFirstWithoutStorageForYear?.(year);
+    let loadWithoutStorageKwh: number | undefined;
+    if (withoutStorageYear) {
+      assertYearSeries(
+        withoutStorageYear.loadKwh,
+        `load without storage year ${year}`,
+        stepsPerYear
+      );
+      loadWithoutStorageKwh = sumFinite(withoutStorageYear.loadKwh);
+      yearlyLoadWithoutStorageKwh[year] = loadWithoutStorageKwh;
+    }
+    let ev0 = withoutStorageYear
       ? selfConsumptionExcludingGridOnly(
-          loadKwhYear,
+          withoutStorageYear.loadKwh,
           pvProfile,
-          evGridOnlyKwh,
+          withoutStorageYear.evGridOnlyKwh,
           stepsPerYear
         )
-      : calculateEigenverbrauch(loadKwhYear, pvProfile);
+      : evGridOnlyKwh
+        ? selfConsumptionExcludingGridOnly(
+            loadKwhYear,
+            pvProfile,
+            evGridOnlyKwh,
+            stepsPerYear
+          )
+        : calculateEigenverbrauch(loadKwhYear, pvProfile);
     let evHomeWithoutStorageKwh: number | undefined;
     let evSurplusWithoutStorageKwh: number | undefined;
     let evGridWithoutStorageKwh: number | undefined;
@@ -802,6 +875,7 @@ export function runPhysicalKernel(
       pvYieldKwh: pvSum,
       loadKwh: loadSum,
       selfConsumptionWithoutStorageKwh: ev0,
+      ...(loadWithoutStorageKwh != null ? { loadWithoutStorageKwh } : {}),
       batteries,
       ...(evHomeWithoutStorageKwh != null
         ? {
@@ -978,6 +1052,14 @@ export function runPhysicalKernel(
     ),
     averagePvYieldKwhAnnual: averageFiniteYears(years, yearlyPvYieldKwh),
     averageLoadKwhAnnual: averageFiniteYears(years, yearlyLoadKwh),
+    ...(getEvFirstWithoutStorageForYear
+      ? {
+          averageLoadWithoutStorageKwhAnnual: averageFiniteYears(
+            years,
+            yearlyLoadWithoutStorageKwh
+          ),
+        }
+      : {}),
     ...(applyStorageFirstEv
       ? {
           storageFirstEv: {
@@ -1028,7 +1110,11 @@ export function runPhysicalKernel(
       : {}),
     batteryModelVersion: BATTERY_MODEL_VERSION,
     ...(params.getEvGridOnlyForYear
-      ? { zeroStorageBaselineVersion: ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY }
+      ? {
+          zeroStorageBaselineVersion: getEvFirstWithoutStorageForYear
+            ? ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY
+            : ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+        }
       : {}),
   };
 

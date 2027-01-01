@@ -1,6 +1,7 @@
 /**
- * B2 propagation check: the corrected EV-first PV-surplus 0 kWh baseline
- * (grid-only EV top-up counted entirely as grid import) must reach every
+ * B2/v3 propagation check: the EV-first PV-surplus 0 kWh baseline (EV planned
+ * without battery standby reservation, grid-only EV top-up counted entirely
+ * as grid import) must reach every
  * SpeicherGrenze consumer: the stored payload, the report metrics, the PDF
  * model and the household robustness kernels.
  *
@@ -89,18 +90,27 @@ function evFirstInput() {
 function baselines(call: KernelCall, year: number) {
   const load = call.params.getLoadForYear(year);
   const pv = call.params.getPvForYear(year);
-  const grid = call.params.getEvGridOnlyForYear?.(year);
-  if (!grid) throw new Error("expected an EV-first grid-only series");
+  const plan = call.params.getEvFirstWithoutStorageForYear?.(year);
+  if (!plan) throw new Error("expected an EV-first plan without storage");
   let corrected = 0;
   let gridSum = 0;
-  for (let i = 0; i < load.length; i++) {
-    corrected += Math.min(pv[i], load[i] - grid[i]);
-    gridSum += grid[i];
+  let loadSum = 0;
+  for (let i = 0; i < plan.loadKwh.length; i++) {
+    corrected += Math.min(pv[i], plan.loadKwh[i] - plan.evGridOnlyKwh[i]);
+    gridSum += plan.evGridOnlyKwh[i];
+    loadSum += plan.loadKwh[i];
   }
+  // Former rules, both on the EV plan of the battery runs.
+  const grid = call.params.getEvGridOnlyForYear?.(year);
+  if (!grid) throw new Error("expected an EV-first grid-only series");
+  let v2 = 0;
+  for (let i = 0; i < load.length; i++) v2 += Math.min(pv[i], load[i] - grid[i]);
   return {
     corrected,
+    v2,
     legacy: calculateEigenverbrauch(load, pv),
     gridSum,
+    loadSum,
   };
 }
 
@@ -157,8 +167,9 @@ describe("EV-first PV-surplus corrected baseline propagation (B2)", () => {
         expect(call.result.averageSelfConsumptionWithoutStorageKwh).toBe(
           b.corrected,
         );
-        // Baseline import = load − SC0 contains all grid-only EV energy.
-        expect(year.loadKwh - b.corrected).toBeGreaterThanOrEqual(
+        // Baseline import = load0 − SC0 contains all grid-only EV energy.
+        expect(year.loadWithoutStorageKwh).toBe(b.loadSum);
+        expect(b.loadSum - b.corrected).toBeGreaterThanOrEqual(
           b.gridSum - 1e-9,
         );
       }
@@ -166,9 +177,10 @@ describe("EV-first PV-surplus corrected baseline propagation (B2)", () => {
       // The main run (first call) shows a nonzero legacy discrepancy.
       const main = calls[0];
       const mainBaselines = baselines(main, YEAR);
-      const delta = mainBaselines.legacy - mainBaselines.corrected;
       expect(mainBaselines.gridSum).toBeGreaterThan(0);
-      expect(delta).toBeGreaterThan(0);
+      expect(mainBaselines.legacy).toBeGreaterThan(mainBaselines.v2);
+      // v3: the car takes the PV that the battery runs reserve for standby.
+      expect(mainBaselines.corrected).toBeGreaterThan(mainBaselines.v2);
       const corrected = main.result.averageSelfConsumptionWithoutStorageKwh;
       expect(corrected).toBe(mainBaselines.corrected);
 
@@ -195,6 +207,14 @@ describe("EV-first PV-surplus corrected baseline propagation (B2)", () => {
       expect(metrics.chart.data[0].size).toBe(0);
       expect(metrics.chart.data[0].eigenverbrauch).toBe(corrected);
       expect(metrics.eigenverbrauchOhneSpeicher).toBe(corrected);
+      // Autarky without storage pairs SC0 with the load of the same plan.
+      expect(output.speicherGrenz.averageLoadWithoutStorageKwhAnnual).toBe(
+        mainBaselines.loadSum,
+      );
+      expect(metrics.autarkieOhneUnroundedPct).toBeCloseTo(
+        (corrected / mainBaselines.loadSum) * 100,
+        9,
+      );
 
       // Robustness at 0 kWh (used when a house's technical size is 0):
       // import = load − corrected baseline, export = pv − corrected baseline.
@@ -203,7 +223,7 @@ describe("EV-first PV-surplus corrected baseline propagation (B2)", () => {
       const robustnessBaseline = baselines(robustnessCall, YEAR).corrected;
       expect(robustnessKpis?.eigenverbrauchKwh).toBe(robustnessBaseline);
       expect(robustnessKpis?.netzbezugKwh).toBe(
-        robustnessCall.result.averageLoadKwhAnnual - robustnessBaseline,
+        baselines(robustnessCall, YEAR).loadSum - robustnessBaseline,
       );
       expect(robustnessKpis?.einspeisungKwh).toBe(
         robustnessCall.result.averagePvYieldKwhAnnual - robustnessBaseline,

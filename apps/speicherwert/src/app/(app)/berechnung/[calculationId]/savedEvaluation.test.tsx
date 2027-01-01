@@ -105,6 +105,38 @@ describe("saved SPEICHERWERT evaluation", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("shows a completed EV-first evaluation of an older baseline rule, but offers no new prices", async () => {
+    const evFirst = (version: string) => {
+      const plain = pricedJob();
+      const input = plain.job.source_input as { ev: Record<string, unknown> };
+      // EV-first: PV surplus without a phase mode.
+      const ev = { ...input.ev };
+      delete ev.phaseMode;
+      const priced = pricedJob({ evFirst: true, input: { ...input, ev } });
+      return {
+        ...priced,
+        job: { ...priced.job, zero_storage_baseline_version: version },
+        pricingId: PRICING, status: "unchanged", createdAt: "2026-12-16T13:05:00+00:00", assumptions: ASSUMPTIONS,
+      };
+    };
+    mocks.loadStoredPricedJob.mockResolvedValue(evFirst("zero-storage-baseline/v2"));
+    const html = await render();
+    // The stored result itself is shown.
+    expect(html).toContain("16.12.2026");
+    expect(html).toContain("Kumulierter Speichernutzen");
+    expect(html).toContain("Nach 15 Jahren");
+    expect(html).not.toContain("nicht lesbar");
+    // No price entry; the way to a new calculation instead.
+    expect(html).not.toContain("price-import");
+    expect(html).not.toContain("Mit neuen Preisen bewerten");
+    expect(html).toContain('data-testid="repricing-blocked"');
+    expect(html).toContain("eine neue SPEICHERGRENZE-Berechnung nötig");
+    expect(html).toContain(`href="https://speichergrenze.pvnavigator.de/result/${ID}"`);
+
+    mocks.loadStoredPricedJob.mockResolvedValue(evFirst("zero-storage-baseline/v3"));
+    expect(await render()).toContain("Mit neuen Preisen bewerten");
+  });
+
   it("answers 404 for incomplete or malformed ids and for ids that do not belong together", async () => {
     const queries: Record<string, string>[] = [{ auftrag: JOB }, { bewertung: PRICING }, { auftrag: "x", bewertung: PRICING }, { auftrag: JOB, bewertung: `${PRICING}x` }];
     for (const query of queries) {

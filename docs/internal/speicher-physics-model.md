@@ -89,7 +89,7 @@ Die **Produktionssimulation** erfolgt in 15-Minuten-Schritten. Jedes modellierte
 - Wärmepumpe: Luft/Wasser über gemessene 15-Minuten-Referenzprofile (ThermBuild), Wasser/Wasser über das gemessene WPuQ-Referenzprofil, jeweils gleichmäßig auf die eingegebene Jahres-kWh skaliert. Gemeinsames Skalierungsprinzip: [Load Profile Scaling Principle](#load-profile-scaling-principle).
 - Elektroauto (EV v1): generiertes zustandsbehaftetes Heimladeprofil, separat für jedes Wetterjahr (35.040 Schritte). Nur die Heimladung geht in die Haushaltslast. Arbeitsplatzladung erscheint nicht im Lastprofil. Keine gemessene Template-Skalierung. Siehe [2.4 Electric Vehicle](#24-electric-vehicle).
 - Merge: indexweise, alle Komponenten müssen dieselbe Länge haben (kein Mix 8760 + 35040).
-- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.3.1`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.2.0`.
+- Kernel: `timeStepHours = 0.25`, `BATTERY_MODEL_VERSION = 1.3.1`, `PHYSICAL_KERNEL_SCHEMA_VERSION = 1.3.0`.
 - Stundenhelfer (BDEW hourly, `createHeatPumpComponent` 8760) bleiben für Regression/Rollback.
 
 ---
@@ -525,7 +525,7 @@ Stored reports whose EV metadata does not cite `ev-v1-all-day-assumed-charge-win
 
 When `chargingStrategy` is `pv-surplus`, home charging is no longer “fill immediately”. The vehicle energy state stays continuous across midnight. The departure is still the existing event boundary, including midnight on a full-day connection. This strategy does not use the ordinary 11:00–16:00 assumed window. The target at that boundary is the upcoming trip plus the configured `reserveKwh`, capped by usable capacity. An omitted reserve is 0 kWh.
 
-Connected slots take PV surplus whenever the vehicle can accept it, including above the departure target. Surplus is what remains after household and heat-pump load and after the stationary system's 15 W auxiliary. If the target is already met, grid charging is skipped. A shortfall is only the missing kilowatt-hours, placed on the latest connected slots before departure that still have power headroom. Midnight is not a trigger.
+Connected slots take PV surplus whenever the vehicle can accept it, including above the departure target. Surplus is what remains after household and heat-pump load and after the auxiliary power of the simulated battery specification (15 W in production). The case without storage is planned separately with 0 W (baseline v3, see “Direktverbrauch ohne Speicher”). If the target is already met, grid charging is skipped. A shortfall is only the missing kilowatt-hours, placed on the latest connected slots before departure that still have power headroom. Midnight is not a trigger.
 
 Priority for PV surplus: household and heat pump, then auxiliary, then the EV, then the stationary battery with its existing charge losses, then export. The stationary battery does not discharge into the EV; the grid top-up is grid import. The plan uses the modelled weather-year PV and inflexible-load series with perfect foresight. There is no separate forecast uncertainty and no tariff signal. No extra EV loss factor is applied.
 
@@ -1145,11 +1145,13 @@ PV-Energie, die im selben Stundenintervall unmittelbar den Haushaltsverbrauch ei
 
 EV-first PV-surplus (`chargingStrategy: "pv-surplus"` without `phaseMode`, kernel input `getEvGridOnlyForYear`): the EV's grid-only top-up stays grid import in the 0 kWh baseline, exactly as in the battery runs (`battery.ts`). Implemented in `runPhysicalKernel` (`selfConsumptionExcludingGridOnly`, `packages/pv-core/src/physicalKernel.ts`):
 
-`EV₀ = Σ min(PV, Last − E_EV,Netz)`
+`EV₀ = Σ min(PV, Last₀ − E_EV,Netz,₀)`
 
-Baseline grid import `Last − EV₀` therefore contains all grid-only EV energy; baseline export is `PV − EV₀`. Before this correction (B2, 2026-12) the baseline used `Σ min(PV, Last)` on this path, so PV could serve grid-only EV energy; measured effect ≤ 0.86 kWh/a in representative setups and ≤ 8.15 kWh/a in stress setups (`research/ev-first-baseline-discrepancy/REPORT.md`). Stored reports keep their snapshot values. No-EV, unmanaged and storage-first paths are unchanged.
+`Last₀` and `E_EV,Netz,₀` come from the EV plan of a house without a battery system (`getEvFirstWithoutStorageForYear`; `prepareScenario` → `evFirstPlan(0)`): no battery, no auxiliary demand, no PV reserved for it. Battery runs use the plan that reserves the auxiliary power of their own specification (`evFirstPlan(spec.auxiliaryPowerW)`). Household, heat pump, PV, driving demand and charging windows are identical; the charging schedule may differ.
 
-Version marker (as written for model 1.2.0; the current model is 1.3.1, which does not change this baseline): the kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) only when `getEvGridOnlyForYear` was supplied. New EV-first snapshots store it as `result_snapshot.zero_storage_baseline_version`. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
+Baseline grid import `Last₀ − EV₀` therefore contains all grid-only EV energy; baseline export is `PV − EV₀`. Before this correction (B2, 2026-12) the baseline used `Σ min(PV, Last)` on this path, so PV could serve grid-only EV energy; measured effect ≤ 0.86 kWh/a in representative setups and ≤ 8.15 kWh/a in stress setups (`research/ev-first-baseline-discrepancy/REPORT.md`). Stored reports keep their snapshot values. No-EV, unmanaged and storage-first paths are unchanged.
+
+Version marker (as written for model 1.2.0; the current model is 1.3.1, which does not change this baseline): the kernel result carries `zeroStorageBaselineVersion = "zero-storage-baseline/v2"` (`ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY`) when only `getEvGridOnlyForYear` was supplied, and `"zero-storage-baseline/v3"` (`ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY`) when the plan without storage was supplied too, which production EV-first runs always do. v2 applied the formula to the plan of the battery runs, which reserves 15 W although no battery exists; effect: baseline grid import falls and direct consumption rises by the same amount, 2.1–3.1 kWh/a in the four reference cases (mean of 15 weather years; largest single weather year 6.5 kWh) and 9–10 kWh/a in the two golden-master cases with synthetic weather. New EV-first snapshots store the marker as `result_snapshot.zero_storage_baseline_version` and the load without storage as `speicherGrenz.averageLoadWithoutStorageKwhAnnual`; a v3 snapshot without that load, or with a value that is not a finite number above 0, is incompatible. Stored v2 reports are shown unchanged. Older snapshots omit it and stay readable; an unknown value makes the stored report incompatible (`packages/energy-simulation/src/zeroStorageBaseline.ts`, re-exported by `apps/speicher-physik/src/lib/zeroStorageBaseline.ts`).
 
 In mathematical result formulas, `EV` historically denotes Eigenverbrauch. In section 2.4, EV denotes Electric Vehicle.
 
@@ -1787,7 +1789,8 @@ Kapazitätsgrenze der normalen PV-Ladung (Schritt 6 der Reihenfolge oben). Unver
 Reservenerhaltung, Wirkungsgrade, Standby (15 W), Selbstentladung, Leistungsgrenzen, Entladung,
 EV-Prioritäten, DC-Vollzyklen-Definition, C250 und C1 (`dc-full-cycles-reserve-additive-v1`),
 80-%-Planungsannahme, Wetterjahr-Mittelung, Kapazitäts-Sweep. `PHYSICAL_KERNEL_SCHEMA_VERSION`
-bleibt `1.2.0` (Struktur des Ergebnisobjekts unverändert).
+blieb dabei `1.2.0` (Struktur des Ergebnisobjekts unverändert); `1.3.0` kam erst mit den Feldern
+der EV-first-Baseline v3 (2027-01-01). Das Berechnungsschema 1.3.0 ist nicht das Batteriemodell 1.3.0.
 
 **Fehler bis 1.3.0.** Der freie Speicherplatz \(E_\mathrm{frei}=(s_\max-s)\,C\) ist gespeicherte
 (interne) Energie, wurde aber mit der Energie am Eingang des Ladepfades verglichen:
@@ -1914,7 +1917,7 @@ Der kostenlose SpeicherGrenze-Pfad ruft das Kernel mit `includeHourly: false` au
 PhysicalKernelResult
   meta
     modelVersion              (= BATTERY_MODEL_VERSION, derzeit 1.3.1)
-    kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.2.0)
+    kernelSchemaVersion       (Form des Ergebnisobjekts, derzeit 1.3.0)
     timeStepHours             (Produktion: 0.25)
     timeStepMinutes           (Produktion: 15)
     stepsPerYear              (Produktion: 35040)

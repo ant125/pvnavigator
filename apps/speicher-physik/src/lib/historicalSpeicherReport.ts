@@ -31,8 +31,10 @@ import {
   SIZING_RULE_DC_FULL_CYCLES_RESERVE_ADDITIVE,
   type SizingMethodology,
 } from "@/lib/speicherRecommendation";
+import { ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY } from "../../../../packages/pv-core";
 import {
   ZeroStorageBaselineError,
+  readZeroStorageBaselineLoadKwh,
   readZeroStorageBaselineVersion,
   type ZeroStorageBaselineVersion,
 } from "@/lib/zeroStorageBaseline";
@@ -399,6 +401,15 @@ export function parseHistoricalSpeicherReport(
     zeroStorageBaselineVersion = readZeroStorageBaselineVersion(
       row.result_snapshot,
     );
+    // Baseline v3 belongs to its own load; without a valid one the stored
+    // "ohne Speicher" figures could only be paired with the load of the
+    // battery runs. A stored load must be valid in any case.
+    if (
+      zeroStorageBaselineVersion === ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY ||
+      speicherGrenz.averageLoadWithoutStorageKwhAnnual !== undefined
+    ) {
+      readZeroStorageBaselineLoadKwh(row.result_snapshot);
+    }
   } catch (error) {
     if (error instanceof ZeroStorageBaselineError) {
       return incompatibleFromRow(row);

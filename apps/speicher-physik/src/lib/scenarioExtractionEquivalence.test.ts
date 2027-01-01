@@ -12,7 +12,7 @@ import {
 } from "@energy-simulation/core";
 import {
   STEPS_PER_NON_LEAP_YEAR_15,
-  ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "../../../../packages/pv-core";
 import {
   calculateSpeicherResult,
@@ -119,7 +119,7 @@ describe("B4 extraction: package API equals SpeicherGrenze entry point", () => {
         // Zero-storage baseline marker: EV-first PV-surplus only, same value
         // on the kernel and on the app result.
         expect(kernel.zeroStorageBaselineVersion).toBe(
-          testCase.marker ? ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY : undefined,
+          testCase.marker ? ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY : undefined,
         );
         expect(viaApp.zeroStorageBaselineVersion).toBe(kernel.zeroStorageBaselineVersion);
       },

@@ -7,7 +7,7 @@
  * 1. `result_schema_version` is `speicher-grenze-result/v3`,
  * 2. `battery_model_version` is the current `BATTERY_MODEL_VERSION`,
  * 3. the zero-storage baseline gate passes (EV-first PV-surplus rows need
- *    `zero-storage-baseline/v2`; see zeroStorageBaseline.ts).
+ *    `zero-storage-baseline/v3`; see zeroStorageBaseline.ts).
  * Otherwise a fresh SpeicherGrenze calculation is required. Malformed rows,
  * unknown baseline markers and contradictory EV metadata throw.
  *

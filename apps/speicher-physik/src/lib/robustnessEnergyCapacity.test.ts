@@ -84,3 +84,30 @@ describe("energyKpisAtSize", () => {
     expect(robustnessEnergyMatchesCapacity(undefined, 12)).toBe(false);
   });
 });
+
+describe("robustness energies at 0 kWh, EV-first (baseline v3)", () => {
+  // By hand: 2 000 kWh of 8 000 kWh load = 25 %, import 6 000, export 13 000 − 2 000.
+  const evFirst = (loadWithoutStorage: unknown) =>
+    ({
+      ...kernelAt({ 9: { eigenverbrauch: 6000, grid: 4000, exportKwh: 6500 } }),
+      averageSelfConsumptionWithoutStorageKwh: 2000,
+      averageLoadKwhAnnual: 10000,
+      averageLoadWithoutStorageKwhAnnual: loadWithoutStorage,
+      zeroStorageBaselineVersion: "zero-storage-baseline/v3",
+    }) as PhysicalKernelResult;
+
+  it("uses the load of the case without storage, and the battery load at other sizes", () => {
+    expect(energyKpisAtSize(evFirst(8000), 0)).toMatchObject({
+      autarkiePct: 25,
+      netzbezugKwh: 6000,
+      einspeisungKwh: 11000,
+    });
+    expect(energyKpisAtSize(evFirst(8000), 9)?.autarkiePct).toBe(60);
+  });
+
+  it("rejects a missing or invalid load instead of using the battery load", () => {
+    for (const bad of [undefined, null, 0, -5, Number.NaN]) {
+      expect(() => energyKpisAtSize(evFirst(bad), 0)).toThrow(/finite load above 0 kWh/);
+    }
+  });
+});

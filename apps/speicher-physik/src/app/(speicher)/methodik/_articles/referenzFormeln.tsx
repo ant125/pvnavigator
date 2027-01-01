@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { PHYSICAL_KERNEL_SCHEMA_VERSION } from "../../../../../../../packages/pv-core";
 import { MethodikBatteryIntervalDemo } from "@/components/methodik/MethodikBatteryIntervalDemo";
 import type { MethodikBacklink } from "@/components/methodik/MethodikBibliography";
 import {
@@ -95,7 +96,7 @@ export function ReferenzFormelnSections() {
       </MethodikP>
       <MethodikP>
         Die nachfolgenden Formeln beziehen sich auf das Batteriemodell 1.3.1 und
-        das physikalische Berechnungsschema 1.2.0.
+        das physikalische Berechnungsschema {PHYSICAL_KERNEL_SCHEMA_VERSION}.
       </MethodikP>
 
       {/* ——— F-01 ——— */}

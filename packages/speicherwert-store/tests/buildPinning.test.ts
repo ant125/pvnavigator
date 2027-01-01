@@ -182,11 +182,15 @@ describe("server readiness (database answers stubbed)", () => {
     rpc: async () => ({ data: message ? null : data, error: message ? { message } : null }),
   });
 
-  const current = { schema: "speicherwert-server/3", sourceBatteryModelVersion: BATTERY_MODEL_VERSION };
+  const current = {
+    schema: "speicherwert-server/3",
+    sourceBatteryModelVersion: BATTERY_MODEL_VERSION,
+    migrations: ["20261226120000", "20270101120000"],
+  };
 
   it("is ready only with the current schema, a key and a build id", async () => {
     expect(await checkSpeicherwertReadiness({ serviceClient: answering(current), env }))
-      .toEqual({ ready: true, problems: [], buildIdSource: "vercel", simulationBuildId: expect.stringMatching(/^vercel:dpl_X:node-/) });
+      .toEqual({ ready: true, problems: [], limitations: [], buildIdSource: "vercel", simulationBuildId: expect.stringMatching(/^vercel:dpl_X:node-/) });
     expect((await checkSpeicherwertReadiness({ serviceClient: answering({ schema: "speicherwert-server/1" }), env })).problems)
       .toEqual(["database-schema-outdated"]);
     expect((await checkSpeicherwertReadiness({
@@ -200,6 +204,19 @@ describe("server readiness (database answers stubbed)", () => {
       serviceClient: answering(current),
       env: { VERCEL: "1", SUPABASE_SERVICE_ROLE_KEY: "present" },
     })).problems).toEqual(["build-id-unavailable"]);
+  });
+
+  it("names a missing EV-first baseline v3 migration without blocking the other charging modes", async () => {
+    const unlisted = { schema: current.schema, sourceBatteryModelVersion: current.sourceBatteryModelVersion };
+    for (const answer of [{ ...current, migrations: ["20261226120000"] }, { ...current, migrations: "x" }, unlisted]) {
+      expect(await checkSpeicherwertReadiness({ serviceClient: answering(answer), env })).toMatchObject({
+        ready: true,
+        problems: [],
+        limitations: ["ev-first-baseline-migration-missing"],
+      });
+    }
+    // Unknown while the database does not answer: the real problem is reported alone.
+    expect((await checkSpeicherwertReadiness({ serviceClient: answering(null, "fetch failed"), env })).limitations).toEqual([]);
   });
 
   it("detects a missing battery model 1.3.1 migration (marker /2, as before it)", async () => {

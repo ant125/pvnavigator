@@ -23,6 +23,7 @@ export function sourceRow(id: string, over: Partial<SourceListRow> = {}): Source
     battery_model_version: SOURCE_REUSE_POLICY_V1.batteryModelVersion,
     snapshot_ev: { enabled: false },
     snapshot_baseline: null,
+    snapshot_baseline_load: null,
     snapshot_presentation: { recommendedPlanningSize: 8 },
     ...over,
   };

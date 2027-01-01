@@ -378,6 +378,117 @@ unreadable) although no data is lost. For a defect found after the release,
 prefer a forward fix; use the rollback only if the 1.3.1 results themselves
 must be withdrawn.
 
+### EV-first baseline v3: release notes, order and recovery
+
+**Status: prepared, NOT released (2027-01-01).** Nothing in this section has
+been deployed, and migration `20270101120000` has not been applied to any
+shared or production database by this change. Every step needs separate owner
+approval.
+
+**Release notes**
+
+- *Scope:* EV-first PV surplus charging (`pv-surplus` without `phaseMode`).
+  The product form cannot create it; only direct `POST /api/calculate` requests
+  and older rows use it. Other charging modes and calculations without an EV
+  are unchanged.
+- *Correction:* the case without storage is planned without the 15 W standby
+  demand of a battery system that does not exist (`zero-storage-baseline/v3`).
+  Before (v2), the car was offered 3.75 Wh less PV per quarter hour and took it
+  from the grid.
+- *Effect:* grid import without storage falls by 2.1–3.1 kWh per year in the
+  four reference cases (mean of 15 weather years), and the storage benefit
+  falls by the same energy. Battery results, technical limit, recommended size
+  and cycles are unchanged.
+- *Versions:* `PHYSICAL_KERNEL_SCHEMA_VERSION` 1.2.0 → 1.3.0 (new optional
+  kernel fields and marker); `BATTERY_MODEL_VERSION` stays 1.3.1; result schema
+  stays `speicher-grenze-result/v3`; readiness marker stays
+  `speicherwert-server/3`. The kernel schema 1.3.0 is not the former, never
+  released battery model 1.3.0.
+- *Stored data:* no row is rewritten. SPEICHERGRENZE reports with v2 stay
+  readable and keep their figures. Completed SPEICHERWERT evaluations of v2
+  EV-first calculations can be viewed, but not priced again or used for a new
+  evaluation; a new SPEICHERGRENZE calculation is required first.
+- *Validation:* a v3 result must carry its load without storage as a finite
+  number above zero. Otherwise the report is incompatible and the source invalid
+  (application, Hub and database).
+
+**Before the release (read-only checks)**
+
+1. `supabase migration list --linked`: production must end at `20261226120000`.
+   If `20270101120000` is already listed, stop: this file was corrected after its
+   first draft and must then be split into a new migration.
+2. Count EV-first rows in production, so that the affected number is known:
+   sources with `input.ev.chargingStrategy = 'pv-surplus'` and no `phaseMode`,
+   and `private.speicherwert_jobs` with `source_ev_first`.
+3. Record the current production deployments of all three apps and the row
+   counts of `calculations`, `speicherwert_jobs`, `speicherwert_ledger_years`
+   and `speicherwert_pricings`.
+4. SPEICHERWERT deploys from `feat/speicherwert`, the other two apps from
+   `main`. Both branches need the same commit of this change.
+
+**Order**
+
+| Step | Action | State until the next step (EV-first only; everything else keeps working) |
+|---|---|---|
+| 1 | Apply migration `20270101120000` | The previous SPEICHERWERT build gets "recalculation required" for v2 sources. Repricing a completed v2 evaluation is refused by the database; that build shows it as a general error |
+| 2 | Deploy SPEICHERWERT (`feat/speicherwert`) | Accepts v3 only; v2 evaluations open without the price form |
+| 3 | Deploy SPEICHERGRENZE and Hub (`main`) | New EV-first results carry v3 and can be used |
+
+After step 2 the log line must read `[speicherwert] readiness
+{"ready":true,"problems":[],"limitations":[],…}`. If an application is deployed
+before the migration, the line stays `ready:true` but names
+`"limitations":["ev-first-baseline-migration-missing"]`: new EV-first
+evaluations are refused with "currently unavailable", all others continue. The
+readiness marker was not raised, because that would stop every evaluation for a
+change that concerns one charging mode.
+
+**Recovery**
+
+Prefer a forward fix. No step below deletes or rewrites a row.
+
+1. *Application defect, default:* roll back only the affected application and
+   **leave the migration in place**. The database then still refuses v2
+   sources and keeps v3 rows valid. Roll back SPEICHERGRENZE before
+   SPEICHERWERT, so that no new v3 source is created that SPEICHERWERT cannot
+   read.
+2. *Database rollback, only if v2 EV-first sources must be accepted again:*
+   after both applications were rolled back, copy
+   `supabase/rollback/20270101120000_speicherwert_ev_first_baseline_v3.rollback.sql`
+   into `supabase/migrations/` under a new timestamp, dry run, then apply. It
+   restores four functions and keeps the widened constraints, so stored v3 jobs
+   stay valid.
+3. *Return to v3:* apply the content of `20270101120000` again under a new
+   timestamp, then deploy the applications. Stored v3 sources and evaluations
+   are usable again without recalculation.
+4. After each step compare the row counts with the recorded ones.
+
+Limits while the previous builds run:
+
+- The previous SPEICHERGRENZE build shows v3 reports as „inkompatibel“.
+- The previous SPEICHERWERT build cannot open v3 EV-first evaluations. It does
+  not handle that ledger error and shows its retry page, although a retry does
+  not help (read from its code, not run). The data is intact.
+- Unfinished jobs are pinned to their build and need a restart; on a v3 source
+  the restart is refused.
+- After the database rollback v3 sources are reported as invalid, not as
+  "recalculation required", and new evaluations of v2 sources use the
+  superseded baseline again.
+
+Steps 2 and 3 and the first migration over stored v2 data are checked locally
+with stored v2 and v3 evaluations
+(`supabase/tests/ev_first_baseline_v3_recovery/`): all rows are byte-identical
+and readable before and after.
+
+**Performance (local measurements, Apple M1, not measured on Vercel)**
+
+- Heaviest EV-first request (15 weather years, 28 capacities, water/water heat
+  pump, 27 household and 24 heat-pump profiles): 37.0 s before, 56.9 s after,
+  measured side by side. The EV is planned twice per profile and year.
+- `/api/calculate` has `maxDuration = 300`. A slower server CPU or a backup
+  reserve (additional sizing runs) reduces the margin. Check the duration in the
+  function log after the first EV-first request.
+- Other charging modes do no additional work.
+
 ## Account reports: saved SPEICHERWERT evaluations in the Hub (live since 2026-12-22)
 
 The Hub account (`/konto/berechnungen` as default page, `/konto/profil`,

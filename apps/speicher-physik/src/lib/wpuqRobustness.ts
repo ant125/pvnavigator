@@ -1,6 +1,10 @@
 import "server-only";
 
-import { TIME_STEP_HOURS_15 } from "../../../../packages/pv-core";
+import type { PreparedScenario } from "@energy-simulation/core";
+import {
+  TIME_STEP_HOURS_15,
+  type EvFirstWithoutStorageYear,
+} from "../../../../packages/pv-core";
 import {
   mergeHouseholdLoadComponents,
   type LoadComponent,
@@ -66,11 +70,7 @@ export type RunWpuqHouseholdRobustnessParams = {
    * Replan PV-surplus charging on this household's inflexible load.
    * When set, `getEvForYear` is not used. The grid top-up stays on the grid.
    */
-  dispatchEvSurplus?: (args: {
-    year: number;
-    inflexibleLoadKwh: readonly number[];
-    pvKwh: readonly number[];
-  }) => { component: LoadComponent; gridOnlyKwh: number[] };
+  dispatchEvSurplus?: PreparedScenario["dispatchEvSurplus"];
   /**
    * PV-Überschussladen inside the kernel, once per storage size.
    * Do not combine with `dispatchEvSurplus`.
@@ -205,6 +205,7 @@ export async function simulateWpuqHouseholdRobustness(
     const surplusPvByYear: Record<number, number[]> = {};
     const surplusLoadByYear: Record<number, number[]> = {};
     const surplusGridByYear: Record<number, number[]> = {};
+    const withoutStorageByYear: Record<number, EvFirstWithoutStorageYear> = {};
     if (dispatchEvSurplus) {
       const inflexible = mergedWithoutEv;
       for (const year of surplusYears) {
@@ -219,14 +220,17 @@ export async function simulateWpuqHouseholdRobustness(
         });
         surplusPvByYear[year] = pv;
         surplusGridByYear[year] = ev.gridOnlyKwh;
-        surplusLoadByYear[year] = mergeHouseholdLoadComponents({
-          householdProfile: scaled,
-          householdAnnualKwh: target,
-          extras: extrasForYear({
-            heatPumpComponent,
-            evComponent: ev.component,
-          }),
-        });
+        const loadWith = (evComponent: LoadComponent) =>
+          mergeHouseholdLoadComponents({
+            householdProfile: scaled,
+            householdAnnualKwh: target,
+            extras: extrasForYear({ heatPumpComponent, evComponent }),
+          });
+        surplusLoadByYear[year] = loadWith(ev.component);
+        withoutStorageByYear[year] = {
+          loadKwh: loadWith(ev.withoutStorage.component),
+          evGridOnlyKwh: ev.withoutStorage.gridOnlyKwh,
+        };
       }
     }
 
@@ -249,6 +253,9 @@ export async function simulateWpuqHouseholdRobustness(
         : params.getPvForYear,
       getEvGridOnlyForYear: dispatchEvSurplus
         ? (year) => surplusGridByYear[year]
+        : undefined,
+      getEvFirstWithoutStorageForYear: dispatchEvSurplus
+        ? (year) => withoutStorageByYear[year]
         : undefined,
       applyStorageFirstEv: params.applyStorageFirstEv,
       latitude: 0,

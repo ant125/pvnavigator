@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { isEvFirstPvSurplusInput } from "@energy-simulation/core/zeroStorageBaseline";
 import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH } from "@pv-core/calculations";
 import {
   canonicalSpeicherwertEvaluationRef,
@@ -157,6 +158,9 @@ async function savedEvaluationPage(ref: SpeicherwertEvaluationRef) {
           jobId: evaluation.jobId,
           pricingId: evaluation.pricingId,
           notice: evaluation.provenanceChecked ? null : FLOW_MESSAGES.provenanceUnchecked,
+          repricingBlocked: evaluation.repricingBlocked
+            ? recalculationRequiredMessage(evaluation.repricingBlocked)
+            : null,
         }}
         speicherGrenzeUrl={getSpeicherGrenzeResultUrl(ref.calculationId) ?? getSpeicherGrenzeCalculateUrl()}
         signInUrl={signInUrl}
@@ -248,6 +252,18 @@ export default async function BerechnungPage({
     return (
       <MessagePage title="Prüfung gerade nicht möglich" message={FLOW_MESSAGES.sourceCheckFailed}>
         <RetryButton />
+      </MessagePage>
+    );
+  }
+
+  // Only EV-first sources need the baseline v3 migration; everything else runs.
+  if (
+    readiness.limitations.includes("ev-first-baseline-migration-missing") &&
+    isEvFirstPvSurplusInput((row.input as Record<string, unknown> | null)?.ev)
+  ) {
+    return (
+      <MessagePage message={FLOW_MESSAGES.unavailable}>
+        <RetryButton label="Erneut versuchen" />
       </MessagePage>
     );
   }

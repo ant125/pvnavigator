@@ -9,6 +9,7 @@ import {
   BATTERY_MODEL_VERSION,
   STEPS_PER_NON_LEAP_YEAR_15,
   ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "../../../../packages/pv-core";
 import {
   type CalculateSpeicherResultOutput,
@@ -24,6 +25,7 @@ import {
 } from "./zeroStorageBaseline";
 
 const V2 = "zero-storage-baseline/v2";
+const V3 = "zero-storage-baseline/v3";
 
 function syntheticPv15(): number[] {
   const out = new Array<number>(STEPS_PER_NON_LEAP_YEAR_15);
@@ -125,9 +127,10 @@ async function snapshotRow(ev: HouseholdCalculationInput["ev"]) {
 }
 
 describe("zero-storage baseline marker: write path", () => {
-  it("names the marker v2 independently of BATTERY_MODEL_VERSION (1.3.1)", () => {
+  it("names the markers independently of BATTERY_MODEL_VERSION (1.3.1)", () => {
     expect(BATTERY_MODEL_VERSION).toBe("1.3.1");
     expect(ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY).toBe(V2);
+    expect(ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY).toBe(V3);
     expect(ZERO_STORAGE_BASELINE_SNAPSHOT_KEY).toBe("zero_storage_baseline_version");
   });
 
@@ -138,9 +141,11 @@ describe("zero-storage baseline marker: write path", () => {
       const snapshot = row.result_snapshot as Record<string, unknown>;
       expect(row.battery_model_version).toBe(BATTERY_MODEL_VERSION);
       if (mode === "EV-first PV-surplus") {
-        expect(output.zeroStorageBaselineVersion).toBe(V2);
-        expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V2);
+        expect(output.zeroStorageBaselineVersion).toBe(V3);
+        expect(snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]).toBe(V3);
+        expect(output.speicherGrenz.averageLoadWithoutStorageKwhAnnual).toBeGreaterThan(0);
       } else {
+        expect("averageLoadWithoutStorageKwhAnnual" in output.speicherGrenz).toBe(false);
         expect("zeroStorageBaselineVersion" in output).toBe(false);
         expect(ZERO_STORAGE_BASELINE_SNAPSHOT_KEY in snapshot).toBe(false);
       }
@@ -154,10 +159,11 @@ describe("zero-storage baseline marker: write path", () => {
 });
 
 describe("zero-storage baseline marker: read path", () => {
-  it("reads absent as null, v2 as v2 and rejects every other value", () => {
+  it("reads absent as null, v2 and v3 as stored and rejects every other value", () => {
     expect(readZeroStorageBaselineVersion({})).toBeNull();
     expect(readZeroStorageBaselineVersion({ zero_storage_baseline_version: V2 })).toBe(V2);
-    for (const bad of ["zero-storage-baseline/v1", "zero-storage-baseline/v3", "", null, 2, {}]) {
+    expect(readZeroStorageBaselineVersion({ zero_storage_baseline_version: V3 })).toBe(V3);
+    for (const bad of ["zero-storage-baseline/v1", "zero-storage-baseline/v4", "", null, 2, {}]) {
       expect(() =>
         readZeroStorageBaselineVersion({ zero_storage_baseline_version: bad }),
       ).toThrow(ZeroStorageBaselineError);
@@ -181,13 +187,54 @@ describe("zero-storage baseline marker: read path", () => {
     });
   }, 60_000);
 
+  it("stored v2 report: shown with its stored values, but needs a fresh calculation for reuse", async () => {
+    const { row } = await snapshotRow(EV_FIRST);
+    // A v2 report has one load for both cases and no load without storage.
+    const snapshot = structuredClone(row.result_snapshot) as Record<string, unknown> & {
+      speicherGrenz: Record<string, unknown>;
+    };
+    delete snapshot.speicherGrenz.averageLoadWithoutStorageKwhAnnual;
+    snapshot[ZERO_STORAGE_BASELINE_SNAPSHOT_KEY] = V2;
+    const stored = { ...row, result_snapshot: snapshot };
+
+    const parsed = parseHistoricalSpeicherReport(stored);
+    expect(parsed.status).toBe("ok");
+    if (parsed.status === "ok") {
+      expect(parsed.report.zeroStorageBaselineVersion).toBe(V2);
+      expect(parsed.report.speicherGrenz).toStrictEqual(snapshot.speicherGrenz);
+    }
+    expect(assessZeroStorageBaselineReuse(stored)).toEqual({
+      status: "recalculation-required",
+      reason: "legacy-ev-first-baseline",
+    });
+  }, 60_000);
+
+  it("a v3 report without a valid load without storage is rejected by the reader and the reuse gate", async () => {
+    const { row } = await snapshotRow(EV_FIRST);
+    for (const bad of [undefined, null, "4500", Number.NaN, Number.POSITIVE_INFINITY, 0, -1]) {
+      const snapshot = structuredClone(row.result_snapshot) as Record<string, unknown> & {
+        speicherGrenz: Record<string, unknown>;
+      };
+      if (bad === undefined) delete snapshot.speicherGrenz.averageLoadWithoutStorageKwhAnnual;
+      else snapshot.speicherGrenz.averageLoadWithoutStorageKwhAnnual = bad;
+      const stored = { ...row, result_snapshot: snapshot };
+      expect(parseHistoricalSpeicherReport(stored).status, String(bad)).toBe("incompatible");
+      expect(() => assessZeroStorageBaselineReuse(stored), String(bad)).toThrow(ZeroStorageBaselineError);
+    }
+    const withoutResult = structuredClone(row.result_snapshot) as Record<string, unknown>;
+    delete withoutResult.speicherGrenz;
+    expect(() => assessZeroStorageBaselineReuse({ ...row, result_snapshot: withoutResult })).toThrow(
+      ZeroStorageBaselineError,
+    );
+  }, 60_000);
+
   it("unknown marker values are rejected explicitly by the reader and the reuse gate", async () => {
     const { row } = await snapshotRow(EV_FIRST);
     const unknown = {
       ...row,
       result_snapshot: {
         ...(row.result_snapshot as Record<string, unknown>),
-        [ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]: "zero-storage-baseline/v3",
+        [ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]: "zero-storage-baseline/v9",
       },
     };
     expect(parseHistoricalSpeicherReport(unknown).status).toBe("incompatible");
@@ -196,15 +243,17 @@ describe("zero-storage baseline marker: read path", () => {
 
   it("rejects a marker on a non-EV-first row and contradictory EV metadata", async () => {
     const { row } = await snapshotRow(EV_MODES.Standardladen);
-    expect(() =>
-      assessZeroStorageBaselineReuse({
-        ...row,
-        result_snapshot: {
-          ...(row.result_snapshot as Record<string, unknown>),
-          [ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]: V2,
-        },
-      }),
-    ).toThrow(/not EV-first/);
+    for (const marker of [V2, V3]) {
+      expect(() =>
+        assessZeroStorageBaselineReuse({
+          ...row,
+          result_snapshot: {
+            ...(row.result_snapshot as Record<string, unknown>),
+            [ZERO_STORAGE_BASELINE_SNAPSHOT_KEY]: marker,
+          },
+        }),
+      ).toThrow(/not EV-first/);
+    }
 
     const evFirst = (await snapshotRow(EV_FIRST)).row;
     const snapshot = evFirst.result_snapshot as Record<string, unknown>;

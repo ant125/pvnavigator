@@ -137,6 +137,8 @@ export type SavedEvaluationView = {
   pricingId: string;
   /** Shown above the report (e.g. sizing figures could not be checked). */
   notice: string | null;
+  /** Set when the evaluation can only be viewed: shown instead of the price form. */
+  repricingBlocked: string | null;
 };
 
 export function CalculationFlow({
@@ -272,69 +274,85 @@ export function CalculationFlow({
   const inputs = (
     <div className="space-y-panel-gap">
       <SourcePanel source={source} />
-      <form className={PANEL} aria-labelledby="inputs-prices" onSubmit={submit} noValidate>
-        <div className={PANEL_HEAD}>
-          <h2 id="inputs-prices" className="min-w-0 text-sm font-bold uppercase text-ink">
-            Preise
-          </h2>
-        </div>
-        <div className="space-y-4 px-panel-padding-x py-3">
-          <div>
-            <label htmlFor="price-import" className="text-xs font-semibold text-ink">
-              Strompreis im 1. Jahr (ct/kWh)
-            </label>
-            <p className="text-[11px] text-ink-muted">Arbeitspreis brutto, ohne Grundpreis</p>
-            <input
-              id="price-import"
-              name="importCtPerKwh"
-              inputMode="decimal"
-              autoComplete="off"
-              className={FIELD}
-              value={fields.importCtPerKwh}
-              disabled={busy}
-              aria-invalid={errors.importCtPerKwh ? true : undefined}
-              aria-describedby={errors.importCtPerKwh ? "price-import-error" : undefined}
-              onChange={(e) => setFields((f) => ({ ...f, importCtPerKwh: e.target.value }))}
-            />
-            {errors.importCtPerKwh ? (
-              <p id="price-import-error" className="mt-1 text-xs text-danger">
-                {errors.importCtPerKwh}
+      {saved?.repricingBlocked ? (
+        <section className={PANEL} aria-labelledby="inputs-recalculation" data-testid="repricing-blocked">
+          <div className={PANEL_HEAD}>
+            <h2 id="inputs-recalculation" className="min-w-0 text-sm font-bold uppercase text-ink">
+              Neue SPEICHERGRENZE-Berechnung nötig
+            </h2>
+          </div>
+          <div className="space-y-4 px-panel-padding-x py-3 text-sm text-ink-secondary">
+            <p>{saved.repricingBlocked}</p>
+            <a className={SECONDARY_BUTTON} href={speicherGrenzeUrl}>
+              Zu SPEICHERGRENZE
+            </a>
+          </div>
+        </section>
+      ) : (
+        <form className={PANEL} aria-labelledby="inputs-prices" onSubmit={submit} noValidate>
+          <div className={PANEL_HEAD}>
+            <h2 id="inputs-prices" className="min-w-0 text-sm font-bold uppercase text-ink">
+              Preise
+            </h2>
+          </div>
+          <div className="space-y-4 px-panel-padding-x py-3">
+            <div>
+              <label htmlFor="price-import" className="text-xs font-semibold text-ink">
+                Strompreis im 1. Jahr (ct/kWh)
+              </label>
+              <p className="text-[11px] text-ink-muted">Arbeitspreis brutto, ohne Grundpreis</p>
+              <input
+                id="price-import"
+                name="importCtPerKwh"
+                inputMode="decimal"
+                autoComplete="off"
+                className={FIELD}
+                value={fields.importCtPerKwh}
+                disabled={busy}
+                aria-invalid={errors.importCtPerKwh ? true : undefined}
+                aria-describedby={errors.importCtPerKwh ? "price-import-error" : undefined}
+                onChange={(e) => setFields((f) => ({ ...f, importCtPerKwh: e.target.value }))}
+              />
+              {errors.importCtPerKwh ? (
+                <p id="price-import-error" className="mt-1 text-xs text-danger">
+                  {errors.importCtPerKwh}
+                </p>
+              ) : null}
+            </div>
+            <div>
+              <label htmlFor="price-feed-in" className="text-xs font-semibold text-ink">
+                Einspeisevergütung (ct/kWh)
+              </label>
+              <p className="text-[11px] text-ink-muted">fest über 15 Jahre</p>
+              <input
+                id="price-feed-in"
+                name="feedInCtPerKwh"
+                inputMode="decimal"
+                autoComplete="off"
+                className={FIELD}
+                value={fields.feedInCtPerKwh}
+                disabled={busy}
+                aria-invalid={errors.feedInCtPerKwh ? true : undefined}
+                aria-describedby={errors.feedInCtPerKwh ? "price-feed-in-error" : undefined}
+                onChange={(e) => setFields((f) => ({ ...f, feedInCtPerKwh: e.target.value }))}
+              />
+              {errors.feedInCtPerKwh ? (
+                <p id="price-feed-in-error" className="mt-1 text-xs text-danger">
+                  {errors.feedInCtPerKwh}
+                </p>
+              ) : null}
+            </div>
+            <button type="submit" className={BUTTON} disabled={busy}>
+              {hasReport ? "Mit neuen Preisen bewerten" : "Speicherwert berechnen"}
+            </button>
+            {hasReport ? (
+              <p className="text-xs text-ink-muted">
+                Neue Preise bewerten die gespeicherten Netzflüsse neu; die Simulation wird nicht wiederholt.
               </p>
             ) : null}
           </div>
-          <div>
-            <label htmlFor="price-feed-in" className="text-xs font-semibold text-ink">
-              Einspeisevergütung (ct/kWh)
-            </label>
-            <p className="text-[11px] text-ink-muted">fest über 15 Jahre</p>
-            <input
-              id="price-feed-in"
-              name="feedInCtPerKwh"
-              inputMode="decimal"
-              autoComplete="off"
-              className={FIELD}
-              value={fields.feedInCtPerKwh}
-              disabled={busy}
-              aria-invalid={errors.feedInCtPerKwh ? true : undefined}
-              aria-describedby={errors.feedInCtPerKwh ? "price-feed-in-error" : undefined}
-              onChange={(e) => setFields((f) => ({ ...f, feedInCtPerKwh: e.target.value }))}
-            />
-            {errors.feedInCtPerKwh ? (
-              <p id="price-feed-in-error" className="mt-1 text-xs text-danger">
-                {errors.feedInCtPerKwh}
-              </p>
-            ) : null}
-          </div>
-          <button type="submit" className={BUTTON} disabled={busy}>
-            {hasReport ? "Mit neuen Preisen bewerten" : "Speicherwert berechnen"}
-          </button>
-          {hasReport ? (
-            <p className="text-xs text-ink-muted">
-              Neue Preise bewerten die gespeicherten Netzflüsse neu; die Simulation wird nicht wiederholt.
-            </p>
-          ) : null}
-        </div>
-      </form>
+        </form>
+      )}
     </div>
   );
 

@@ -32,6 +32,7 @@ import {
   type OperatingYearSimulationResult,
   type SourceReuseRecalculationReason,
 } from "@energy-simulation/core";
+import { ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY } from "@pv-core/calculations";
 import {
   decodePvWeather,
   PV_WEATHER_FORMAT_VERSION,
@@ -348,6 +349,9 @@ export async function createSpeicherwertJob(
   if (provenanceReason) return recalculation(provenanceReason);
   const assessment = assessSourceReuseV1(source);
   if (assessment.status !== "reusable") return recalculation(assessment.reason);
+  if (assessment.evFirst && ctx.evFirstBaselineReady === false) {
+    fail("EV_FIRST_UNAVAILABLE", "The database does not have the EV-first baseline v3 migration");
+  }
   const pvRow = await loadSourcePvRow(ctx.reader, source.id);
   if (!pvRow) return recalculation("source-pv-missing");
   // Fully decoded before use: a corrupt stored profile is an error.
@@ -827,6 +831,22 @@ export type PricedJob = {
   ledger: OperatingYearSimulationResult;
 };
 
+/**
+ * Why a completed job may be shown but not priced again, or null. Completed
+ * EV-first jobs with an older baseline rule keep their stored evaluations; a
+ * new price would be combined with superseded energy flows, so a fresh
+ * SPEICHERGRENZE calculation is needed first. The database refuses the same
+ * (store_speicherwert_pricing, migration 20270101120000).
+ */
+export function repricingRecalculationReason(
+  job: Pick<SpeicherwertJobSummary, "source_ev_first" | "zero_storage_baseline_version">,
+): RecalculationRequiredReason | null {
+  return job.source_ev_first &&
+    job.zero_storage_baseline_version !== ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY
+    ? "legacy-ev-first-baseline"
+    : null;
+}
+
 /** Pricing is computed on the server from the stored ledger and persisted through the trusted writer. */
 export async function priceCompletedJob(
   ctx: SpeicherwertServerContext,
@@ -834,6 +854,9 @@ export async function priceCompletedJob(
   assumptions: PricingAssumptions,
 ): Promise<PricedJob> {
   const { job, ledger } = await loadCompletedLedger(ctx.reader, jobId);
+  if (repricingRecalculationReason(job)) {
+    fail("PVN_SPEICHERWERT_SOURCE_LEGACY_BASELINE", "Completed EV-first job with an older baseline rule");
+  }
   const scenarios = calculateStorageBenefitScenarios(ledger, assumptions, PRICE_GROWTH_SCENARIOS_V1);
   const document: PricingDocument = {
     formatVersion: PRICING_RESULT_FORMAT,

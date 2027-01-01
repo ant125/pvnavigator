@@ -21,9 +21,9 @@
  *   energy (`gridToReserveKwh`) is purchased electricity in the ledger and
  *   in `gridImportKwh`; it is neither household consumption nor PV
  *   self-consumption, and the reserve has no monetary value of its own.
- * - The 0 kWh baseline is the kernel's (corrected zero-storage-baseline/v2
- *   for EV-first). It is taken from the first kernel run and must be
- *   identical in every later run.
+ * - The 0 kWh baseline is the kernel's (zero-storage-baseline/v3 for
+ *   EV-first: EV planned without battery standby demand). It is taken from
+ *   the first kernel run and must be identical in every later run.
  *
  * Capacities with the same P(C) share one kernel run per operating year
  * (one battery spec per run); every battery-year simulation stays
@@ -121,7 +121,7 @@ export type OperatingYearSimulationResult = {
   capacityCurveId: string;
   capacitySampling: CapacityCurve["sampling"];
   batteryModelVersion: typeof BATTERY_MODEL_VERSION;
-  /** Present for EV-first PV-surplus (corrected baseline), else absent. */
+  /** Present for EV-first PV-surplus (baseline rule of the run), else absent. */
   zeroStorageBaselineVersion?: PhysicalKernelResult["zeroStorageBaselineVersion"];
   backupReserveKwh: number;
   nominalCapacitiesKwh: number[];

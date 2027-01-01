@@ -617,3 +617,69 @@ describe("deriveSpeicherBusinessMetrics", () => {
     expect(missing.energyKpiAvailable).toBe(false);
   });
 });
+
+/**
+ * Hand-set figures. The two annual loads differ on purpose (real EV-first
+ * cases have nearly equal annual loads, which would hide a mix-up):
+ * 2 000 kWh direct use of 8 000 kWh load without storage = 25 %,
+ * 6 000 kWh of 10 000 kWh load with storage = 60 %.
+ */
+describe("autarky with a separate load of the case without storage (EV-first)", () => {
+  const grenz = (over: Partial<SpeicherGrenzPayload> = {}) =>
+    emptySpeicherGrenz({
+      batterySizes: [5],
+      average: { 5: 6000 },
+      averageSelfConsumptionWithoutStorageKwh: 2000,
+      averagePvYieldKwhAnnual: 9000,
+      averageLoadKwhAnnual: 10000,
+      averageLoadWithoutStorageKwhAnnual: 8000,
+      ...over,
+    });
+  const metrics = (technicalSize: number, over: Partial<SpeicherGrenzPayload> = {}) =>
+    deriveSpeicherBusinessMetrics(
+      baseInput({
+        verifiedResult: verified(2000, 9000),
+        speicherGrenz: grenz(over),
+        annualConsumptionKwh: 4000,
+        sizingMethodology: "dc-full-cycles",
+        presentationOverride: {
+          recommendedTechnicalSize: technicalSize,
+          recommendedPlanningSize: technicalSize,
+          energyKpiCapacityKwh: technicalSize,
+        },
+      }),
+    );
+
+  it("relates each direct consumption to the load of its own case", () => {
+    const result = metrics(5);
+    expect(result.physicalKpiLookupSize).toBe(5);
+    expect(result.autarkieOhneUnroundedPct).toBe(25);
+    expect(result.autarkieMitUnroundedPct).toBe(60);
+    expect(result.deltaAutarkiePctPoints).toBe(35);
+  });
+
+  it("uses the load without storage for both figures when no storage is recommended", () => {
+    const result = metrics(0);
+    expect(result.physicalKpiLookupSize).toBe(0);
+    expect(result.autarkieOhneUnroundedPct).toBe(25);
+    expect(result.autarkieMitUnroundedPct).toBe(25);
+  });
+
+  it("keeps one load for reports that have no separate one", () => {
+    const single = grenz();
+    delete single.averageLoadWithoutStorageKwhAnnual;
+    const result = deriveSpeicherBusinessMetrics(
+      baseInput({ verifiedResult: verified(2000, 9000), speicherGrenz: single, annualConsumptionKwh: 4000 }),
+    );
+    expect(result.autarkieOhneUnroundedPct).toBe(20);
+  });
+
+  it.each([null, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, "8000"])(
+    "never replaces an invalid load (%s) by the load with storage",
+    (bad) => {
+      expect(() => metrics(5, { averageLoadWithoutStorageKwhAnnual: bad as never })).toThrow(
+        /finite load above 0 kWh/,
+      );
+    },
+  );
+});

@@ -255,15 +255,29 @@ export function kernelRecord(result: PhysicalKernelResult): unknown {
 }
 
 /**
- * EV-first audit for one kernel call: per weather year the legacy baseline
- * Σmin(pv, load), the corrected kernel baseline and the grid-only volume.
+ * EV-first audit for one kernel call: per weather year the 0 kWh
+ * self-consumption under the three baseline rules. `legacyKwh` (no marker,
+ * Σmin(pv, load)) and `v2Kwh` (Σmin(pv, load − evGridOnly)) use the EV plan of
+ * the battery runs; `correctedKwh` is the kernel's v3 value from the plan
+ * without standby reservation. `gridOnlyKwh` and `gridOnlyWithoutStorageKwh`
+ * are the grid top-ups of the two plans.
  */
 export function evFirstBaselineAudit(
   call: KernelCall,
   legacyEigenverbrauch: (load: number[], pv: number[]) => number,
-): { year: number; legacyKwh: number; correctedKwh: number; deltaKwh: number; gridOnlyKwh: number }[] {
+): {
+  year: number;
+  legacyKwh: number;
+  v2Kwh: number;
+  correctedKwh: number;
+  gridOnlyKwh: number;
+  gridOnlyWithoutStorageKwh: number;
+}[] {
   const grid = call.params.getEvGridOnlyForYear;
-  if (!grid) throw new Error("golden: kernel call has no EV-first grid-only series");
+  const withoutStorage = call.params.getEvFirstWithoutStorageForYear;
+  if (!grid || !withoutStorage) {
+    throw new Error("golden: kernel call has no EV-first series");
+  }
   return call.result.years.map((y) => {
     const load = call.params.getLoadForYear(y.year);
     const pv = call.params.getPvForYear(y.year);
@@ -271,13 +285,17 @@ export function evFirstBaselineAudit(
     if (!gridOnly) throw new Error(`golden: missing grid-only series for ${y.year}`);
     let gridOnlyKwh = 0;
     for (const v of gridOnly) gridOnlyKwh += v;
-    const legacyKwh = legacyEigenverbrauch(load, pv);
+    let v2Kwh = 0;
+    for (let i = 0; i < load.length; i++) v2Kwh += Math.min(pv[i], load[i] - gridOnly[i]);
+    let gridOnlyWithoutStorageKwh = 0;
+    for (const v of withoutStorage(y.year).evGridOnlyKwh) gridOnlyWithoutStorageKwh += v;
     return {
       year: y.year,
-      legacyKwh,
+      legacyKwh: legacyEigenverbrauch(load, pv),
+      v2Kwh,
       correctedKwh: y.selfConsumptionWithoutStorageKwh,
-      deltaKwh: legacyKwh - y.selfConsumptionWithoutStorageKwh,
       gridOnlyKwh,
+      gridOnlyWithoutStorageKwh,
     };
   });
 }

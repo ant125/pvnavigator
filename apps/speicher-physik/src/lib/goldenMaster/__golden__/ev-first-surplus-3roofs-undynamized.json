@@ -4,108 +4,123 @@
  "snapshot": {
   "evFirstBaseline": [
    {
-    "correctedKwh": 4466.878003639042,
-    "deltaKwh": 0.7585246740836737,
+    "correctedKwh": 4477.003274768899,
     "gridOnlyKwh": 226.01582891225524,
+    "gridOnlyWithoutStorageKwh": 215.8905577824061,
     "legacyKwh": 4467.636528313125,
+    "v2Kwh": 4466.878003639042,
     "year": 2006
    },
    {
-    "correctedKwh": 4410.988621620429,
-    "deltaKwh": 0.8786778496360057,
+    "correctedKwh": 4421.560455589138,
     "gridOnlyKwh": 274.91436200522656,
+    "gridOnlyWithoutStorageKwh": 264.34252803645495,
     "legacyKwh": 4411.867299470065,
+    "v2Kwh": 4410.988621620429,
     "year": 2007
    },
    {
-    "correctedKwh": 4452.72460057526,
-    "deltaKwh": 0.7554605990117125,
+    "correctedKwh": 4462.835631537126,
     "gridOnlyKwh": 236.03302981297554,
+    "gridOnlyWithoutStorageKwh": 225.92199885110003,
     "legacyKwh": 4453.480061174272,
+    "v2Kwh": 4452.72460057526,
     "year": 2008
    },
    {
-    "correctedKwh": 4405.661155433524,
-    "deltaKwh": 0.861100210038785,
+    "correctedKwh": 4416.830909734511,
     "gridOnlyKwh": 273.82384986058764,
+    "gridOnlyWithoutStorageKwh": 262.65409555955614,
     "legacyKwh": 4406.522255643563,
+    "v2Kwh": 4405.661155433524,
     "year": 2009
    },
    {
-    "correctedKwh": 4428.812556757784,
-    "deltaKwh": 0.7849052809633577,
+    "correctedKwh": 4439.68930891501,
     "gridOnlyKwh": 265.3131486881651,
+    "gridOnlyWithoutStorageKwh": 254.43639653090574,
     "legacyKwh": 4429.597462038747,
+    "v2Kwh": 4428.812556757784,
     "year": 2010
    },
    {
-    "correctedKwh": 4384.0714565854305,
-    "deltaKwh": 0.9903220970709299,
+    "correctedKwh": 4395.166442766572,
     "gridOnlyKwh": 299.94483767497996,
+    "gridOnlyWithoutStorageKwh": 288.849851493789,
     "legacyKwh": 4385.061778682501,
+    "v2Kwh": 4384.0714565854305,
     "year": 2011
    },
    {
-    "correctedKwh": 4460.650649162522,
-    "deltaKwh": 0.6881960149976294,
+    "correctedKwh": 4469.6240401389705,
     "gridOnlyKwh": 233.4097636782444,
+    "gridOnlyWithoutStorageKwh": 224.43637270181452,
     "legacyKwh": 4461.33884517752,
+    "v2Kwh": 4460.650649162522,
     "year": 2012
    },
    {
-    "correctedKwh": 4431.6133307899445,
-    "deltaKwh": 0.8712813887559605,
+    "correctedKwh": 4441.150564097136,
     "gridOnlyKwh": 258.05765628706297,
+    "gridOnlyWithoutStorageKwh": 248.5204229798656,
     "legacyKwh": 4432.4846121787,
+    "v2Kwh": 4431.6133307899445,
     "year": 2013
    },
    {
-    "correctedKwh": 4437.240125082458,
-    "deltaKwh": 0.8490401983272022,
+    "correctedKwh": 4448.7183579453085,
     "gridOnlyKwh": 259.1675604157157,
+    "gridOnlyWithoutStorageKwh": 247.68932755287946,
     "legacyKwh": 4438.089165280785,
+    "v2Kwh": 4437.240125082458,
     "year": 2014
    },
    {
-    "correctedKwh": 4453.493641771634,
-    "deltaKwh": 0.8075840737992621,
+    "correctedKwh": 4462.261152812423,
     "gridOnlyKwh": 238.89795427085593,
+    "gridOnlyWithoutStorageKwh": 230.13044323003697,
     "legacyKwh": 4454.301225845434,
+    "v2Kwh": 4453.493641771634,
     "year": 2015
    },
    {
-    "correctedKwh": 4476.295500420601,
-    "deltaKwh": 0.6355499549372325,
+    "correctedKwh": 4485.412800316617,
     "gridOnlyKwh": 226.99850028413195,
+    "gridOnlyWithoutStorageKwh": 217.88120038812136,
     "legacyKwh": 4476.931050375538,
+    "v2Kwh": 4476.295500420601,
     "year": 2016
    },
    {
-    "correctedKwh": 4379.5967820045125,
-    "deltaKwh": 0.8666789628623519,
+    "correctedKwh": 4390.369116447081,
     "gridOnlyKwh": 297.21334564883813,
+    "gridOnlyWithoutStorageKwh": 286.44101120631495,
     "legacyKwh": 4380.463460967375,
+    "v2Kwh": 4379.5967820045125,
     "year": 2017
    },
    {
-    "correctedKwh": 4416.147559698949,
-    "deltaKwh": 0.8325453451961948,
+    "correctedKwh": 4427.513681458747,
     "gridOnlyKwh": 272.121686132446,
+    "gridOnlyWithoutStorageKwh": 260.75556437264913,
     "legacyKwh": 4416.980105044146,
+    "v2Kwh": 4416.147559698949,
     "year": 2018
    },
    {
-    "correctedKwh": 4426.36863015856,
-    "deltaKwh": 0.6660092911561151,
+    "correctedKwh": 4435.447011627531,
     "gridOnlyKwh": 259.58884184682825,
+    "gridOnlyWithoutStorageKwh": 250.5104603778634,
     "legacyKwh": 4427.034639449716,
+    "v2Kwh": 4426.36863015856,
     "year": 2019
    },
    {
-    "correctedKwh": 4377.628738994862,
-    "deltaKwh": 0.9207080892783779,
+    "correctedKwh": 4388.771069721194,
     "gridOnlyKwh": 301.2422256756118,
+    "gridOnlyWithoutStorageKwh": 290.0998949493135,
     "legacyKwh": 4378.54944708414,
+    "v2Kwh": 4377.628738994862,
     "year": 2020
    }
   ],
@@ -226,106 +241,121 @@
     {
      "batteriesSha256": "cfd5dd28b3ac9a763bb7c392c1b0ac7d17747f39e061cedd941958c70f99bbac",
      "loadKwh": 6700.000000000047,
+     "loadWithoutStorageKwh": 6699.999999999979,
      "pvYieldKwh": 7715.9048500000445,
-     "selfConsumptionWithoutStorageKwh": 4466.878003639042,
+     "selfConsumptionWithoutStorageKwh": 4477.003274768899,
      "year": 2006
     },
     {
      "batteriesSha256": "8b67c7dbc4437d45afb77301dd9918d6d6f9a9918335a44702abf7796a3decce",
      "loadKwh": 6699.999999999938,
+     "loadWithoutStorageKwh": 6699.999999999867,
      "pvYieldKwh": 7694.92324999991,
-     "selfConsumptionWithoutStorageKwh": 4410.988621620429,
+     "selfConsumptionWithoutStorageKwh": 4421.560455589138,
      "year": 2007
     },
     {
      "batteriesSha256": "d31a888d7a45930ff4830be73b6c04374343a192cf5cdca1c68f6fb3d80afe45",
      "loadKwh": 6700.000000000026,
+     "loadWithoutStorageKwh": 6699.9999999999445,
      "pvYieldKwh": 7658.917090000045,
-     "selfConsumptionWithoutStorageKwh": 4452.72460057526,
+     "selfConsumptionWithoutStorageKwh": 4462.835631537126,
      "year": 2008
     },
     {
      "batteriesSha256": "561a0a6cdf3020112b3ee8fa1c5e327d45f259a962d0e63db1acd7d9de291ca7",
      "loadKwh": 6700.000000000113,
+     "loadWithoutStorageKwh": 6700.00000000008,
      "pvYieldKwh": 7344.549150000021,
-     "selfConsumptionWithoutStorageKwh": 4405.661155433524,
+     "selfConsumptionWithoutStorageKwh": 4416.830909734511,
      "year": 2009
     },
     {
      "batteriesSha256": "c7bf0d87c735a1a77c8ae6cc12c645174061e6c73361e96417fccfd06f1341bf",
      "loadKwh": 6699.999999999927,
+     "loadWithoutStorageKwh": 6699.999999999991,
      "pvYieldKwh": 7747.614740000031,
-     "selfConsumptionWithoutStorageKwh": 4428.812556757784,
+     "selfConsumptionWithoutStorageKwh": 4439.68930891501,
      "year": 2010
     },
     {
      "batteriesSha256": "847b323d5934b1f0341d6d71f6e28dac8ecd387a93708a94348a32f79b20e332",
      "loadKwh": 6700.000000000118,
+     "loadWithoutStorageKwh": 6700.000000000037,
      "pvYieldKwh": 7399.938079999989,
-     "selfConsumptionWithoutStorageKwh": 4384.0714565854305,
+     "selfConsumptionWithoutStorageKwh": 4395.166442766572,
      "year": 2011
     },
     {
      "batteriesSha256": "4e4ed521704a2133146453d46118b54d03dd21aa739dd07fbd5b90645447d2eb",
      "loadKwh": 6699.99999999979,
+     "loadWithoutStorageKwh": 6699.999999999821,
      "pvYieldKwh": 7744.279280000009,
-     "selfConsumptionWithoutStorageKwh": 4460.650649162522,
+     "selfConsumptionWithoutStorageKwh": 4469.6240401389705,
      "year": 2012
     },
     {
      "batteriesSha256": "0c97b759c4f361556941df0cd0f8de34f6195b8582f3d413c48f0e031347a1fc",
      "loadKwh": 6699.999999999904,
+     "loadWithoutStorageKwh": 6699.999999999858,
      "pvYieldKwh": 7785.176059999976,
-     "selfConsumptionWithoutStorageKwh": 4431.6133307899445,
+     "selfConsumptionWithoutStorageKwh": 4441.150564097136,
      "year": 2013
     },
     {
      "batteriesSha256": "869bd89ef5bd6adc1ab608d75d25b21ea62903044da3ddd5c9584cee7f742371",
      "loadKwh": 6699.999999999944,
+     "loadWithoutStorageKwh": 6700.000000000044,
      "pvYieldKwh": 8085.585070000076,
-     "selfConsumptionWithoutStorageKwh": 4437.240125082458,
+     "selfConsumptionWithoutStorageKwh": 4448.7183579453085,
      "year": 2014
     },
     {
      "batteriesSha256": "81975396d1e04d20cda799551fc32e7b0f9f0db701129bdbe0ccd0d219750a80",
      "loadKwh": 6700.000000000103,
+     "loadWithoutStorageKwh": 6700.000000000024,
      "pvYieldKwh": 7904.259859999906,
-     "selfConsumptionWithoutStorageKwh": 4453.493641771634,
+     "selfConsumptionWithoutStorageKwh": 4462.261152812423,
      "year": 2015
     },
     {
      "batteriesSha256": "3e93a27a7da33c48df73c940289150853230c722091f67867899a20801c9c256",
      "loadKwh": 6700.000000000074,
+     "loadWithoutStorageKwh": 6700.000000000027,
      "pvYieldKwh": 8147.676749999995,
-     "selfConsumptionWithoutStorageKwh": 4476.295500420601,
+     "selfConsumptionWithoutStorageKwh": 4485.412800316617,
      "year": 2016
     },
     {
      "batteriesSha256": "5e269f0e16b61c64d745f27356cd55d60de056ab3b2720a5369a4745e701080f",
      "loadKwh": 6699.999999999978,
+     "loadWithoutStorageKwh": 6699.999999999978,
      "pvYieldKwh": 7430.212189999962,
-     "selfConsumptionWithoutStorageKwh": 4379.5967820045125,
+     "selfConsumptionWithoutStorageKwh": 4390.369116447081,
      "year": 2017
     },
     {
      "batteriesSha256": "fd8ffe27dc1a9fd9696b838c07c7c09c89d23067dba04920ec83cb6044bdfc22",
      "loadKwh": 6700.0000000000155,
+     "loadWithoutStorageKwh": 6699.999999999985,
      "pvYieldKwh": 7573.114370000034,
-     "selfConsumptionWithoutStorageKwh": 4416.147559698949,
+     "selfConsumptionWithoutStorageKwh": 4427.513681458747,
      "year": 2018
     },
     {
      "batteriesSha256": "4af0136dfe90c2812125201f069e4ba2c92f8ff9f5d7511a3f90acd75d648013",
      "loadKwh": 6699.999999999959,
+     "loadWithoutStorageKwh": 6699.999999999906,
      "pvYieldKwh": 7740.526949999991,
-     "selfConsumptionWithoutStorageKwh": 4426.36863015856,
+     "selfConsumptionWithoutStorageKwh": 4435.447011627531,
      "year": 2019
     },
     {
      "batteriesSha256": "38338f5830c794cfd7823df4acab61d272de60dc83191924f7b8dd17c90e1384",
      "loadKwh": 6699.999999999969,
+     "loadWithoutStorageKwh": 6699.999999999966,
      "pvYieldKwh": 7579.991719999995,
-     "selfConsumptionWithoutStorageKwh": 4377.628738994862,
+     "selfConsumptionWithoutStorageKwh": 4388.771069721194,
      "year": 2020
     }
    ]
@@ -2356,6 +2386,7 @@
      "30": 0.07373846493435839
     },
     "averageLoadKwhAnnual": 6699.9999999999945,
+    "averageLoadWithoutStorageKwhAnnual": 6699.999999999968,
     "averagePvToReserveKwh": {
      "3": 0.0013736340712807939,
      "4": 0.0013736340712644393,
@@ -2477,7 +2508,7 @@
      "29": 0.07190108036465936,
      "30": 0.07178336772950195
     },
-    "averageSelfConsumptionWithoutStorageKwh": 4427.211423513034,
+    "averageSelfConsumptionWithoutStorageKwh": 4437.490254525084,
     "averageSelfDischargeLossKwh": {
      "3": 0.21615252271746846,
      "4": 0.24231414607203297,
@@ -2729,13 +2760,13 @@
     "energy": {
      "year": {
       "pvYieldKwhAnnual": 7703.511293999999,
-      "selfConsumptionWithoutStorage": 4427.211423513034
+      "selfConsumptionWithoutStorage": 4437.490254525084
      }
     }
    },
    "wasserWasserRobustness": null,
    "yearSeries": null,
-   "zeroStorageBaselineVersion": "zero-storage-baseline/v2"
+   "zeroStorageBaselineVersion": "zero-storage-baseline/v3"
   },
   "pvgisRequests": [
    "https://re.jrc.ec.europa.eu/api/v5_2/seriescalc?lat=48.14&lon=11.58&peakpower=4&angle=30&aspect=0&loss=14&outputformat=json&hourly=1&startyear=2006&endyear=2020&pvcalculation=1&pvtechchoice=crystSi&raddatabase=PVGIS-SARAH2",

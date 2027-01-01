@@ -7,7 +7,9 @@
  * Baseline (0 kWh): `Imp_0 = load + evHome_0 − SC0`, `Exp_0 = pv − SC0`,
  * where SC0 is the kernel's `selfConsumptionWithoutStorageKwh`:
  * - no EV / Standardladen: Σ min(pv, load)
- * - EV-first PV-surplus: Σ min(pv, load − evGridOnly) (zero-storage-baseline/v2)
+ * - EV-first PV-surplus: Σ min(pv, load0 − evGridOnly0) (zero-storage-baseline/v3);
+ *   `load0` is the load with the EV planned without a battery system and
+ *   replaces `load` in `Imp_0`
  * - storage-first PV-surplus: Σ min(pv, load) + EV surplus without storage;
  *   `evHome_0` is the EV home charging without storage (surplus + grid).
  *
@@ -42,7 +44,11 @@ export class MeterLedgerError extends Error {
 export type BaselineMeterYear = {
   weatherYear: number;
   pvKwh: number;
-  /** Inflexible load: household + heat pump (+ EV unless storage-first). */
+  /**
+   * Load of the 0 kWh case: household + heat pump (+ EV unless storage-first).
+   * EV-first: with the EV plan without a battery system, so it may differ from
+   * `loadKwh` of the battery rows.
+   */
   loadKwh: number;
   /** Storage-first EV home charging without storage; 0 otherwise. */
   evHomeKwh: number;
@@ -88,7 +94,10 @@ function assertFinite(value: number | undefined, label: string): number {
 
 export function baselineMeterYear(year: PhysicalKernelYearResult): BaselineMeterYear {
   const pvKwh = assertFinite(year.pvYieldKwh, `pv ${year.year}`);
-  const loadKwh = assertFinite(year.loadKwh, `load ${year.year}`);
+  const loadKwh = assertFinite(
+    year.loadWithoutStorageKwh ?? year.loadKwh,
+    `load ${year.year}`,
+  );
   const selfConsumptionKwh = assertFinite(
     year.selfConsumptionWithoutStorageKwh,
     `baseline self-consumption ${year.year}`,

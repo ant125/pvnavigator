@@ -17,15 +17,18 @@ import {
   DEFAULT_MULTI_YEAR_YEARS,
   DEFAULT_WEATHER_DATABASE,
   ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
 } from "@pv-core/calculations";
 import {
   DEFAULT_OPERATING_YEARS,
+  isEvFirstPvSurplusInput,
   requireHouseholdLoadPipeline,
   SOURCE_REUSE_POLICY_V1,
   USABLE_CAPACITY_LINEAR_100_80_70_V1,
   type EvCalculationInput,
   type PrepareScenarioInput,
   type ScenarioPvSurface,
+  evFirstLoadDifferenceLimitKwh,
 } from "@energy-simulation/core";
 import { PV_WEATHER_FORMAT_VERSION } from "@energy-simulation/core/pvWeatherFormat";
 import { sortedJson } from "./payloadCodec";
@@ -56,6 +59,19 @@ export type SourceCalculationRow = {
 export type JobPvChoice = { source: "source-calculation"; sha256: string };
 
 export type LocationProvenance = "source-pv-weather";
+
+/**
+ * Baseline version recorded in a job. EV-first jobs carry the current rule v3.
+ * Every other charging mode has one unchanged baseline and no marker in its
+ * ledger; those jobs keep the value v2 they have always recorded, so their
+ * input digest, and with it the reuse of completed evaluations, is unaffected
+ * by the EV-first correction.
+ */
+export function jobZeroStorageBaselineVersion(sourceInput: Record<string, unknown>): string {
+  return isEvFirstPvSurplusInput(sourceInput.ev)
+    ? ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY
+    : ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY;
+}
 
 export type SpeicherwertJobInput = {
   formatVersion: typeof JOB_INPUT_FORMAT;
@@ -148,7 +164,7 @@ export function buildJobInput(args: BuildJobInputArgs): SpeicherwertJobInput {
     simulation: {
       buildId: args.simulationBuildId,
       batteryModelVersion: BATTERY_MODEL_VERSION,
-      zeroStorageBaselineVersion: ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+      zeroStorageBaselineVersion: jobZeroStorageBaselineVersion(source.input),
       batterySpec: { ...DEFAULT_BATTERY_SPEC },
       operatingYears: DEFAULT_OPERATING_YEARS.slice(),
       weatherYears: DEFAULT_MULTI_YEAR_YEARS.slice(),
@@ -183,7 +199,7 @@ export function assertJobInputRunnable(jobInput: SpeicherwertJobInput): void {
   if (sortedJson(sim.batterySpec) !== sortedJson({ ...DEFAULT_BATTERY_SPEC })) {
     throw new SpeicherwertJobInputError("Job battery spec differs from the code");
   }
-  if (sim.zeroStorageBaselineVersion !== ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY) {
+  if (sim.zeroStorageBaselineVersion !== jobZeroStorageBaselineVersion(jobInput.scenario.sourceInput)) {
     throw new SpeicherwertJobInputError("Job zero-storage baseline version differs from the code");
   }
   if (sortedJson(sim.weatherYears) !== sortedJson(DEFAULT_MULTI_YEAR_YEARS.slice())) {
@@ -237,5 +253,9 @@ export function ledgerExpectationFromJob(
     backupReserveKwh: sim.backupReserveKwh,
     evFirst,
     zeroStorageBaselineVersion: sim.zeroStorageBaselineVersion,
+    evFirstLoadDifferenceLimitKwh:
+      evFirst && sim.zeroStorageBaselineVersion === ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY
+        ? evFirstLoadDifferenceLimitKwh(jobInput.scenario.sourceInput.ev)
+        : null,
   };
 }

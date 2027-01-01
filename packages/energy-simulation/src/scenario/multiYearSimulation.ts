@@ -81,6 +81,11 @@ export type SimulateMultiYearSpeicherGrenzParams = {
    */
   getEvGridOnlyForYear?: (year: number) => number[] | undefined;
   /**
+   * EV-first only: load and grid top-up of the 0 kWh case, planned without
+   * battery standby demand (kernel baseline v3).
+   */
+  getEvFirstWithoutStorageForYear?: RunPhysicalKernelParams["getEvFirstWithoutStorageForYear"];
+  /**
    * PV-Überschussladen after each home-battery size, and once without a
    * battery. Do not combine with `getEvGridOnlyForYear`.
    */
@@ -418,6 +423,7 @@ export async function simulateMultiYearSpeicherGrenz(
     includeHourly: params.includeHourly === true,
     hourlyBatterySizes: params.hourlyBatterySizes,
     getEvGridOnlyForYear: params.getEvGridOnlyForYear,
+    getEvFirstWithoutStorageForYear: params.getEvFirstWithoutStorageForYear,
     applyStorageFirstEv: params.applyStorageFirstEv,
     weatherDatabase:
       params.weatherDatabase ??

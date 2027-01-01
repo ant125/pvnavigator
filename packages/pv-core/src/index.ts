@@ -63,6 +63,8 @@ export {
   PHYSICAL_KERNEL_SCHEMA_VERSION,
   DEFAULT_WEATHER_DATABASE,
   ZERO_STORAGE_BASELINE_VERSION_EV_GRID_ONLY,
+  ZERO_STORAGE_BASELINE_VERSION_EV_NO_STANDBY,
+  type EvFirstWithoutStorageYear,
   type PhysicalKernelResult,
   type PhysicalKernelMeta,
   type PhysicalKernelYearResult,

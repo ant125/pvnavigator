@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ZERO_STORAGE_BASELINE_LOAD_KEY } from "@energy-simulation/core/zeroStorageBaseline";
 import { DEFAULT_MULTI_YEAR_BATTERY_SIZES_KWH } from "@pv-core/calculations";
 import {
   assessSourceCalculations,
@@ -52,6 +53,7 @@ const SOURCE_LIST_SELECT = [
   "input, result_schema_version, battery_model_version",
   "snapshot_ev:result_snapshot->ev",
   "snapshot_baseline:result_snapshot->zero_storage_baseline_version",
+  "snapshot_baseline_load:result_snapshot->speicherGrenz->averageLoadWithoutStorageKwhAnnual",
   "snapshot_presentation:result_snapshot->presentation",
 ].join(", ");
 
@@ -67,6 +69,8 @@ export type SourceListRow = {
   battery_model_version: unknown;
   snapshot_ev: unknown;
   snapshot_baseline: unknown;
+  /** Load of the 0 kWh case; required with baseline v3, otherwise null. */
+  snapshot_baseline_load: unknown;
   snapshot_presentation: unknown;
 };
 
@@ -80,6 +84,7 @@ function assessableOf(row: SourceListRow): AssessableSource {
       ev: row.snapshot_ev,
       // An absent marker arrives as null; the policy distinguishes "absent" from any value.
       ...(row.snapshot_baseline === null ? {} : { zero_storage_baseline_version: row.snapshot_baseline }),
+      speicherGrenz: { [ZERO_STORAGE_BASELINE_LOAD_KEY]: row.snapshot_baseline_load },
     },
   };
 }

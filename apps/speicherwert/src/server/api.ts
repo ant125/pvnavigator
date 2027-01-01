@@ -44,7 +44,9 @@ export async function guardCalculationRequest(request: Request): Promise<Context
   const readiness = await serverReadiness();
   if (!readiness.ready || !readiness.simulationBuildId) return jsonError(503, FLOW_MESSAGES.unavailable);
   try {
-    return await requestContext(readiness.simulationBuildId);
+    return await requestContext(readiness.simulationBuildId, {
+      evFirstBaselineReady: !readiness.limitations.includes("ev-first-baseline-migration-missing"),
+    });
   } catch (caught) {
     return flowErrorResponse(caught, "context");
   }
