@@ -90,6 +90,7 @@ export const METHODIK_STEPS: readonly MethodikStep[] = [
       label: "äquivalente DC-Vollzyklen pro Jahr (Orientierungswert)",
     },
     links: [
+      articleLink("technische-speicherdimensionierung"),
       referenzLink("technische-speichergrenze", "Speichergrenze"),
       referenzLink("empfohlene-anfangskapazitaet", "Anfangskapazität"),
     ],

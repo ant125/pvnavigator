@@ -179,3 +179,25 @@ export function MethodikSourceBox({
     </Callout>
   );
 }
+
+const EVIDENCE = {
+  "scientific-basis": { tone: "source", kicker: "Wissenschaftliche Grundlage" },
+  "expert-guideline": { tone: "info", kicker: "Fachlicher Orientierungswert" },
+  "own-method": { tone: "assumption", kicker: "Eigene methodische Festlegung" },
+} as const satisfies Record<string, { tone: CalloutTone; kicker: string }>;
+
+/** Classifies a statement: published definition, published guideline or own methodological decision. */
+export function MethodikEvidenceBox({
+  kind,
+  children,
+}: {
+  kind: keyof typeof EVIDENCE;
+  children: ReactNode;
+}) {
+  const { tone, kicker } = EVIDENCE[kind];
+  return (
+    <Callout tone={tone} kicker={kicker}>
+      {children}
+    </Callout>
+  );
+}

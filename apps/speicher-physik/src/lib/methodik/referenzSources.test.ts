@@ -80,7 +80,7 @@ describe("referenzSources", () => {
     const vz = resolveReferenzSourceLinks(
       "verbraucherzentrale-rlp-speichergroesse-2024"
     );
-    expect(vz.map((link) => link.kind)).toEqual(["originalPublication"]);
+    expect(vz.map((link) => link.kind)).toEqual(["originalPublication", "pdf"]);
 
     const bdew = resolveReferenzSourceLinks("bdew-h25-dynamized-v1");
     expect(bdew.map((link) => link.kind)).toEqual([
