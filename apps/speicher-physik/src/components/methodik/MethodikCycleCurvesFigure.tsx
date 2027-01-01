@@ -4,10 +4,12 @@ import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import type { C250Configuration, C250Curves } from "@/lib/methodik/c250Study";
 import {
+  compactConfigurationLabel,
   configurationLabel,
   evLabel,
   heatPumpLabel,
   limitLabel,
+  limitSentence,
 } from "@/lib/methodik/c250StudyDisplay";
 import { formatDeNumber } from "@/lib/methodik/formatDe";
 
@@ -133,7 +135,7 @@ export function MethodikCycleCurvesFigure({
     `Alle Kurven fallen mit zunehmender Speicherkapazität. Technischer Schwellenwert: ${threshold} Vollzyklen pro Jahr. ` +
     HIGHLIGHTS.map(({ id }) => {
       const c = byId(id);
-      return `${configurationLabel(c)}: ${formatDeNumber(c.meanCycles[0], 0)} Vollzyklen bei ${minKwh} kWh, ${formatDeNumber(c.meanCycles[last], 0)} bei ${maxKwh} kWh, technische Speichergrenze ${limitLabel(c, study)}.`;
+      return `${configurationLabel(c)}: ${formatDeNumber(c.meanCycles[0], 0)} Vollzyklen bei ${minKwh} kWh, ${formatDeNumber(c.meanCycles[last], 0)} bei ${maxKwh} kWh. ${limitSentence(c, study)}`;
     }).join(" ");
 
   return (
@@ -215,7 +217,7 @@ export function MethodikCycleCurvesFigure({
           ) : null}
           <text
             x={right}
-            y={narrow ? yOf(374) - 21 : yOf(threshold) - 8}
+            y={narrow ? yOf(374) - 21 : yOf(threshold) - 14}
             textAnchor="end"
             fontWeight={600}
             fill={CHART.ink}
@@ -298,20 +300,35 @@ export function MethodikCycleCurvesFigure({
         </li>
       </ul>
 
-      <div className="mt-4 grid gap-4 border-t border-line-soft pt-4 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 border-t border-line-soft pt-4 sm:grid-cols-2 sm:gap-x-8">
         <label className="block min-w-0 text-sm text-ink">
           Konfiguration auswählen
-          <select
-            value={selectedId}
-            onChange={(event) => setSelectedId(event.target.value)}
-            className="mt-1.5 block min-h-11 w-full min-w-0 border border-field-border bg-field px-2 text-sm text-ink"
-          >
-            {configurations.map((c) => (
-              <option key={c.id} value={c.id}>
-                {configurationLabel(c)}
-              </option>
-            ))}
-          </select>
+          {/*
+            The native select lies invisibly on top: phones enlarge its text to
+            16 px, which would cut off the longest label. The box below shows it.
+          */}
+          <span className="relative mt-1.5 block">
+            <select
+              value={selectedId}
+              onChange={(event) => setSelectedId(event.target.value)}
+              className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+            >
+              {configurations.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {compactConfigurationLabel(c)}
+                </option>
+              ))}
+            </select>
+            <span
+              aria-hidden="true"
+              className="flex min-h-11 items-center justify-between gap-2 border border-field-border bg-field px-2 py-1.5 text-sm text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
+            >
+              <span data-selected-configuration>{compactConfigurationLabel(selected)}</span>
+              <svg width={12} height={8} className="shrink-0">
+                <path d="M1 1.5L6 6.5L11 1.5" fill="none" stroke="currentColor" strokeWidth={1.75} />
+              </svg>
+            </span>
+          </span>
         </label>
         <label className="block min-w-0 text-sm text-ink">
           <span className="flex items-baseline justify-between gap-3">
@@ -338,17 +355,21 @@ export function MethodikCycleCurvesFigure({
           ["Jährlicher Haushaltsverbrauch", `${formatDeNumber(selected.householdKwh, 0)}\u00a0kWh`],
           ["Wärmepumpe", heatPumpLabel(selected, study)],
           ["Elektroauto", evLabel(selected, study)],
-          ["Technische Speichergrenze C250", limitLabel(selected, study)],
           [`DC-Vollzyklen pro Jahr bei ${size}\u00a0kWh`, formatDeNumber(cycles, 2)],
+          ["Technische Speichergrenze C250", limitLabel(selected, study)],
         ].map(([term, value]) => (
-          <div key={term} className="flex items-baseline justify-between gap-3 border-b border-line-soft py-1.5 text-sm">
+          // The last row takes the full width: it may hold a whole sentence.
+          <div
+            key={term}
+            className="flex items-baseline justify-between gap-3 border-b border-line-soft py-1.5 text-sm last:sm:col-span-2"
+          >
             <dt className="text-ink-secondary">{term}</dt>
             <dd className="text-right font-medium text-ink">{value}</dd>
           </div>
         ))}
       </dl>
       <p className="sr-only" aria-live="polite">
-        {readout}. Technische Speichergrenze {limitLabel(selected, study)}.
+        {readout}. {limitSentence(selected, study)}
       </p>
 
       <details className="mt-4 text-sm">

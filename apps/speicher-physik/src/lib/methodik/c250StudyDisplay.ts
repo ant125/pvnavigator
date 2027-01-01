@@ -17,7 +17,18 @@ export function evLabel(c: C250Configuration, study: C250Curves): string {
     : "keines";
 }
 
-/** Short form for the selector and the legend. */
+/** Compact form for the selector; the details below the chart spell out every value. */
+export function compactConfigurationLabel(c: C250Configuration): string {
+  const loads = [c.heatPump ? "WP" : "", c.ev ? "EV" : ""].filter(Boolean);
+  return [
+    c.id,
+    `${c.pvKwp}${NBSP}kWp`,
+    `${formatDeNumber(c.householdKwh, 0)}${NBSP}kWh`,
+    ...(loads.length > 0 ? [loads.join(" + ")] : []),
+  ].join(" · ");
+}
+
+/** Long form for the legend and the chart description. */
 export function configurationLabel(c: C250Configuration): string {
   const loads = [c.heatPump ? "Wärmepumpe" : "", c.ev ? "Elektroauto" : ""].filter(Boolean);
   return `${c.id}: ${c.pvKwp}${NBSP}kWp, Haushalt ${formatDeNumber(c.householdKwh, 0)}${NBSP}kWh, ${
@@ -25,10 +36,22 @@ export function configurationLabel(c: C250Configuration): string {
   }`;
 }
 
-export function limitLabel(c: C250Configuration, study: C250Curves): string {
-  if (c.limitKwh !== null) return `${c.limitKwh}${NBSP}kWh`;
+/** Owner-approved sentence for a configuration without a qualifying capacity. */
+function missingLimitSentence(study: C250Curves): string {
   const sizes = study.capacitiesKwh;
-  return `nicht ermittelt: Keine untersuchte Kapazität von ${sizes[0]} bis ${sizes[sizes.length - 1]}${NBSP}kWh erfüllt das Kriterium`;
+  return `Keine der untersuchten Speicherkapazitäten von ${sizes[0]} bis ${sizes[sizes.length - 1]}${NBSP}kWh erreicht im Jahresmittel ${study.thresholdCyclesPerYear} äquivalente DC-Vollzyklen.`;
+}
+
+/** Value next to the term "Technische Speichergrenze C250". */
+export function limitLabel(c: C250Configuration, study: C250Curves): string {
+  return c.limitKwh === null ? missingLimitSentence(study) : `${c.limitKwh}${NBSP}kWh`;
+}
+
+/** Complete sentence for descriptions and announcements. */
+export function limitSentence(c: C250Configuration, study: C250Curves): string {
+  return c.limitKwh === null
+    ? missingLimitSentence(study)
+    : `Technische Speichergrenze: ${c.limitKwh}${NBSP}kWh.`;
 }
 
 export function interannualStatistics(data: C250Interannual) {

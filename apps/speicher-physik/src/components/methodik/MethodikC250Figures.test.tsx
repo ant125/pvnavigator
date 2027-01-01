@@ -71,10 +71,31 @@ describe("MethodikCycleCurvesFigure", () => {
     });
   });
 
+  it("labels all 96 options compactly from the dataset", () => {
+    const labels = [...host.querySelectorAll("option")].map((o) => o.textContent?.replace(/\u00a0/g, " "));
+    expect(new Set(labels).size).toBe(96);
+    for (const label of [
+      "G01 · 4 kWp · 2.000 kWh",
+      "G14 · 4 kWp · 6.000 kWh · WP",
+      "G51 · 10 kWp · 2.000 kWh · EV",
+      "G96 · 15 kWp · 6.000 kWh · WP + EV",
+    ]) {
+      expect(labels).toContain(label);
+    }
+    expect(Math.max(...labels.map((l) => l?.length ?? 0))).toBeLessThanOrEqual(36);
+  });
+
   it("explains a configuration without a qualifying capacity instead of showing 0 kWh", () => {
     change("select", "G14");
+    expect(host.querySelector("[data-selected-configuration]")?.textContent).toBe(
+      "G14 · 4\u00a0kWp · 6.000\u00a0kWh · WP"
+    );
     const limit = details()["Technische Speichergrenze C250"];
-    expect(limit).toBe("nicht ermittelt: Keine untersuchte Kapazität von 3 bis 30 kWh erfüllt das Kriterium");
+    const sentence =
+      "Keine der untersuchten Speicherkapazitäten von 3 bis 30 kWh erreicht im Jahresmittel 250 äquivalente DC-Vollzyklen.";
+    expect(limit).toBe(sentence);
+    const announced = host.querySelector("[aria-live]")?.textContent?.replace(/\u00a0/g, " ");
+    expect(announced).toBe(`G14 bei 15 kWh: 118,98 äquivalente DC-Vollzyklen pro Jahr. ${sentence}`);
     expect(host.textContent).not.toMatch(/(^|\D)0\u00a0kWh/);
   });
 });

@@ -9,7 +9,7 @@ import {
 import { deriveDcFullCycleTechnicalSize, DC_FULL_CYCLES_PER_YEAR_MINIMUM } from "@/lib/speicherRecommendation";
 
 import { C250_CURVES, C250_INTERANNUAL, C250_STUDY } from "./c250Study";
-import { evLabel, heatPumpLabel, interannualStatistics, limitLabel } from "./c250StudyDisplay";
+import { evLabel, heatPumpLabel, interannualStatistics, limitLabel, limitSentence } from "./c250StudyDisplay";
 
 const { configurations, capacitiesKwh: sizes } = C250_STUDY;
 const byId = (id: string) => {
@@ -128,6 +128,12 @@ describe("C250 study dataset", () => {
     expect(short("G96")).toEqual([15, 6000, true, true, 15]);
     expect(heatPumpLabel(byId("G96"), C250_CURVES)).toBe("Luft/Wasser, 3.000\u00a0kWh pro Jahr");
     expect(evLabel(byId("G96"), C250_CURVES)).toBe("Heimladung mit bis zu 11\u00a0kW");
-    expect(limitLabel(byId("G14"), C250_CURVES)).toMatch(/^nicht ermittelt: Keine untersuchte Kapazität/);
+    const missing =
+      "Keine der untersuchten Speicherkapazitäten von 3 bis 30\u00a0kWh erreicht im Jahresmittel 250 äquivalente DC-Vollzyklen.";
+    for (const id of ["G14", "G16"]) {
+      expect(limitLabel(byId(id), C250_CURVES)).toBe(missing);
+      expect(limitSentence(byId(id), C250_CURVES)).toBe(missing);
+    }
+    expect(limitSentence(byId("G96"), C250_CURVES)).toBe("Technische Speichergrenze: 15\u00a0kWh.");
   });
 });
